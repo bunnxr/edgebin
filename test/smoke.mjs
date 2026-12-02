@@ -126,7 +126,9 @@ r = await call('/api/grep?q=secret');
 ok(!r.json.hits.some((h) => h.slug === 'secret'), 'grep hides private pages from guests');
 r = await call('/api/pages/greetings2', { method: 'DELETE', auth: true });
 ok(r.status === 200, 'delete page');
-ok(![...env.KV.m.keys()].some((k) => k.includes('greetings2')), 'delete removes revisions too');
+ok([...env.ROOMS.objs.get('greetings2').ctx.storage.m.keys()].every((k) => k === 'kvdone'), 'delete removes the page and its revisions');
+r = await call('/api/pages', { auth: true });
+ok(!r.json.pages.some((p) => p.slug === 'greetings2') && r.json.pages.some((p) => p.slug === 'greetings'), 'page list follows moves and deletes');
 
 console.log('curl shortcuts');
 r = await call('/', { method: 'POST', auth: true, body: new TextEncoder().encode('piped text'), ua: 'curl/8', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
@@ -209,15 +211,20 @@ r = await call('/');
 ok(r.text.includes('<title>charlie</title>') && r.text.includes('"live":true'), 'main page is titled with the site name');
 r = await call('/team');
 ok(r.text.includes('<title>team · charlie</title>'), 'other pages are titled with their own name');
-ok(/\/assets\/app\.js\?v=[\w-]+/.test(r.text) && r.text.includes('type="module"'), 'assets are versioned for immutable caching');
+ok(/"\/assets\/js\/core\.js":"\/assets\/js\/core\.js\?v=[\w-]+"/.test(r.text) && /script-src[^;]*'sha256-/.test(r.headers.get('content-security-policy')), 'modules are versioned through an import map allowed by CSP');
+{
+  const { readdirSync } = await import('node:fs');
+  const { MODULES } = await import('../src/assets.js');
+  const missing = readdirSync(join(root, 'public/assets/js')).filter((f) => f.endsWith('.js') && !MODULES.includes('js/' + f));
+  ok(!missing.length, 'every browser module is listed in src/assets.js', missing.join(', '));
+}
 r = await call('/api/pages/team', { method: 'PUT', auth: true, body: { content: '- [x] one', baseRev: 1 } });
 ok(r.json.meta.r === 2, 'API write through the room makes a revision', r.text);
 r = await call('/api/history/team');
 ok(r.json.revisions.length === 2 && r.json.revisions[1].author === 'sanji', 'history shows authors', r.text);
-const { Room } = await import('../src/room.js');
 {
-  // a room flush coalesces autosaves into the current revision
-  const room = new Room({ storage: { m: new Map(), async get(k) { return this.m.get(k); }, async put(k, v) { this.m.set(k, v); }, async deleteAll() { this.m.clear(); }, async getAlarm() { return null; }, async setAlarm() {}, async deleteAlarm() {} }, getWebSockets: () => [], acceptWebSocket() {} }, env);
+  // a room's autosave coalesces into the current revision
+  const room = env.ROOMS.objs.get('team');
   const d = await room.load('team');
   ok(d.kind === 'note' && d.blocks[0].t === 'todo' && d.blocks[0].c === true, 'room loads the note as blocks');
   d.blocks.push({ id: 'x1', t: 'todo', x: 'two', c: false, n: 0 });
@@ -231,8 +238,38 @@ const { Room } = await import('../src/room.js');
   await room.flush({ checkpoint: true });
   r = await call('/api/pages/team');
   ok(r.json.meta.r === 3, 'ctrl+s checkpoint makes a new revision', r.text);
+  clearTimeout(room.saveT);
 }
 
+console.log('moving off KV');
+{
+  const { MockKV, makeEnv: mk } = await import('./mock-runtime.mjs');
+  const old = new MockKV();
+  const now = Date.now();
+  await old.put('p:old/notes', '- [ ] from kv\n', { metadata: { t: '', l: 'md', v: 'public', r: 2, c: now, u: now, s: 14, x: 0, b: 0 } });
+  await old.put('r:old/notes:1', 'first\n', { metadata: { r: 1, u: now, s: 6, l: 'md' } });
+  await old.put('p:old/code', 'x = 1\n', { metadata: { t: '', l: 'py', v: 'unlisted', r: 1, c: now, u: now, s: 6, x: 0, b: 0 } });
+  const env2 = mk(join(root, 'public'), { KV: old });
+  const call2 = async (path, o = {}) => {
+    const ctx = makeCtx();
+    const res = await worker.fetch(new Request(BASE + path, { method: o.method || 'GET', headers: { 'user-agent': 'Mozilla/5.0', authorization: 'Bearer ' + TOKEN } }), env2, ctx);
+    await ctx.flush();
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+  r = await call2('/api/pages/old/notes');
+  ok(r.json?.content === '- [ ] from kv\n' && r.json.meta.r === 2, 'opening a page pulls it over from KV', JSON.stringify(r.json));
+  r = await call2('/api/history/old/notes');
+  ok(r.json?.revisions.length === 2, 'its history comes too');
+  r = await call2('/api/migrate', { method: 'POST' });
+  ok(r.json?.done && r.json.moved === 2, 'migrate walks every KV page', JSON.stringify(r.json));
+  r = await call2('/api/pages');
+  ok(r.json.pages.map((p) => p.slug).sort().join() === 'old/code,old/notes', 'the page list is complete after migrate', JSON.stringify(r.json));
+  r = await call2('/api/pages/old/code', { method: 'DELETE' });
+  r = await call2('/api/pages/old/code');
+  ok(r.status === 404, 'a deleted page is not brought back from KV');
+}
+
+const writes = [...env.ROOMS.objs.values(), ...env.DIR.objs.values()].reduce((n, o) => n + o.ctx.storage.writes, 0);
 console.log(`\n${passed} passed, ${failed} failed`);
-console.log('KV ops:', env.KV.ops);
+console.log('room + directory storage writes:', writes);
 process.exit(failed ? 1 : 0);

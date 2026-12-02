@@ -1,0 +1,62 @@
+// Global keyboard shortcuts, paste/drop anywhere, and the unsaved-edits warning on leaving.
+import { S, canUpload, copy, h, rawUrl, urlFor } from './core.js';
+import { LIVE, canEdit } from './live.js';
+import { ED } from './render.js';
+import { go } from './nav.js';
+import { closeCtx, ctxEl, openPreview, startEdit } from './popups.js';
+import { uploadFiles } from './images.js';
+import { TERM } from './terminal.js';
+import { CMDS } from './registry.js';
+import { PAL } from './palette.js';
+
+document.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  const k = e.key.toLowerCase();
+  if (mod && (k === 'k' || (k === 'p' && !e.shiftKey && !e.altKey && !PAL.isOpen()))) {
+    e.preventDefault();
+    PAL.isOpen() ? PAL.close() : PAL.open('pages');
+    return;
+  }
+  if (e.ctrlKey && (e.key === '`' || e.code === 'Backquote')) { e.preventDefault(); TERM.toggle(); return; }
+  if (e.altKey && k === 'p' && S.doc?.kind === 'code') { e.preventDefault(); openPreview(); return; }
+  if (PAL.isOpen() || document.querySelector('.modal-back')) return;
+  if (e.key === 'Escape' && ctxEl) { closeCtx(); return; }
+  const a = document.activeElement;
+  const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable);
+  if (mod && k === 's' && !typing) { e.preventDefault(); if (canEdit()) LIVE.save(); return; }
+  if (typing || mod || e.altKey) return;
+  if (a && a.closest?.('.blk.t-img, .blk.t-hr')) return;
+  switch (e.key) {
+    case '`': case '~': e.preventDefault(); TERM.toggle(); break;
+    case ':': e.preventDefault(); TERM.open(); break;
+    case '/': e.preventDefault(); PAL.open('pages'); break;
+    case 'e': e.preventDefault(); startEdit(); break;
+    case 'n': e.preventDefault(); PAL.open('new'); break;
+    case 'g': e.preventDefault(); go('index'); break;
+    case 'r': if (S.page) window.open(rawUrl(), '_blank'); break;
+    case 'y': copy(location.origin + urlFor(S.slug, S.rev), 'link copied'); break;
+    case 'h': TERM.open(); TERM.run('history'); break;
+    case 'w': CMDS.wrap.run([]); break;
+    case '?': TERM.open(); TERM.run('help'); break;
+    case 'Escape': if (TERM.isOpen()) TERM.close(); break;
+  }
+});
+
+// paste an image anywhere outside an editor -> into the page (if you can edit it), else upload
+// and copy the link: an instant image host
+document.addEventListener('paste', (e) => {
+  const a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)) return;
+  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+  if (files.length && canUpload()) { e.preventDefault(); uploadFiles(files); }
+});
+document.addEventListener('dragover', (e) => { if (canUpload() && e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
+document.addEventListener('drop', (e) => {
+  if (!canUpload()) return;
+  const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('image/'));
+  if (files.length) { e.preventDefault(); uploadFiles(files); }
+});
+window.addEventListener('beforeunload', (e) => {
+  ED?.flushAll?.();
+  if (LIVE.unsent()) { e.preventDefault(); e.returnValue = ''; }
+});

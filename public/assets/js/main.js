@@ -1,0 +1,39 @@
+// Entry point: imports every part, then boots the page.
+import { CACHE, LS, S, api } from './core.js';
+import { LIVE } from './live.js';
+import { applyHash, render } from './render.js';
+import { loadPage } from './nav.js';
+import { updateStatus } from './status.js';
+import { TERM } from './terminal.js';
+import { logoutLocal } from './cmd-misc.js';
+import './lang.js';
+import './caret.js';
+import './layout.js';
+import './note.js';
+import './code.js';
+import './popups.js';
+import './images.js';
+import './palette.js';
+import './cmd-pages.js';
+import './keys.js';
+
+(async () => {
+  if (S.token && (S.needAuth || S.burnGate)) await loadPage();
+  if (S.page?.current && S.rev == null) CACHE.put(S.slug, S.page);
+  render();
+  applyHash(true);
+  if (!S.invalid && S.rev == null && !S.page?.meta?.b && !S.burnGate && !(S.needAuth && !S.token)) LIVE.connect(S.slug);
+  if (S.token) {
+    api('whoami').then((w) => {
+      if (!w.authed) {
+        logoutLocal('saved token was rejected — logged out');
+        LIVE.reconnect();
+      } else if (w.user && w.user !== S.user) {
+        S.user = w.user;
+        LS.set('user', w.user);
+        updateStatus();
+        TERM.setPs1();
+      }
+    }).catch(() => {});
+  }
+})();

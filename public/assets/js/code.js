@@ -1,0 +1,189 @@
+// The code editor: textarea over a highlighted <pre>, auto-growing, line numbers, peer line markers, OT local ops and remote ops.
+import * as DOC from '../doc.js';
+import { $, S, h, toast } from './core.js';
+import { detectLang, hlName, langLabel, loadHljs } from './lang.js';
+import { insertText } from './caret.js';
+import { top } from './layout.js';
+import { LIVE, changedSoon, movePeers } from './live.js';
+import { applyHash, showPeers } from './render.js';
+import { openPreview } from './popups.js';
+import { uploadFiles } from './images.js';
+
+export function mountCode(doc, editable) {
+  const ta = h('textarea', { spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', 'aria-label': 'code editor', readonly: !editable, wrap: S.wrap ? 'soft' : 'off' });
+  ta.value = doc.text || '';
+  const code = h('code');
+  const hl = h('pre', { class: 'chl', 'aria-hidden': 'true' }, code);
+  const gutter = h('pre', { class: 'gutter', title: 'click a line number to link to it' });
+  const marks = h('div', { class: 'pmarks' });
+  const inner = h('div', { class: 'cedin' }, hl, ta);
+  const box = h('div', { class: 'ced' + (S.wrap ? ' wrap' : '') + (editable ? '' : ' ro') }, gutter, inner, marks);
+  const root = h('div', { class: 'codewrap' }, box);
+  let last = ta.value;
+  let lang = doc.lang;
+  let raf = 0;
+  let lines = -1;
+  let lh = 21.6;
+  let padTop = 14;
+
+  function paint() {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      const t = ta.value;
+      const L = hlName(lang);
+      let html = null;
+      if (L && window.hljs && t.length < 300000 && hljs.getLanguage(L)) {
+        try { html = hljs.highlight(t, { language: L, ignoreIllegals: true }).value; } catch {}
+      }
+      code.innerHTML = (html ?? MD.esc(t)) + '\n';
+      const n = t.split('\n').length;
+      if (n !== lines) {
+        lines = n;
+        let s = '';
+        for (let i = 1; i <= n; i++) s += i + '\n';
+        gutter.textContent = s;
+      }
+      // no box: the editor grows with its content and the page scrolls, like a note
+      const keep = window.scrollY;
+      inner.style.height = '0px';
+      inner.style.height = Math.max(ta.scrollHeight, 3 * lh) + 'px';
+      window.scrollTo(window.scrollX, keep);
+      if (S.wrap) hl.style.paddingRight = parseFloat(getComputedStyle(ta).paddingRight) + ta.offsetWidth - ta.clientWidth + 'px';
+      sync();
+    });
+  }
+  function sync() {
+    hl.scrollTop = ta.scrollTop;
+    hl.scrollLeft = ta.scrollLeft;
+    gutter.scrollTop = ta.scrollTop;
+    placeMarks();
+  }
+  if (hlName(lang) && !window.hljs) loadHljs().then(paint);
+  ta.addEventListener('scroll', sync);
+  requestAnimationFrame(() => {
+    lh = parseFloat(getComputedStyle(ta).lineHeight) || lh;
+    padTop = parseFloat(getComputedStyle(ta).paddingTop) || padTop;
+    paint();
+  });
+
+  let curT = 0;
+  const sendCursor = () => {
+    clearTimeout(curT);
+    curT = setTimeout(() => { if (document.activeElement === ta) LIVE.cursor({ p: ta.selectionStart, e: ta.selectionEnd }); }, 60);
+  };
+  if (editable) {
+    ta.addEventListener('input', () => {
+      const now = ta.value;
+      const ops = DOC.diffOps(last, now);
+      last = now;
+      doc.text = now;
+      if (ops.length) { LIVE.localOps(ops); movePeers(ops); }
+      paint();
+      sendCursor();
+      changedSoon();
+    });
+    ['keyup', 'mouseup', 'focus'].forEach((ev) => ta.addEventListener(ev, sendCursor));
+    ta.addEventListener('blur', () => LIVE.cursor(null));
+    ta.addEventListener('keydown', (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); LIVE.save(); return; }
+      if (e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); openPreview(); return; }
+      if (e.key === 'Escape') { ta.blur(); return; }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const v = ta.value;
+        const s = ta.selectionStart;
+        const en = ta.selectionEnd;
+        const ls = v.lastIndexOf('\n', s - 1) + 1;
+        if (s === en && !e.shiftKey) return insertText(ta, '  ');
+        const le = v.indexOf('\n', en - (en > s && v[en - 1] === '\n' ? 1 : 0));
+        const end = le === -1 ? v.length : le;
+        const block = v.slice(ls, end);
+        const out = e.shiftKey ? block.replace(/^ {1,2}/gm, '') : block.replace(/^/gm, '  ');
+        ta.setSelectionRange(ls, end);
+        insertText(ta, out);
+        ta.setSelectionRange(ls, ls + out.length);
+        return;
+      }
+      if (e.key === 'Enter' && !mod && !e.shiftKey) {
+        const v = ta.value;
+        const s = ta.selectionStart;
+        const ls = v.lastIndexOf('\n', s - 1) + 1;
+        const ind = v.slice(ls, s).match(/^[ \t]*/)[0];
+        if (!ind) return;
+        e.preventDefault();
+        insertText(ta, '\n' + ind);
+      }
+    });
+    ta.addEventListener('paste', (e) => {
+      const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+      if (files.length) { e.preventDefault(); uploadFiles(files); return; }
+      if (!ta.value.trim() && (lang === 'text' || lang === 'txt')) {
+        const text = e.clipboardData?.getData('text/plain') || '';
+        setTimeout(() => detectLang(text, 10).then((l) => {
+          if (l && l !== 'text' && l !== lang) { toast(`detected ${langLabel(l)}`, 'ok'); LIVE.setLang(l); }
+        }), 0);
+      }
+    });
+  }
+  gutter.addEventListener('click', (e) => {
+    const r = gutter.getBoundingClientRect();
+    const n = Math.floor((e.clientY - r.top + gutter.scrollTop - padTop) / lh) + 1;
+    if (n < 1 || n > lines) return;
+    const m = location.hash.match(/^#L(\d+)/);
+    const hash = e.shiftKey && m ? `#L${Math.min(+m[1], n)}-L${Math.max(+m[1], n)}` : `#L${n}`;
+    history.replaceState(null, '', location.pathname + hash);
+    applyHash(false);
+  });
+
+  function lineStart(n) {
+    let p = 0;
+    for (let i = 1; i < n && p !== -1; i++) p = ta.value.indexOf('\n', p) + (p === -1 ? 0 : 1) || -1;
+    return Math.max(0, p);
+  }
+  function gotoLines(a, b) {
+    const s = lineStart(a);
+    let e = lineStart(b + 1) - 1;
+    if (e < s) e = ta.value.length;
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(s, e);
+    const y = inner.getBoundingClientRect().top + window.scrollY + padTop + (a - 1) * lh;
+    window.scrollTo(0, Math.max(0, y - innerHeight / 3));
+    sync();
+  }
+
+  function placeMarks() {
+    marks.replaceChildren();
+    if (S.wrap) return;
+    for (const p of LIVE.st.peers) {
+      if (p.cid === LIVE.st.me?.cid || p.cur?.p == null) continue;
+      const line = ta.value.slice(0, Math.min(p.cur.p, ta.value.length)).split('\n').length;
+      const y = padTop + (line - 1) * lh - ta.scrollTop;
+      if (y < -lh || y > ta.clientHeight) continue;
+      marks.append(h('div', { class: 'pmark', style: `top:${y}px;height:${lh}px;--pc:${p.color}` }, h('span', null, p.name)));
+    }
+  }
+
+  function remoteOp(o) {
+    const s = ta.selectionStart;
+    const e = ta.selectionEnd;
+    const st = ta.scrollTop;
+    if (DOC.isIns(o)) ta.setRangeText(o.i, o.p, o.p, 'preserve');
+    else ta.setRangeText('', o.p, o.p + o.d, 'preserve');
+    if (document.activeElement === ta) ta.setSelectionRange(DOC.xpos(s, o), DOC.xpos(e, o));
+    ta.scrollTop = st;
+    last = ta.value;
+    paint();
+  }
+
+  return {
+    kind: 'code', el: root, editable, remoteOp, gotoLines,
+    showPeers: placeMarks,
+    saveSel: () => (document.activeElement === ta ? { s: ta.selectionStart, e: ta.selectionEnd, top: ta.scrollTop } : null),
+    restoreSel: (x) => { if (!x || !editable) return; ta.focus({ preventScroll: true }); ta.setSelectionRange(Math.min(x.s, ta.value.length), Math.min(x.e, ta.value.length)); sync(); },
+    focus: () => ta.focus(),
+    insertText: (t) => insertText(ta, t),
+    setWrap: (on) => { box.classList.toggle('wrap', on); ta.setAttribute('wrap', on ? 'soft' : 'off'); hl.style.paddingRight = ''; paint(); },
+    destroy: () => cancelAnimationFrame(raf),
+  };
+}

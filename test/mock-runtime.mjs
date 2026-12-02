@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { join, extname } from 'node:path';
 import { Room } from '../src/room.js';
+import { Directory } from '../src/directory.js';
 
 export class MockKV {
   constructor() { this.m = new Map(); this.ops = { get: 0, put: 0, list: 0, delete: 0 }; }
@@ -75,30 +76,40 @@ export function mockAssets(dir) {
 }
 
 // Durable Object storage + namespace stand-ins (no WebSockets: those are tested with wrangler dev).
-class MockStorage {
-  constructor() { this.m = new Map(); this.alarm = null; }
-  async get(k) { return this.m.has(k) ? structuredClone(this.m.get(k)) : undefined; }
-  async put(k, v) { this.m.set(k, structuredClone(v)); }
-  async delete(k) { return this.m.delete(k); }
+export class MockStorage {
+  constructor() { this.m = new Map(); this.alarm = null; this.writes = 0; }
+  async get(k) {
+    if (Array.isArray(k)) return new Map(k.filter((x) => this.m.has(x)).map((x) => [x, structuredClone(this.m.get(x))]));
+    return this.m.has(k) ? structuredClone(this.m.get(k)) : undefined;
+  }
+  async put(k, v) {
+    if (typeof k === 'object') { for (const [a, b] of Object.entries(k)) await this.put(a, b); return; }
+    this.writes++;
+    this.m.set(k, structuredClone(v));
+  }
+  async delete(k) { if (Array.isArray(k)) { let n = 0; for (const x of k) n += this.m.delete(x) ? 1 : 0; return n; } return this.m.delete(k); }
   async deleteAll() { this.m.clear(); }
+  async list({ prefix = '', limit = Infinity } = {}) {
+    return new Map([...this.m.keys()].filter((k) => k.startsWith(prefix)).sort().slice(0, limit).map((k) => [k, structuredClone(this.m.get(k))]));
+  }
   async getAlarm() { return this.alarm; }
   async setAlarm(t) { this.alarm = t; }
   async deleteAlarm() { this.alarm = null; }
 }
 
-export class MockRooms {
-  constructor(env) { this.env = env; this.rooms = new Map(); }
+export class MockNamespace {
+  constructor(Class, env) { this.Class = Class; this.env = env; this.objs = new Map(); }
   idFromName(name) { return name; }
   get(id) {
     return {
       fetch: async (url, init) => {
-        let r = this.rooms.get(id);
-        if (!r) {
+        let o = this.objs.get(id);
+        if (!o) {
           const ctx = { storage: new MockStorage(), getWebSockets: () => [], acceptWebSocket() {}, setWebSocketAutoResponse() {} };
-          r = new Room(ctx, this.env);
-          this.rooms.set(id, r);
+          o = new this.Class(ctx, this.env);
+          this.objs.set(id, o);
         }
-        return r.fetch(new Request(url, init));
+        return o.fetch(new Request(url, init));
       },
     };
   }
@@ -107,7 +118,6 @@ export class MockRooms {
 export function makeEnv(publicDir, extra = {}) {
   globalThis.caches = { default: new MockCache() };
   const env = {
-    KV: new MockKV(),
     BUCKET: new MockR2(),
     ASSETS: mockAssets(publicDir),
     CF_VERSION_METADATA: { id: 'test-version' },
@@ -115,7 +125,8 @@ export function makeEnv(publicDir, extra = {}) {
     SITE_NAME: 'charlie',
     ...extra,
   };
-  if (!('ROOMS' in extra)) env.ROOMS = new MockRooms(env);
+  env.ROOMS = new MockNamespace(Room, env);
+  env.DIR = new MockNamespace(Directory, env);
   return env;
 }
 

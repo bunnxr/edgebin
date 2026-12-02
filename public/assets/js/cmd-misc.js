@@ -1,0 +1,222 @@
+// Terminal commands for everything else: url, dl, curl, upload, images, set, stat, login, logout, whoami, who, theme, wrap, export, clear, date, echo, exit.
+import { $, LS, S, ago, api, canUpload, copy, enc, fmtDate, fmtSize, h, rawUrl, toast, urlFor } from './core.js';
+import { langLabel } from './lang.js';
+import { filePick, view } from './layout.js';
+import { LIVE, canEdit, currentText, onSaved } from './live.js';
+import { ED, render } from './render.js';
+import { go, loadPage } from './nav.js';
+import { getImages, useImage } from './images.js';
+import { updateStatus } from './status.js';
+import { TERM } from './terminal.js';
+import { cmd } from './registry.js';
+import { pad, resolve } from './cmd-pages.js';
+
+cmd('url share yank', {
+  usage: '[page]', desc: 'copy the link to a page', pal: true, key: 'y',
+  run: (args) => { const r = resolve(args[0]); copy(location.origin + urlFor(r.slug, r.rev), 'link copied'); },
+});
+cmd('dl download', { usage: '[page]', desc: 'download the page as a file', pal: true, run: (args) => { const r = resolve(args[0]); location.href = rawUrl(r.slug, r.rev) + '?dl'; } });
+cmd('curl', {
+  desc: 'show curl / CLI usage for this site', pal: true, prints: true,
+  run(_, io) {
+    const o = location.origin;
+    const T = '-H "Authorization: Bearer $EDGEBIN_TOKEN"';
+    io.dim('# read a page (curl gets plain text automatically)');
+    io.out(`curl ${o}/${S.slug === 'index' ? '' : S.slug}`);
+    io.dim('# new random paste from a file or a pipe');
+    io.out(`curl ${T} --data-binary @notes.txt ${o}/`);
+    io.out(`dmesg | curl ${T} --data-binary @- "${o}/?lang=text&exp=1d"`);
+    io.dim('# create / replace a named page');
+    io.out(`curl ${T} -T nginx.conf "${o}/configs/nginx?lang=nginx&vis=private"`);
+    io.dim('# upload an image');
+    io.out(`curl ${T} --data-binary @shot.png ${o}/api/upload`);
+    io.dim('# or use bin/ebin from the repo:  echo hi | ebin   ·   ebin file.py   ·   ebin -n notes/todo todo.md');
+  },
+});
+cmd('upload img', { desc: 'upload image(s)', pal: true, run: () => { if (!canUpload()) return TERM.print('upload: login required', 'err'); filePick.click(); } });
+cmd('images', {
+  desc: 'list uploaded images', pal: true, auth: true, prints: true,
+  async run(_, io) {
+    const imgs = await getImages(true);
+    if (!imgs.length) return io.dim('no images yet');
+    for (const i of imgs) {
+      io.out([io.link(pad(i.file, 18), () => useImage(i)), h('span', { class: 'dim' }, pad(fmtSize(i.size), 10) + pad(ago(i.uploaded), 10)), h('span', { class: 'cy' }, pad(i.by || '', 9)), i.name, '  ', h('a', { href: i.path, target: '_blank' }, 'open')]);
+    }
+    io.dim(`${imgs.length} image(s) · click a name to ${canEdit() ? 'insert it' : 'copy its markdown'}`);
+  },
+});
+cmd('rmimg', {
+  usage: '<file>', desc: 'delete an uploaded image', auth: true, prints: true,
+  async run(args, io) {
+    if (!args[0]) return io.err('usage: rmimg <id.ext>');
+    const file = args[0].replace(/^.*\/i\//, '');
+    if (!confirm(`Delete image ${file}?`)) return io.dim('aborted');
+    await api('images/' + encodeURIComponent(file), { method: 'DELETE' });
+    S.images = null;
+    io.ok('deleted ' + file);
+  },
+});
+cmd('set', {
+  usage: '<lang|vis|exp|burn|title> <v>', desc: 'change page settings', auth: true, prints: true,
+  async run(args, io) {
+    const [key, ...rest] = args;
+    const val = rest.join(' ');
+    const map = { lang: 'lang', vis: 'visibility', visibility: 'visibility', exp: 'expires', expire: 'expires', expires: 'expires', burn: 'burn', title: 'title' };
+    if (!map[key] || (!val && key !== 'title')) return io.err('usage: set lang py | set vis public|unlisted|private | set exp 1h|1d|1w|never | set burn on|off | set title text');
+    if (key === 'lang' && canEdit()) { LIVE.setLang(val === 'note' ? 'md' : val); return io.ok(`~/${S.slug}: lang = ${val}`); }
+    if (!S.page && !S.doc) return io.err('no page here');
+    const body = { [map[key]]: key === 'burn' ? ['on', 'true', '1', 'yes'].includes(val) : val };
+    const r = await api('pages/' + enc(S.slug), { method: 'PUT', json: body });
+    onSaved({ meta: r.meta });
+    io.ok(`~/${S.slug}: ${key} = ${key.startsWith('exp') ? (r.meta.x ? 'expires ' + ago(r.meta.x) : 'never') : val || '(none)'}`);
+    if (key === 'burn') go(S.slug, { push: false });
+  },
+});
+cmd('stat info', {
+  usage: '[page]', desc: 'show page details', prints: true,
+  async run(args, io) {
+    const r = resolve(args[0]);
+    const here = r.slug === S.slug && S.page && r.rev === S.rev;
+    const d = here ? { ...S.page, content: currentText() } : await api('pages/' + enc(r.slug) + (r.rev != null ? '@' + r.rev : ''));
+    const m = d.meta || {};
+    const row = (k, v, cls) => io.out([h('span', { class: 'dim' }, pad(k, 10)), h('span', { class: cls || '' }, String(v))]);
+    row('page', '~/' + r.slug);
+    row('title', m.t || '—');
+    row('lang', langLabel(S.doc && here ? S.doc.lang : m.l));
+    row('vis', m.v, m.v === 'public' ? 'ok' : m.v === 'private' ? 'err' : 'warn');
+    row('rev', m.r + (m.latest ? ` of ${m.latest}` : ''));
+    row('size', `${fmtSize(m.s || 0)} · ${d.content.split('\n').length} lines`);
+    row('edited by', m.a || '—');
+    row('created', fmtDate(m.c));
+    row('updated', `${fmtDate(m.u)} (${ago(m.u)})`);
+    row('expires', m.x ? `${fmtDate(m.x)} (${ago(m.x)})` : 'never');
+    row('burn', m.b ? 'yes' : 'no');
+    if (here && LIVE.st.peers.length) row('here now', LIVE.st.peers.map((p) => p.name).join(', '));
+    row('raw', location.origin + rawUrl(r.slug, r.rev));
+  },
+});
+export function logoutLocal(msg) {
+  S.token = '';
+  S.user = '';
+  LS.set('token', null);
+  LS.set('user', null);
+  S.pages = null;
+  S.images = null;
+  if (msg) toast(msg, 'err');
+  updateStatus();
+  TERM.setPs1();
+}
+cmd('login', {
+  usage: '[token]', desc: 'log in with your token', pal: true, prints: true,
+  async run(args, io) {
+    const check = async (t) => {
+      t = t.trim().replace(/^(['"`])(.*)\1$/s, '$2').trim();
+      if (!t) return io.dim('aborted');
+      const prevTok = S.token;
+      S.token = t;
+      let who;
+      try { who = await api('whoami'); } catch (e) { S.token = prevTok; return io.err('login: ' + e.message); }
+      if (!who.authed) {
+        S.token = prevTok;
+        if (who.configured) io.err(`login: that token doesn't match any user (the worker has tokens for: ${(who.users || []).join(', ')})`);
+        else io.err('login: the worker has no user tokens — add Secrets named TOKEN_BUNNXR and TOKEN_SANJI (Settings → Variables and Secrets), then deploy');
+        if (who.tooShort?.length) io.err(`login: ignored because shorter than 8 characters: ${who.tooShort.join(', ')}`);
+        return;
+      }
+      LS.set('token', t);
+      S.user = who.user || 'root';
+      LS.set('user', S.user);
+      S.pages = null;
+      S.images = null;
+      io.ok(`logged in as ${S.user} — token kept in this browser (logout to forget it)`);
+      if (S.needAuth || S.burnGate || S.notFound) await loadPage();
+      TERM.setPs1();
+      render();
+      // join the room again with the token, so you can edit
+      if (!S.page?.meta?.b && S.rev == null) LIVE.connect(S.slug);
+    };
+    if (args[0]) return check(args[0]);
+    TERM.ask('token:', check);
+  },
+});
+cmd('logout', {
+  desc: 'forget the token in this browser', pal: true, prints: true,
+  run(_, io) {
+    ED?.flushAll?.();
+    logoutLocal();
+    for (const k of Object.keys(localStorage)) if (k.startsWith('eb.doc:')) localStorage.removeItem(k);
+    io.ok('logged out');
+    if (S.page?.meta?.v === 'private') { S.page = null; S.doc = null; S.needAuth = true; render(); }
+    LIVE.reconnect();
+  },
+});
+cmd('whoami', {
+  desc: 'who am i', prints: true,
+  async run(_, io) {
+    const w = await api('whoami');
+    if (w.authed && w.user && w.user !== S.user) { S.user = w.user; LS.set('user', w.user); TERM.setPs1(); updateStatus(); }
+    io.out(w.authed
+      ? [h('span', { class: 'ok' }, w.user || 'root'), h('span', { class: 'dim' }, ` @ ${w.site} · uploads up to ${w.maxUploadMB} MB`)]
+      : [h('span', { class: 'warn' }, 'guest'), h('span', { class: 'dim' }, ` — the main page is open to you (images up to ${w.guestUploadMB} MB) · run login to edit other pages`)]);
+  },
+});
+cmd('who', {
+  desc: 'who is on this page right now', prints: true,
+  run(_, io) {
+    if (!LIVE.st.peers.length) return io.dim(LIVE.st.status === 'live' ? 'just you' : 'not connected');
+    for (const p of LIVE.st.peers) io.out([h('span', { style: `color:${p.color}` }, '● ' + pad(p.name, 14)), h('span', { class: 'dim' }, p.cid === LIVE.st.me?.cid ? 'you' : p.edit ? 'editing' : 'viewing')]);
+  },
+});
+cmd('theme', {
+  usage: '[dark|light]', desc: 'switch colour theme', pal: true,
+  run(args) {
+    const cur = document.documentElement.dataset.theme || 'dark';
+    const t = args[0] || (cur === 'dark' ? 'light' : 'dark');
+    document.documentElement.dataset.theme = t;
+    LS.set('theme', t);
+  },
+});
+cmd('wrap', {
+  desc: 'toggle line wrap for code', pal: true, key: 'w',
+  run() {
+    S.wrap = !S.wrap;
+    LS.set('wrap', S.wrap ? '1' : '0');
+    view.querySelector('.codeview')?.classList.toggle('wrap', S.wrap);
+    ED?.setWrap?.(S.wrap);
+  },
+});
+// one-time move of old pages from Workers KV into rooms (see src/migrate.js)
+cmd('migrate', {
+  desc: 'move all pages off the old KV storage (run once after upgrading)', auth: true, prints: true,
+  async run(_, io) {
+    let cursor = '';
+    let total = 0;
+    for (let i = 0; i < 500; i++) {
+      const r = await api('migrate' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''), { method: 'POST' });
+      if (r.note) return io.dim(r.note);
+      total += r.moved;
+      io.dim(`moved ${total} page(s)…`);
+      if (r.done) break;
+      cursor = r.cursor;
+    }
+    S.pages = null;
+    io.ok(`done — ${total} page(s) now live in rooms. You can remove the KV binding from wrangler.toml and deploy.`);
+  },
+});
+cmd('export', {
+  desc: 'download every page as JSON (backup)', pal: true, auth: true, prints: true,
+  async run(_, io) {
+    const r = await fetch('/api/export', { headers: { authorization: 'Bearer ' + S.token } });
+    if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
+    const blob = await r.blob();
+    const a = h('a', { href: URL.createObjectURL(blob), download: `${S.site}-export-${new Date().toISOString().slice(0, 10)}.json` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    io.ok(`exported ${fmtSize(blob.size)}`);
+  },
+});
+cmd('clear cls', { desc: 'clear the terminal', run: () => { const o = document.querySelector('.term-out'); if (o) o.replaceChildren(); } });
+cmd('date', { desc: 'print the date', prints: true, run: (_, io) => io.out(new Date().toString()) });
+cmd('echo', { usage: '<text>', desc: 'print text', prints: true, run: (a, io) => io.out(a.join(' ')) });
+cmd('exit', { desc: 'close the terminal', run: () => TERM.close() });

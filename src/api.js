@@ -1,0 +1,124 @@
+// The JSON API (/api/*) used by the browser app, curl and bin/ebin. Pages live in their rooms; the
+// list, search and export come from the directory.
+
+import { cfg, json, err, userOf, userNames, requireAuth, normSlug, parseRef } from './util.js';
+import { roomCall, roomStub, dirCall } from './rooms.js';
+import { readInput, newRandomSlug, writePage, pathOf } from './cli.js';
+import { migrateBatch } from './migrate.js';
+import * as images from './images.js';
+
+export async function api(request, env, ctx, url, route) {
+  const c = cfg(env);
+  const m = request.method;
+  const user = await userOf(request, env);
+  const authed = !!user;
+
+  if (route === 'whoami') {
+    // user names (never tokens) help explain a failed login
+    const names = userNames(env);
+    return json({ authed, user, site: c.siteName, maxUploadMB: c.maxUploadMB, guestUploadMB: c.guestUploadMB, configured: names.users.length > 0, users: names.users, tooShort: names.tooShort });
+  }
+
+  // live editing socket (the room checks the token itself, sent as the first message)
+  if (route.startsWith('live/')) {
+    if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return err(426, 'expected a websocket upgrade');
+    const slug = normSlug(route.slice(5));
+    if (!slug) return err(400, 'invalid page name');
+    const headers = new Headers(request.headers);
+    headers.set('x-slug', slug);
+    return roomStub(env, slug).fetch('https://do/ws', { headers });
+  }
+
+  if (route === 'pages') {
+    if (m === 'GET') return json(await dirCall(env, 'list', { all: authed }));
+    if (m === 'POST') {
+      requireAuth(authed);
+      const input = await readInput(request, url);
+      const slug = await newRandomSlug(env);
+      const r = await writePage(env, slug, input, { createOnly: true, author: user });
+      return json({ slug, url: url.origin + pathOf(slug), meta: r.meta }, { status: 201 });
+    }
+    return err(405, 'method not allowed');
+  }
+
+  if (route.startsWith('pages/')) {
+    const { slug, rev } = parseRef(route.slice(6));
+    if (!slug) return err(400, 'invalid page name');
+    if (m === 'GET') {
+      // guests reading a burn-after-read page destroy it (owners never do)
+      const { page: p } = await roomCall(env, slug, 'read', { rev, guest: !authed });
+      if (!p || (p.meta.v === 'private' && !authed)) return err(404, `no such page: ${slug}`);
+      return json({ slug, content: p.content, meta: p.meta, current: p.current });
+    }
+    if (m === 'PUT') {
+      requireAuth(authed);
+      if (rev != null) return err(400, 'cannot write to an old revision');
+      const input = await readInput(request, url);
+      const r = await writePage(env, slug, input, { createOnly: !!input.createOnly, author: user });
+      return json({ slug, url: url.origin + pathOf(slug), meta: r.meta, unchanged: !!r.unchanged, created: !!r.created });
+    }
+    if (m === 'DELETE') {
+      requireAuth(authed);
+      const { existed } = await roomCall(env, slug, 'delete', { reason: 'deleted' });
+      return existed ? json({ deleted: slug }) : err(404, `no such page: ${slug}`);
+    }
+    return err(405, 'method not allowed');
+  }
+
+  if (route.startsWith('history/') && m === 'GET') {
+    const slug = normSlug(route.slice(8));
+    if (!slug) return err(400, 'invalid page name');
+    const { history: h } = await roomCall(env, slug, 'history');
+    if (!h || (h.vis === 'private' && !authed)) return err(404, `no such page: ${slug}`);
+    return json(h);
+  }
+
+  if ((route === 'move' || route === 'copy') && m === 'POST') {
+    requireAuth(authed);
+    const body = await request.json().catch(() => ({}));
+    const from = normSlug(body.from || '');
+    const to = normSlug(body.to || '');
+    if (!from || !to) return err(400, 'need valid "from" and "to" page names');
+    if (from === to) return err(400, 'source and destination are the same');
+    const move = route === 'move';
+    const { data } = await roomCall(env, from, 'dump');
+    if (!data) return err(404, `no such page: ${from}`);
+    const r = await roomCall(env, to, 'load', { data, keepHistory: move, createOnly: true });
+    if (move) await roomCall(env, from, 'delete', { reason: 'moved', to });
+    return json({ slug: to, meta: r.meta, url: url.origin + pathOf(to) });
+  }
+
+  if (route === 'grep' && m === 'GET') {
+    const q = (url.searchParams.get('q') || '').trim();
+    if (q.length < 2) return err(400, 'query too short');
+    return json({ q, ...(await dirCall(env, 'grep', { q, all: authed })) });
+  }
+
+  if (route === 'upload' && m === 'POST') {
+    // guests may paste images into the open main page, with a smaller cap (GUEST_UPLOAD_MB)
+    if (!authed && !(c.guestUploadMB > 0)) requireAuth(false);
+    return images.upload(request, env, url, authed ? c.maxUploadMB : c.guestUploadMB, user || 'guest');
+  }
+  if (route === 'images' && m === 'GET') {
+    requireAuth(authed);
+    return json({ images: await images.list(env) });
+  }
+  if (route.startsWith('images/') && m === 'DELETE') {
+    requireAuth(authed);
+    return images.remove(env, request, route.slice(7));
+  }
+
+  if (route === 'export' && m === 'GET') {
+    requireAuth(authed);
+    const { pages } = await dirCall(env, 'export');
+    return json({ site: c.siteName, exported: new Date().toISOString(), pages }, { headers: { 'content-disposition': `attachment; filename="${c.siteName}-export.json"` } });
+  }
+
+  // one-time move off Workers KV (see src/migrate.js)
+  if (route === 'migrate' && m === 'POST') {
+    requireAuth(authed);
+    return json(await migrateBatch(env, url.searchParams.get('cursor')));
+  }
+
+  return err(404, 'no such endpoint');
+}

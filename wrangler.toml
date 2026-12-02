@@ -1,7 +1,7 @@
 # edgebin — Cloudflare Workers pastebin
 #
 # This file holds NO ids, NO keys and NO secrets.
-#   * KV + R2 are declared by binding name only. Wrangler >= 4.45 creates them on the
+#   * R2 (and the old KV, kept only for migration) are declared by binding name only. Wrangler >= 4.45 creates them on the
 #     first deploy and keeps them linked afterwards (automatic provisioning).
 #   * Everything you configure lives in the dashboard:
 #       Workers & Pages -> edgebin -> Settings -> Variables and Secrets
@@ -24,7 +24,8 @@ binding = "ASSETS"
 html_handling = "none"
 not_found_handling = "none"
 
-# Pages / pastes (globally replicated, read from the nearest Cloudflare location)
+# OLD page storage — only used to move existing pages into rooms. After running `migrate` in the
+# terminal until it says done, delete these two lines and deploy again.
 [[kv_namespaces]]
 binding = "KV"
 
@@ -32,14 +33,23 @@ binding = "KV"
 [[r2_buckets]]
 binding = "BUCKET"
 
-# Live editing + presence: one Durable Object per page (SQLite-backed, works on the Free plan)
+# Pages live here: one Durable Object per page (its text, history and live editing), plus one
+# directory for the page list and search. SQLite-backed, so they work on the Free plan.
 [[durable_objects.bindings]]
 name = "ROOMS"
 class_name = "Room"
 
+[[durable_objects.bindings]]
+name = "DIR"
+class_name = "Directory"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Directory"]
 
 # Lets the Worker know which deploy it is running (used in ETags so a redeploy busts caches)
 [version_metadata]

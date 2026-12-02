@@ -19,9 +19,8 @@ export function cfg(env) {
     maxUploadMB: num(env.MAX_UPLOAD_MB, 25),
     // guests can paste images on the open main page; 0 turns that off
     guestUploadMB: num(env.GUEST_UPLOAD_MB, 12),
-    maxPageKB: num(env.MAX_PAGE_KB, 2048),
+    maxPageKB: Math.min(1536, num(env.MAX_PAGE_KB, 1024)), // a room stores values up to 2 MB
     maxRevisions: Math.floor(num(env.MAX_REVISIONS, 25)),
-    kvCacheTtl: Math.max(30, Math.floor(num(env.KV_CACHE_TTL, 60))),
     defaultVisibility: ['public', 'unlisted', 'private'].includes(env.DEFAULT_VISIBILITY)
       ? env.DEFAULT_VISIBILITY
       : 'unlisted',

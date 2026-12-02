@@ -1,0 +1,128 @@
+// Serving pages: the HTML app (with the page baked in so first paint needs no extra request) and
+// raw text for /raw/<page> and curl. Pages come from their room (src/room.js).
+
+import { cfg, text, escHtml, userOf, parseRef, EXT } from './util.js';
+import { roomCall } from './rooms.js';
+import { moduleTags } from './assets.js';
+
+const BOOTED = String(Date.now());
+
+export async function page(request, env, url, ref, mode) {
+  const c = cfg(env);
+  const { slug, rev } = parseRef(ref.replace(/\/+$/, ''));
+  if (!slug) return mode === 'raw' ? text('invalid page name\n', 400) : html(env, url, c, { slug: null, notFound: true }, 404);
+
+  const authed = !!(await userOf(request, env));
+  // Burn-after-read in the browser: the HTML never carries the content. The app asks the reader to
+  // confirm, then fetches via the API (owners send their token, so they never burn it). This also
+  // stops chat link-preview bots from destroying the paste. Raw/curl reads burn it for guests.
+  const { page: p, burned } = await roomCall(env, slug, 'read', { rev, guest: !authed && mode === 'raw' });
+
+  if (p && p.meta.v === 'private' && !authed) {
+    if (mode === 'raw') return text('not found\n', 404);
+    return html(env, url, c, { slug, rev, needAuth: true }, 200, { private: true });
+  }
+  if (p && p.meta.b && p.current && mode === 'html') {
+    return html(env, url, c, { slug, rev, burnGate: true }, 200, { private: true });
+  }
+
+  if (mode === 'raw') {
+    if (!p) return text(`not found: ${slug}\n`, 404);
+    const etag = `"${slug}-${p.meta.r}-${p.meta.u || 0}"`;
+    const headers = {
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': cacheControl(p, burned),
+      etag,
+      'x-page-rev': String(p.meta.r),
+    };
+    if (p.meta.v === 'public') headers['access-control-allow-origin'] = '*';
+    else headers['x-robots-tag'] = 'noindex';
+    if (url.searchParams.has('dl')) {
+      const base = slug.split('/').pop();
+      const ext = EXT[p.meta.l] || 'txt';
+      headers['content-disposition'] = `attachment; filename="${ext === 'Dockerfile' ? 'Dockerfile' : `${base}.${ext}`}"`;
+    }
+    if (!burned && request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
+    return new Response(request.method === 'HEAD' ? null : p.content, { headers });
+  }
+
+  const state = p ? { slug, rev, page: { slug, content: p.content, meta: p.meta, current: p.current } } : { slug, rev, notFound: true };
+  return html(env, url, c, state, p ? 200 : 404, { page: p, request });
+}
+
+function cacheControl(p, burned) {
+  if (burned || p.meta.b) return 'no-store';
+  if (p.meta.v === 'private') return 'private, no-store';
+  if (!p.current) return 'public, max-age=31536000, immutable'; // old revisions never change
+  return 'public, max-age=0, must-revalidate'; // revalidate with ETag -> cheap 304s
+}
+
+let shellCache = null;
+async function getShell(env, url) {
+  if (shellCache) return shellCache;
+  const r = await env.ASSETS.fetch(new Request(new URL('/shell.html', url)));
+  if (!r.ok) throw new Error('shell.html missing from ./public');
+  shellCache = await r.text();
+  return shellCache;
+}
+
+function describe(content) {
+  return content
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/[#>*_`~\-[\]()|\\+=]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
+}
+
+export async function html(env, url, c, state, status, { page: p, request, private: priv } = {}) {
+  const shell = await getShell(env, url);
+  const ver = (env.CF_VERSION_METADATA?.id || BOOTED).replace(/[^\w-]/g, '').slice(0, 12);
+  const etag = p ? `W/"h-${state.slug}-${p.meta.r}-${p.meta.u || 0}-${ver}"` : null;
+  const cacheable = p && !p.meta.b && p.meta.v !== 'private';
+
+  if (cacheable && request && request.headers.get('if-none-match') === etag) {
+    return new Response(null, { status: 304, headers: { etag, 'cache-control': cacheControl(p, false) } });
+  }
+
+  // The main page is always titled with the site name; other pages show their own name.
+  const name = p ? p.meta.t || state.slug : state.slug || 'not found';
+  const title = state.slug === 'index' ? c.siteName : `${name} · ${c.siteName}`;
+  const desc = p && p.meta.v !== 'private' ? describe(p.content) : c.siteName;
+  const boot = { site: c.siteName, hljs: c.hljsUrl, maxUploadMB: c.maxUploadMB, guestUploadMB: c.guestUploadMB, defaultVis: c.defaultVisibility, live: true, ...state };
+  const bootJson = JSON.stringify(boot).replace(/</g, '\\u003c').split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029');
+
+  // asset URLs carry the deploy id, so /assets/* can be cached forever (see public/_headers)
+  const body = shell
+    .split('__V__').join(ver)
+    .split('<!--MODULES-->').join(moduleTags(ver))
+    .split('__TITLE__').join(escHtml(title))
+    .split('__DESC__').join(escHtml(desc))
+    .split('__ROBOTS__').join(p && p.meta.v === 'public' ? 'index,follow' : 'noindex,nofollow')
+    .split('<!--BOOT-->').join(`<script id="boot" type="application/json">${bootJson}</script>`);
+
+  let scriptSrc = "'self'";
+  if (c.hljsUrl && /^https:\/\//.test(c.hljsUrl)) scriptSrc += ' ' + new URL(c.hljsUrl).origin;
+  // the import map is an inline script: allow exactly that one by its hash
+  const map = body.match(/<script type="importmap">([\s\S]*?)<\/script>/);
+  if (map) scriptSrc += ` 'sha256-${await sha256b64(map[1])}'`;
+  const headers = {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' ${url.origin.replace(/^http/, 'ws')}; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+    'x-frame-options': 'DENY',
+    'cache-control': priv || !cacheable ? 'no-store' : cacheControl(p, false),
+  };
+  if (etag && cacheable) headers.etag = etag;
+  if (!p || p.meta.v !== 'public') headers['x-robots-tag'] = 'noindex';
+  return new Response(body, { status, headers });
+}
+
+const hashes = new Map();
+async function sha256b64(s) {
+  if (hashes.has(s)) return hashes.get(s);
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  const b = btoa(String.fromCharCode(...d));
+  hashes.set(s, b);
+  return b;
+}

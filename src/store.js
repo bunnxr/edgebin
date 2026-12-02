@@ -1,9 +1,10 @@
-// Page storage on Workers KV.
+// Page + revision logic for ONE page, run inside that page's room (src/room.js) on the room's own
+// storage through a KV-shaped adapter (src/dokv.js). "env.KV" here is that adapter.
 //
 //   p:<slug>          -> current content     metadata: { t,l,v,r,c,u,s,x,b,a,w }
 //   r:<slug>:<rev>    -> older revision       metadata: { r,u,s,l,a }
 //
-// metadata keys (kept tiny — KV allows 1024 bytes and returns it with list()):
+// metadata keys:
 //   t title · l language · v visibility · r revision · c created ms · u updated ms
 //   s size bytes · x expires-at ms (0 = never) · b burn-after-read (0/1)
 //   a last editor (user name) · w when the current revision started (live autosaves coalesce)
@@ -33,25 +34,24 @@ export function parseDuration(v) {
 function resolveExpiry(input, prevX, now) {
   const secs = parseDuration(input);
   let x = secs === undefined ? prevX || 0 : secs === 0 ? 0 : now + Math.min(Math.max(secs, 60), 31536000) * 1000;
-  if (x && x - now < 61_000) x = now + 61_000; // KV needs >= 60s in the future
   return x;
 }
 
 export async function read(env, slug, rev, c) {
-  const cur = await env.KV.getWithMetadata(P + slug, { type: 'text', cacheTtl: c.kvCacheTtl });
+  const cur = await env.KV.getWithMetadata(P + slug);
   if (cur.value === null || !alive(cur.metadata)) return null;
   const meta = cur.metadata || {};
   if (rev == null || rev === meta.r) return { slug, content: cur.value, meta, current: true };
   if (rev < 1 || rev > meta.r) return null;
   // Old revisions never change -> cache them at the edge for a day.
-  const old = await env.KV.getWithMetadata(`${R}${slug}:${rev}`, { type: 'text', cacheTtl: 86400 });
+  const old = await env.KV.getWithMetadata(`${R}${slug}:${rev}`);
   if (old.value === null) return null;
   return { slug, content: old.value, meta: { ...meta, ...(old.metadata || {}), r: rev, latest: meta.r }, current: false };
 }
 
 // Uncached read of the current version (live rooms load from here).
 export async function readLatest(env, slug) {
-  const cur = await env.KV.getWithMetadata(P + slug, { type: 'text' });
+  const cur = await env.KV.getWithMetadata(P + slug);
   if (cur.value === null || !alive(cur.metadata)) return null;
   return { slug, content: cur.value, meta: cur.metadata || {}, current: true };
 }
@@ -62,7 +62,7 @@ const sameMeta = (a, b) => a.t === b.t && a.l === b.l && a.v === b.v && a.x === 
 // current revision's start update it in place instead of creating a new revision each time.
 export async function write(env, slug, input, c, { createOnly = false, author = '', coalesce = 0 } = {}) {
   if (slug === 'index') input = { ...input, visibility: 'public', expires: 'never', burn: false };
-  const cur = await env.KV.getWithMetadata(P + slug, { type: 'text' });
+  const cur = await env.KV.getWithMetadata(P + slug);
   const exists = cur.value !== null && alive(cur.metadata);
   const prev = exists ? cur.metadata || { r: 1 } : null;
 
@@ -138,21 +138,8 @@ export const pageInfo = (slug, m = {}) => ({
   author: m.a || '',
 });
 
-export async function list(env, authed) {
-  const keys = await listKeys(env, P);
-  const out = [];
-  for (const k of keys) {
-    const m = k.metadata || {};
-    if (!alive(m)) continue;
-    if (!authed && m.v !== 'public') continue;
-    out.push(pageInfo(k.name.slice(P.length), m));
-  }
-  out.sort((a, b) => (a.slug === 'index' ? -1 : b.slug === 'index' ? 1 : b.updated - a.updated));
-  return out;
-}
-
 export async function history(env, slug) {
-  const cur = await env.KV.getWithMetadata(P + slug, { type: 'text' });
+  const cur = await env.KV.getWithMetadata(P + slug);
   if (cur.value === null || !alive(cur.metadata)) return null;
   const m = cur.metadata || {};
   const revs = (await listKeys(env, `${R}${slug}:`)).map((k) => ({
@@ -173,64 +160,23 @@ export async function remove(env, slug) {
   return cur !== null;
 }
 
-// Copy (keepHistory=false) or move (keepHistory=true, then delete source).
-export async function copy(env, from, to, { move = false } = {}) {
-  const [src, dst] = await Promise.all([
-    env.KV.getWithMetadata(P + from, { type: 'text' }),
-    env.KV.getWithMetadata(P + to, { type: 'text' }),
-  ]);
-  if (src.value === null || !alive(src.metadata)) throw new HttpError(404, `no such page: ${from}`);
-  if (dst.value !== null && alive(dst.metadata)) throw new HttpError(409, `page "${to}" already exists`);
+// Everything about a page, for moving or copying it to another room.
+export async function dump(env, slug) {
+  const cur = await env.KV.getWithMetadata(P + slug);
+  if (cur.value === null || !alive(cur.metadata)) return null;
+  const revs = [];
+  for (const k of await listKeys(env, `${R}${slug}:`)) revs.push({ rev: Number(k.name.split(':').pop()), content: await env.KV.get(k.name), meta: k.metadata || {} });
+  return { content: cur.value, meta: cur.metadata || {}, revs };
+}
+
+// Write a dumped page into this room (move / copy / migration from KV).
+export async function load(env, slug, d, { keepHistory = true } = {}) {
   const now = Date.now();
-  const m = { ...(src.metadata || {}) };
-  if (!move) Object.assign(m, { r: 1, c: now, u: now, w: now, b: 0 });
-  if (to === 'index') Object.assign(m, { v: 'public', x: 0, b: 0 });
-  const opts = { metadata: m };
-  if (m.x) opts.expiration = Math.floor(Math.max(m.x, now + 61_000) / 1000);
-  await env.KV.put(P + to, src.value, opts);
-  if (move) {
-    const revs = await listKeys(env, `${R}${from}:`);
-    for (const k of revs) {
-      const v = await env.KV.get(k.name);
-      if (v !== null) await env.KV.put(`${R}${to}:${k.name.split(':').pop()}`, v, { metadata: k.metadata, ...(opts.expiration ? { expiration: opts.expiration } : {}) });
-    }
-    await remove(env, from);
-  }
-  return { slug: to, meta: m };
-}
-
-// Simple full-text search over every page you are allowed to see.
-export async function grep(env, authed, q, { limit = 200 } = {}) {
-  const pages = (await list(env, authed)).slice(0, 400);
-  const needle = q.toLowerCase();
-  const hits = [];
-  for (let i = 0; i < pages.length && hits.length < limit; i += 25) {
-    const batch = pages.slice(i, i + 25);
-    const vals = await Promise.all(batch.map((p) => env.KV.get(P + p.slug, { type: 'text', cacheTtl: 60 })));
-    batch.forEach((p, j) => {
-      const v = vals[j];
-      if (!v) return;
-      if (p.slug.includes(needle) || p.title.toLowerCase().includes(needle)) hits.push({ slug: p.slug, line: 0, text: p.title || p.slug });
-      const lines = v.split('\n');
-      let n = 0;
-      for (let k = 0; k < lines.length && n < 5 && hits.length < limit; k++) {
-        if (lines[k].toLowerCase().includes(needle)) {
-          hits.push({ slug: p.slug, line: k + 1, text: lines[k].slice(0, 200) });
-          n++;
-        }
-      }
-    });
-  }
-  return hits;
-}
-
-export async function exportAll(env) {
-  const pages = await list(env, true);
-  const out = [];
-  for (let i = 0; i < pages.length; i += 25) {
-    const batch = pages.slice(i, i + 25);
-    const vals = await Promise.all(batch.map((p) => env.KV.get(P + p.slug)));
-    batch.forEach((p, j) => out.push({ ...p, content: vals[j] ?? '' }));
-  }
-  return out;
+  const m = { ...d.meta };
+  if (!keepHistory) Object.assign(m, { r: 1, c: now, u: now, w: now, b: 0 });
+  if (slug === 'index') Object.assign(m, { v: 'public', x: 0, b: 0 });
+  const exp = m.x ? { expiration: Math.floor(m.x / 1000) } : {};
+  await env.KV.put(P + slug, d.content, { metadata: m, ...exp });
+  if (keepHistory) for (const r of d.revs || []) if (r.content != null) await env.KV.put(`${R}${slug}:${r.rev}`, r.content, { metadata: r.meta, ...exp });
+  return { slug, meta: m };
 }

@@ -40,55 +40,55 @@ built for people who live in a terminal.
 
 ---
 
-## Why this stack (the "database" choice)
+## Why this stack (where things are stored)
 
 | Data | Where | Why |
 |---|---|---|
-| Pages and pastes | **Workers KV** | Replicated to every Cloudflare location. Hot reads come from the location nearest the reader, with no round trip to a central database. Pastes are written rarely and read often, which is exactly the pattern KV is built for. It also has native expiry, which covers "expires in 1h". |
+| Pages, revisions, live editing | **Durable Objects**: one *room* per page (SQLite-backed, Free plan) | The room is the page's home. It stores the text and history, and everyone editing the page connects to it, so edits are ordered and broadcast instantly. The Free plan allows ~100,000 storage writes a day, so every change can be saved within a second. |
+| Page list + search text | **Durable Object**: one *directory* | Rooms can't be listed, so each room tells the directory about its page (at most every 10 s while typing). `ls`, ctrl+k, `grep` and `export` read from it. |
 | Images | **R2** | No egress fees. In front of it, the Worker caches every image at the edge as immutable (`max-age=1y`), so repeat views never reach R2. |
-| Live editing + presence | **Durable Objects** (one per page, SQLite-backed, Free plan) | Puts everyone editing a page in one place, so edits are ordered and broadcast instantly. Uses the WebSocket Hibernation API: idle rooms leave memory (no duration billing) while connections stay open. |
 | UI (HTML/JS/CSS) | **Workers Static Assets** | Served straight from the edge without running the Worker. |
 
-**No access keys are needed.** The Worker reaches KV, R2 and the Durable Objects through
-bindings, which Cloudflare authenticates itself. S3-style R2 access keys are only for external
-tools such as rclone, and this project doesn't use them. The only secrets are your users'
-tokens.
+There is **no Workers KV** any more (its Free plan allows only 1,000 writes a day). Older installs
+keep the `KV` binding just long enough to move their pages over; see *Upgrading from KV* below.
+
+**No access keys are needed.** The Worker reaches R2 and the Durable Objects through bindings,
+which Cloudflare authenticates itself. The only secrets are your users' tokens.
 
 ### How live editing works
 
 - Each open page keeps a WebSocket to `/api/live/<page>`, handled by that page's room.
-- **Notes** sync per block: a paragraph, checklist item or image is one unit, and the last
-  writer wins on a block. The presence tags make clashes rare.
-- **Code** syncs character ranges with operational transform. Two people typing in the same
-  file at once both keep their keystrokes.
+- **Notes** sync per block: a paragraph, checklist item or image is one unit, and the last writer
+  wins on a block. The presence tags make clashes rare.
+- **Code** syncs character ranges with operational transform. Two people typing in the same file
+  at once both keep their keystrokes.
 - If the connection drops, you keep typing. Edits are sent when it reconnects, and a heartbeat
   replaces connections that died silently.
-- The room writes to KV at most every 30 s while people type, when the last person leaves, and
-  on `ctrl+s`. Autosaves within 10 minutes of a revision's start update that revision in place,
-  so history holds useful checkpoints without using up the Free plan's 1,000 KV writes a day.
-  `ctrl+s` always starts a new revision.
-- Writes from curl, the API, `restore` and settings also go through the room, so open editors
-  update straight away.
+- Changes are saved about a second after you stop typing. Autosaves within 10 minutes of a
+  revision's start update that revision; `ctrl+s` always starts a new one, so history holds
+  useful checkpoints.
+- Reads (the app, `/raw`, curl, the API) come from the room too, so they always show the latest
+  text.
+- Rooms use the WebSocket Hibernation API: an idle room leaves memory (no duration billing) while
+  connections stay open.
+
+**Distance:** a room runs in one Cloudflare location, near whoever opened the page first. Someone
+far away sees your edits roughly 100 ms after you type, and a first, uncached page load costs them
+a round trip to that location. Their own typing is always instant.
 
 ### Caching layers
 
-0. **Your browser**: every page you've opened is kept in local storage, so going back to it
-   renders instantly. The room then sends the live version. Private pages are never cached.
-1. **Static UI**: asset URLs carry the deploy id (`?v=…`) and `public/_headers` marks
-   `/assets/*` immutable, so browsers keep them for a year and a deploy gets fresh URLs.
-2. **KV edge cache**: each location keeps a page it has read for `KV_CACHE_TTL` seconds
-   (default 60, minimum 30).
-3. **Browser revalidation**: pages and raw views send ETags, so a reload of an unchanged page
-   is an empty `304`.
-4. **Immutable URLs**: old revisions (`/page@3`, `/raw/page@3`) and images (`/i/…`) are cached
-   for a year.
-5. **Edge Cache API** for images and for the page list (30 s). This layer **needs a custom
-   domain**; on `*.workers.dev` the Cache API does nothing (everything still works, just with
-   fewer cache hits).
-
-Propagation: everyone with the page open sees changes as they're typed. A fresh visit or `curl`
-reads KV, which can lag by up to the 30 s autosave plus the 60 s KV edge cache. The browser
-then catches up through the room within a moment.
+1. **Your browser**: every page you've opened is kept in local storage, so going back to it
+   renders instantly; the room then sends the live version. Private pages are never cached.
+2. **Static UI**: an import map gives every module URL the deploy id (`?v=…`), and
+   `public/_headers` marks `/assets/*` immutable, so browsers keep the code for a year and a deploy
+   still loads fresh files.
+3. **Browser revalidation**: pages and raw views send ETags, so a reload of an unchanged page is an
+   empty `304`.
+4. **Immutable URLs**: old revisions (`/page@3`, `/raw/page@3`) and images (`/i/…`) are cached for
+   a year.
+5. **Edge Cache API** for images. This layer **needs a custom domain**; on `*.workers.dev` the
+   Cache API does nothing (everything still works, just with fewer cache hits).
 
 ---
 
@@ -96,14 +96,23 @@ then catches up through the room within a moment.
 
 | Thing | Where it lives |
 |---|---|
-| Binding names (`KV`, `BUCKET`, `ROOMS`, `ASSETS`) | `wrangler.toml`: names only, no ids |
-| KV namespace and R2 bucket | Created automatically on first deploy (Wrangler 4.45+ "automatic provisioning") |
-| `ROOMS` Durable Object (live editing) | Created on deploy from the `[[migrations]]` entry in `wrangler.toml` |
+| Binding names (`ROOMS`, `DIR`, `BUCKET`, `ASSETS`) | `wrangler.toml`: names only, no ids |
+| R2 bucket | Created automatically on first deploy (Wrangler 4.45+ "automatic provisioning") |
+| `ROOMS` and `DIR` Durable Objects | Created on deploy from the `[[migrations]]` entries in `wrangler.toml` |
 | `TOKEN_BUNNXR`, `TOKEN_SANJI` (one per person) | Dashboard: **Secrets** |
 | All other settings | Dashboard: **Variables** (optional) |
 
 `wrangler.toml` sets `keep_vars = true`, so deploys **don't wipe** the variables you set in the
 dashboard. Secrets are never touched by deploys.
+
+### Upgrading from KV (existing installs)
+
+1. Deploy this version **with the `KV` binding still in `wrangler.toml`** (it is, by default).
+   Any page you open is moved into its room automatically, with its history.
+2. Log in, open the terminal and run `migrate`. It moves every remaining page and fills the page
+   list and search. Wait for "done".
+3. Delete the two `[[kv_namespaces]]` lines from `wrangler.toml` and deploy again. The old KV
+   namespace stays in your account untouched; delete it in the dashboard when you're happy.
 
 ---
 
@@ -131,8 +140,7 @@ up as.
 1. Push this folder to a GitHub repo (it can be private).
 2. Dashboard → **Workers & Pages** → **Create** → **Import a repository** → choose the repo.
 3. Keep the defaults (deploy command `npx wrangler deploy`) → **Save and Deploy**.
-   The first build creates the KV namespace and R2 bucket for you, named with the `edgebin`
-   prefix. Every later `git push` redeploys.
+   The first build creates the R2 bucket and the Durable Objects for you. Every later `git push` redeploys.
    If a build ever complains about provisioning, run option B once from your machine; after
    that the resources stay linked.
 
@@ -141,7 +149,7 @@ up as.
 ```bash
 npm install
 npx wrangler login
-npx wrangler deploy        # creates the KV namespace + R2 bucket on first run
+npx wrangler deploy        # creates the R2 bucket + Durable Objects on first run
 ```
 
 Wrangler may write the new resource ids back into your local `wrangler.toml`. They're
@@ -160,9 +168,8 @@ Dashboard → **Workers & Pages** → **edgebin** → **Settings** → **Variabl
 | `GUEST_UPLOAD_MB` | Text | Image size limit for guests pasting on the main page (default `12`, `0` turns guest uploads off) |
 | `DEFAULT_VISIBILITY` | Text | `public`, `unlisted` (default) or `private`, for new pastes |
 | `MAX_UPLOAD_MB` | Text | Image size limit (default `25`) |
-| `MAX_PAGE_KB` | Text | Page size limit (default `2048`) |
+| `MAX_PAGE_KB` | Text | Page size limit (default `1024`, max `1536`) |
 | `MAX_REVISIONS` | Text | Revisions kept per page (default `25`, `0` disables history) |
-| `KV_CACHE_TTL` | Text | Seconds a location caches a page (default `60`, min `30`) |
 | `HLJS_URL` | Text | Syntax highlighter URL. `off` disables it; see Hardening |
 | `ADMIN_TOKEN` | Secret | Optional, older setup: still logs in, as `root` (or `ADMIN_NAME`) |
 
@@ -179,8 +186,7 @@ edge Cache API layer.
 
 ### Step 5: Check the bindings
 
-**edgebin** → **Settings** → **Bindings** should list `KV` (KV namespace), `BUCKET` (R2 bucket),
-`ROOMS` (Durable Object), `ASSETS` and `CF_VERSION_METADATA`. Then open your domain and start
+**edgebin** → **Settings** → **Bindings** should list `ROOMS` and `DIR` (Durable Objects), `BUCKET` (R2 bucket), `ASSETS` and `CF_VERSION_METADATA`. Then open your domain and start
 typing on the main page. To edit other pages, press `` ` ``, type `login` and paste your token;
 the prompt changes to `bunnxr@bunnxr:~#` (or `sanji@…`).
 
@@ -214,7 +220,7 @@ edit [page]             w (save a revision)      rm <page> [-f]    mv [from] <to
 history [page]          diff <rev> [rev2]        restore <rev>     grep <text>
 set lang py | set lang note | set vis private | set exp 1d | set burn on | set title …
 detect  preview  who  upload  images  rmimg <id.ext>  raw  url  dl  stat  curl  export  theme
-login  logout  whoami  help
+login  logout  whoami  who  migrate  help
 ```
 
 ### curl
@@ -261,6 +267,7 @@ ebin -g notes/todo             # print a page
 | `GET /api/export` | Download everything as JSON |
 | `GET /api/whoami` | Which user your token belongs to (`{authed, user}`) |
 | `GET /api/live/<page>` | WebSocket for live editing; first message `{t:"hello", token}` |
+| `POST /api/migrate[?cursor=]` | One-time move of old KV pages into rooms (the `migrate` command loops this) |
 
 All writes need `Authorization: Bearer <your token>`. The one exception: guests can upload
 images (up to `GUEST_UPLOAD_MB`) for the open main page, and edit the main page live.
@@ -269,14 +276,16 @@ images (up to `GUEST_UPLOAD_MB`) for the open main page, and edit the main page 
 
 ## Free-tier budget
 
-The Workers Free plan includes, per day: **100,000 KV reads, 1,000 KV writes, 1,000 deletes and
-1,000 lists**, plus 1 GB of KV storage. A live autosave costs 1 KV write (2 or 3 when it starts a
-new revision). Rooms autosave at most every 30 s per page, so about 4 hours of non-stop typing a
-day fits. Reads are mostly served from the edge cache.
+Durable Objects on the Workers Free plan include, per day: **100,000 requests** (20 WebSocket
+messages count as one), **13,000 GB-s of duration**, about **100,000 storage writes** and 5 GB of
+storage in total.
 
-Durable Objects on the Free plan include 100,000 requests a day (20 WebSocket messages count as
-one request) and 13,000 GB-s of duration. Hibernation keeps idle rooms from counting against
-duration. If you outgrow this, the $5/month Workers Paid plan removes the daily caps.
+- Typing saves the page about once a second (1–2 writes), plus a page-list update at most every
+  10 s. That's roughly 7,000 writes per hour of non-stop typing, so ~14 hours a day fits.
+- Opening or reading a page is one request; just viewing writes nothing.
+- Hibernation keeps idle rooms from counting against duration, even with tabs left open.
+
+If you outgrow this, the $5/month Workers Paid plan removes the daily caps.
 
 ## Hardening (optional)
 
@@ -295,27 +304,62 @@ duration. If you outgrow this, the $5/month Workers Paid plan removes the daily 
 
 ```bash
 cp .dev.vars.example .dev.vars      # local-only user tokens, git-ignored
-npx wrangler dev                    # http://localhost:8787 with local KV/R2/Durable Objects
+npx wrangler dev                    # http://localhost:8787 with local R2 + Durable Objects
 npm test                            # OT fuzz + note round-trips, then API tests on a mock runtime
 npm run test:live                   # real WebSocket tests against a running `wrangler dev`
-npm run preview:mock                # UI preview without wrangler (no live editing)
 ```
 
-## Layout
+## Where things are (one file per job)
+
+To change something, open only the file for that job.
+
+**Worker (`src/`)**
 
 ```
-wrangler.toml          bindings by name only; no ids or secrets
-src/index.js           router, HTML shell + boot data, caching, curl shortcuts, JSON API
-src/room.js            live rooms (Durable Object): sync, presence, autosave to KV
-src/store.js           pages and revisions on KV
-src/images.js          uploads on R2 (sniffs the real file type) + edge-cached serving
-src/util.js            config from env, per-user tokens (constant-time), slugs
-public/shell.html      HTML shell (the Worker injects page data so first paint needs no extra request)
-public/_headers        immutable caching for /assets/*
-public/assets/app.js   UI: live note + code editors, presence, palette, terminal
-public/assets/doc.js   shared with the Worker: note blocks <-> markdown, OT for code
-public/assets/md.js    small, safe markdown renderer (raw HTML is always escaped)
-public/assets/app.css  styles (dark and light themes)
-bin/ebin               CLI helper
-test/                  OT fuzz, mock runtime + smoke tests, live WebSocket tests, preview server
+index.js        entry point + routing: which URL goes where
+pages.js        serving a page: the HTML app (title, boot data, CSP, import map) and /raw text
+api.js          the JSON API (/api/*): pages, history, move/copy, grep, upload, export, migrate
+cli.js          curl shortcuts (POST / and PUT /<page>), request-body parsing, random ids
+room.js         a page's room: stores the page + revisions, saves, read/write/delete/move actions
+room-live.js    a page's room, live part: WebSocket messages, presence, OT, note blocks
+directory.js    the page list + search text (ls, ctrl+k, grep, export)
+store.js        page/revision rules: revisions, coalescing, expiry, visibility, burn, size limit
+dokv.js         adapter so store.js runs on a room's own storage
+rooms.js        helpers to call rooms and the directory
+migrate.js      one-time move of old pages off Workers KV
+images.js       image uploads on R2 (checks the real file type) + edge-cached serving
+assets.js       list of browser modules (add new ones here) + the import map
+util.js         settings from env vars, user tokens (constant-time), slugs, responses
 ```
+
+**Browser (`public/`)**
+
+```
+shell.html            the HTML shell the Worker fills in
+_headers              immutable caching for /assets/*
+assets/app.css        all styles (dark and light themes)
+assets/md.js          small, safe markdown renderer (raw HTML is always escaped)
+assets/doc.js         shared with the Worker: note blocks <-> markdown, OT for code
+assets/js/main.js     entry point: loads everything, boots the page
+assets/js/core.js     shared state, DOM helper, formatting, api() client, toasts, local page cache
+assets/js/layout.js   header, brand/title, status bar element, file picker
+assets/js/nav.js      moving between pages, loading a page, back/forward
+assets/js/live.js     the live connection: presence, sync, offline replay
+assets/js/render.js   drawing a page: page head, language picker, presence chips, read-only views
+assets/js/note.js     the note editor: checklists, lists, images, keys, paste, right-click menus
+assets/js/code.js     the code editor: highlighting while typing, line numbers, peer markers
+assets/js/caret.js    caret/selection helpers, note text <-> markdown, bold/italic/underline/strike
+assets/js/lang.js     languages: highlight.js loading, the language list, language detection
+assets/js/popups.js   preview pop-up, page settings, right-click menu, startEdit
+assets/js/images.js   uploading images (into notes, as links in code, or to the clipboard)
+assets/js/status.js   the status bar contents
+assets/js/palette.js  the ctrl+k palette
+assets/js/terminal.js the terminal itself (input, history, completion)
+assets/js/registry.js the command registry (cmd())
+assets/js/cmd-pages.js terminal commands for pages (ls, cd, cat, history, diff, grep, …)
+assets/js/cmd-misc.js  other terminal commands (login, whoami, set, stat, export, migrate, …)
+assets/js/keys.js     global keyboard shortcuts, paste/drop anywhere, leave warning
+```
+
+**Other:** `bin/ebin` (CLI helper), `test/` (OT fuzz, mock runtime + smoke tests, live WebSocket
+tests), `wrangler.toml` (bindings by name only; no ids or secrets).

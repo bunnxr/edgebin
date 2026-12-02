@@ -1,0 +1,192 @@
+// The ctrl+k command palette (pages, images, commands) and createPage().
+import { $, S, ago, fmtSize, getPages, h, normSlug, randomSlug, svg, toast } from './core.js';
+import { canEdit } from './live.js';
+import { ED, kbd } from './render.js';
+import { go } from './nav.js';
+import { getImages, useImage } from './images.js';
+import { TERM } from './terminal.js';
+import { CMDS, cmd } from './registry.js';
+
+export function fuzzy(q, s) {
+  if (!q) return 1;
+  q = q.toLowerCase();
+  s = s.toLowerCase();
+  const i = s.indexOf(q);
+  if (i >= 0) return 1000 - i * 3 - s.length * 0.1;
+  let si = 0;
+  let score = 0;
+  let last = -2;
+  for (const ch of q) {
+    const j = s.indexOf(ch, si);
+    if (j < 0) return -1;
+    score += j === last + 1 ? 6 : 1;
+    last = j;
+    si = j + 1;
+  }
+  return score - s.length * 0.05;
+}
+
+export const PAL = (() => {
+  let root, input, list, verb, hint, tabsEl;
+  let tab = 'pages';
+  let items = [];
+  let sel = 0;
+  const TABS = [['pages', 'Pages', 'page'], ['images', 'Images', 'image'], ['commands', 'Commands', 'cmd'], ['all', 'All', 'all']];
+  const HINTS = {
+    pages: 'Press Shift-Enter to create a new page with this exact name.',
+    new: 'Enter creates the page with this name · leave it empty for a random id.',
+    images: 'Enter inserts the image into the page (or copies its markdown).',
+    commands: 'Enter runs the command · the same commands work in the terminal (`).',
+    all: 'Search pages, images and commands · Shift-Enter creates a page.',
+  };
+  const VERBS = { pages: 'Open', new: 'New', images: 'Insert', commands: 'Run', all: 'Go' };
+
+  function build() {
+    input = h('input', { placeholder: 'Page', spellcheck: 'false', autocomplete: 'off' });
+    list = h('ul', { class: 'pal-list' });
+    verb = h('span', { class: 'pal-verb' }, 'Open');
+    hint = h('div', { class: 'pal-hint' });
+    tabsEl = h('div', { class: 'pal-tabs' }, TABS.map(([id, label, icon]) =>
+      h('button', { class: 'pal-tab', 'data-tab': id, onclick: () => { setTab(id); input.focus(); } }, svg(icon), label)));
+    const box = h('div', { class: 'pal', role: 'dialog' },
+      h('div', { class: 'pal-in' }, svg('search'), verb, input, h('button', { class: 'pal-x', title: 'close (esc)', onclick: close }, '×')),
+      tabsEl, hint, list);
+    root = h('div', { class: 'pal-back', hidden: true, onmousedown: (e) => { if (e.target === root) close(); } }, box);
+    document.body.append(root);
+    input.addEventListener('input', () => { sel = 0; refresh(); });
+    input.addEventListener('keydown', onKey);
+  }
+
+  function setTab(t) {
+    tab = t;
+    verb.textContent = VERBS[t];
+    hint.textContent = HINTS[t];
+    input.placeholder = t === 'images' ? 'Image' : t === 'commands' ? 'Command' : t === 'all' ? 'Anything' : 'Page';
+    tabsEl.querySelectorAll('.pal-tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === (t === 'new' ? 'pages' : t)));
+    sel = 0;
+    refresh();
+    if ((t === 'images' || t === 'all') && S.token && !S.images) getImages().then(refresh);
+  }
+
+  async function open(t = 'pages', q = '') {
+    if (!root) build();
+    root.hidden = false;
+    input.value = q;
+    setTab(t);
+    input.focus();
+    await getPages(!S.pages);
+    refresh();
+  }
+  function close() {
+    if (!root || root.hidden) return;
+    root.hidden = true;
+  }
+  const isOpen = () => root && !root.hidden;
+
+  function pageItems() {
+    return (S.pages || []).map((p) => ({
+      key: p.slug + ' ' + p.title,
+      label: p.slug === 'index' ? 'index (main page)' : p.slug,
+      desc: p.title && p.title !== p.slug ? p.title : '',
+      sub: `${p.vis === 'public' ? '' : p.vis + ' · '}${p.author ? p.author + ' · ' : ''}${ago(p.updated)}`,
+      icon: 'page',
+      run: () => go(p.slug),
+    }));
+  }
+  function imageItems() {
+    if (!S.token) return [{ key: '', label: 'login to browse images', icon: 'image', run: () => { TERM.open(); TERM.run('login'); } }];
+    return (S.images || []).map((img) => ({
+      key: img.name + ' ' + img.file,
+      label: img.name,
+      sub: `${fmtSize(img.size)} · ${img.by ? img.by + ' · ' : ''}${ago(img.uploaded)}`,
+      thumb: img.path,
+      run: () => useImage(img),
+    }));
+  }
+  function cmdItems() {
+    return Object.values(CMDS).filter((c) => c.pal && !c.alias).map((c) => ({
+      key: c.name + ' ' + c.desc,
+      label: c.name,
+      desc: c.desc,
+      sub: c.key || '',
+      icon: 'cmd',
+      run: () => TERM.run(c.name, { quiet: !c.prints }),
+    }));
+  }
+
+  function refresh() {
+    if (!root) return;
+    const q = input.value.trim();
+    let src;
+    if (tab === 'new') {
+      const slug = q ? normSlug(q) : null;
+      src = [{ key: '', label: q ? (slug ? `create ~/${slug}` : 'invalid name') : 'create random page', icon: 'newpage', run: () => createPage(q) }];
+      items = src;
+    } else {
+      src = tab === 'pages' ? pageItems() : tab === 'images' ? imageItems() : tab === 'commands' ? cmdItems() : [...pageItems(), ...cmdItems(), ...(S.token ? imageItems() : [])];
+      items = src
+        .map((it) => ({ it, s: fuzzy(q, it.key || it.label) }))
+        .filter((x) => x.s > 0)
+        .sort((a, b) => b.s - a.s)
+        .slice(0, 120)
+        .map((x) => x.it);
+    }
+    sel = Math.min(sel, Math.max(0, items.length - 1));
+    list.replaceChildren(
+      ...items.map((it, i) =>
+        h('li', { class: 'pal-item' + (i === sel ? ' on' : ''), onmousemove: () => { if (sel !== i) { sel = i; mark(); } }, onclick: () => pick(i) },
+          it.thumb ? h('img', { src: it.thumb, alt: '', loading: 'lazy' }) : svg(it.icon || 'page'),
+          h('span', null, it.label),
+          it.desc ? h('span', { class: 'desc' }, it.desc) : null,
+          it.sub ? h('span', { class: 'sub' }, it.sub) : null)),
+    );
+    if (!items.length) {
+      list.append(h('li', { class: 'pal-empty' },
+        tab === 'pages' || tab === 'all'
+          ? (q ? ['no match — ', h('kbd', null, 'shift+enter'), ` creates ~/${normSlug(q) || '?'}`] : S.pages ? 'no pages yet' : 'loading…')
+          : tab === 'images' ? (S.images ? 'no images yet — paste one into a page' : 'loading…') : 'no match'));
+    }
+  }
+  function mark() {
+    [...list.children].forEach((li, i) => li.classList.toggle('on', i === sel));
+    list.children[sel]?.scrollIntoView({ block: 'nearest' });
+  }
+  function pick(i) {
+    const it = items[i];
+    if (!it) return;
+    close();
+    it.run();
+  }
+  function onKey(e) {
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); mark(); }
+    else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) { e.preventDefault(); sel = Math.max(0, sel - 1); mark(); }
+    else if (e.key === 'Enter' && e.shiftKey) {
+      e.preventDefault();
+      const q = input.value.trim();
+      if (!q) return;
+      close();
+      createPage(q);
+    } else if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
+    else if (e.key === 'Tab') {
+      e.preventDefault();
+      const ids = TABS.map((t) => t[0]);
+      const cur = ids.indexOf(tab === 'new' ? 'pages' : tab);
+      setTab(ids[(cur + (e.shiftKey ? ids.length - 1 : 1)) % ids.length]);
+    }
+  }
+  return { open, close, isOpen, refresh };
+})();
+
+export async function createPage(name) {
+  const slug = name ? normSlug(name) : randomSlug();
+  if (!slug) return toast('invalid page name — use a-z 0-9 . _ - /', 'err');
+  await go(slug);
+  if (!S.token && slug !== 'index') {
+    TERM.open();
+    TERM.print(`new: log in first to create ~/${slug}`, 'warn');
+    return;
+  }
+  const tryFocus = (n) => { if (canEdit() && ED) ED.focus(); else if (n > 0) setTimeout(() => tryFocus(n - 1), 150); };
+  tryFocus(20);
+}
