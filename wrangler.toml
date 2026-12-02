@@ -1,0 +1,40 @@
+# edgebin — Cloudflare Workers pastebin
+#
+# This file holds NO ids, NO keys and NO secrets.
+#   * KV + R2 are declared by binding name only. Wrangler >= 4.45 creates them on the
+#     first deploy and keeps them linked afterwards (automatic provisioning).
+#   * Everything you configure lives in the dashboard:
+#       Workers & Pages -> edgebin -> Settings -> Variables and Secrets
+#   * keep_vars = true stops `wrangler deploy` from wiping those dashboard variables.
+#
+# See README.md -> "Setup" for the step-by-step.
+
+name = "edgebin"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+keep_vars = true
+
+# Static UI (HTML shell, JS, CSS) served straight from Cloudflare's edge.
+# html_handling = "none" so every page route ("/", "/charlie", ...) reaches the Worker,
+# while /assets/* is served by the asset layer without invoking the Worker at all.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "none"
+not_found_handling = "none"
+
+# Pages / pastes (globally replicated, read from the nearest Cloudflare location)
+[[kv_namespaces]]
+binding = "KV"
+
+# Uploaded images
+[[r2_buckets]]
+binding = "BUCKET"
+
+# Lets the Worker know which deploy it is running (used in ETags so a redeploy busts caches)
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
+[observability]
+enabled = true
