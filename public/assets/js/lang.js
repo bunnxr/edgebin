@@ -45,6 +45,9 @@ export async function detectLang(text, minRelevance = 6) {
   if (/^(diff --git |--- \S|@@ -\d)/m.test(t) && /^[+-]/m.test(t)) return 'diff';
   const sig = signatureLang(t);
   if (sig) return sig;
+  // highlight.js happily "finds" C# or Ruby in ordinary writing; prose and markdown stop here
+  const prose = proseKind(t);
+  if (prose) return prose;
   const hl = await loadHljs();
   if (!hl) return null;
   const subset = [...new Set(LANG_OPTS.map(([v]) => hlName(v)).filter(Boolean))].filter((l) => hl.getLanguage(l));
@@ -79,6 +82,31 @@ export const SIGS = {
   nginx: [[/\b(server|location)\s+[^{]*\{/, 3], [/\b(listen|server_name|proxy_pass|root)\s+[^;]+;/, 4]],
   ini: [[/^\[[\w .-]+\]\s*$/m, 3], [/^\w[\w.-]*\s*=\s*.+$/m, 1]],
 };
+// Is this writing rather than code? Returns 'markdown' (formatted notes), 'text' (plain prose) or
+// null (could be code). Code is dense with symbols and short tokens and rarely has sentences;
+// writing has long runs of words, sentence punctuation and (for markdown) **bold**, lists, links.
+export function proseKind(t) {
+  const sample = clip(t);
+  const lines = sample.split('\n').filter((l) => l.trim());
+  if (!lines.length) return null;
+  const words = sample.match(/[A-Za-zÀ-ɏ']{2,}/g) || [];
+  const letters = (sample.match(/[A-Za-zÀ-ɏ]/g) || []).length;
+  const symbols = (sample.match(/[{}[\]();=<>$\\|&^%]/g) || []).length;
+  const density = symbols / Math.max(1, letters);
+  // sentences: a capitalised start or a run of 6+ words ending in . ! ? or :
+  const sentences = (sample.match(/[A-Za-z][^.!?\n]{25,}[.!?](\s|$)/g) || []).length;
+  const wordyLines = lines.filter((l) => (l.match(/[A-Za-z']{2,}/g) || []).length >= 8).length;
+  const codeLines = lines.filter((l) => /[;{}]\s*$|^\s*(}|\)|\]|#include|import |from \S+ import|def |class |function |const |let |var |public |private |return\b|if\s*\(|for\s*\()/.test(l)).length;
+  const md = [
+    /\*\*[^*\n]+\*\*/, /(^|\s)_[^_\n]+_(\s|$)/, /^\s{0,3}#{1,6}\s+\S/m, /^\s*[-*+]\s+\S.{10,}/m, /^\s*\d+[.)]\s+\S.{10,}/m,
+    /\[[^\]]+\]\([^)\s]+\)/, /^\s*>\s+\S/m, /^\s*[-*]\s+\[[ xX]\]\s/m, /`[^`\n]+`/,
+  ].filter((re) => re.test(sample)).length;
+  if (codeLines >= Math.max(3, lines.length * 0.3) && density > 0.06) return null;
+  const prosey = wordyLines >= Math.max(1, lines.length * 0.3) || sentences >= 2;
+  if (!prosey || density > 0.12 || words.length < 12) return null;
+  return md >= 2 ? 'markdown' : 'text';
+}
+
 // Detection only looks at a bounded sample (8,000 chars, lines cut to 300) so even a huge paste
 // can never freeze the page.
 const clip = (t) => t.slice(0, 8000).split('\n').map((l) => l.slice(0, 300)).join('\n');
