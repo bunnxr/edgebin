@@ -25,6 +25,13 @@ built for people who live in a terminal.
   you type. Pasting code into an empty page detects the language and switches to it. The
   rendered **preview** opens in a pop-up only when you click it (`alt+p`): markdown, HTML
   (sandboxed), SVG, CSV as a table, JSON pretty-printed.
+- **Smooth caret and fonts.** The editors draw their own caret that glides and fades like VS Code.
+  In the terminal, `caret` lists the styles (smooth line, terminal block, underline, plain line,
+  browser's own) and `font` lists the fonts (Inconsolata, Source Code Pro, Ubuntu Mono, Roboto
+  Mono, Open Sans; self-hosted in `public/assets/fonts/`). Type a number, then `1` for *just this
+  browser* or `2` for *everyone* (saved on the server; needs a login). Shortcuts:
+  `caret block -l`, `font inconsolata -g`, `caret reset`. A choice for this browser wins over the
+  site-wide one.
 - **Named users.** Each person has their own token (`TOKEN_BUNNXR`, `TOKEN_SANJI`, …). The
   terminal prompt, status bar, presence chips, history and `ls -l` show who made each change.
 - **One main page plus as many named pages as you want** (`/`, `/charlie`, `/notes/linux`, …).
@@ -268,6 +275,7 @@ ebin -g notes/todo             # print a page
 | `GET /api/export` | Download everything as JSON |
 | `GET /api/whoami` | Which user your token belongs to (`{authed, user}`) |
 | `GET /api/live/<page>` | WebSocket for live editing; first message `{t:"hello", token}` |
+| `GET` / `PUT /api/settings` | Site-wide caret and font (`{caret, font}`); anyone reads, logged-in users change |
 | `POST /api/migrate[?cursor=]` | One-time move of old KV pages into rooms (the `migrate` command loops this) |
 
 All writes need `Authorization: Bearer <your token>`. The one exception: guests can upload
@@ -328,6 +336,7 @@ store.js        page/revision rules: revisions, coalescing, expiry, visibility, 
 dokv.js         adapter so store.js runs on a room's own storage
 rooms.js        helpers to call rooms and the directory
 migrate.js      one-time move of old pages off Workers KV
+settings.js     site-wide caret/font settings: allowed values
 images.js       image uploads on R2 (checks the real file type) + edge-cached serving
 assets.js       list of browser modules (add new ones here) + the import map
 util.js         settings from env vars, user tokens (constant-time), slugs, responses
@@ -360,6 +369,9 @@ assets/js/registry.js the command registry (cmd())
 assets/js/cmd-pages.js terminal commands for pages (ls, cd, cat, history, diff, grep, …)
 assets/js/cmd-misc.js  other terminal commands (login, whoami, set, stat, export, migrate, …)
 assets/js/keys.js     global keyboard shortcuts, paste/drop anywhere, leave warning
+assets/js/smoothcaret.js the animated caret (smooth / block / underline / line / browser)
+assets/js/prefs.js    Change Caret / Change Fonts, this browser vs everyone
+assets/fonts/         self-hosted editor fonts + fonts.css
 ```
 
 **Other:** `bin/ebin` (CLI helper), `test/` (OT fuzz, mock runtime + smoke tests, live WebSocket

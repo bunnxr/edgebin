@@ -57,8 +57,31 @@ export const PAL = (() => {
     input.addEventListener('keydown', onKey);
   }
 
+  // A list of options for a command (Change Caret, Change Fonts, apply to…). Moving through it
+  // previews the option; Esc or clicking away cancels.
+  let chooseItems = [];
+  let onCancel = null;
+  let picking = false;
+  function choose({ title, hint: hintText = '', placeholder = 'Type to filter', items: opts, selected = 0, cancel = null }) {
+    if (!root) build();
+    root.hidden = false;
+    tab = 'choose';
+    chooseItems = opts;
+    onCancel = cancel;
+    verb.textContent = title;
+    hint.textContent = hintText;
+    input.placeholder = placeholder;
+    input.value = '';
+    tabsEl.hidden = true;
+    sel = Math.max(0, selected);
+    refresh();
+    input.focus();
+    mark();
+  }
+
   function setTab(t) {
     tab = t;
+    tabsEl.hidden = false;
     verb.textContent = VERBS[t];
     hint.textContent = HINTS[t];
     input.placeholder = t === 'images' ? 'Image' : t === 'commands' ? 'Command' : t === 'all' ? 'Anything' : 'Page';
@@ -80,6 +103,11 @@ export const PAL = (() => {
   function close() {
     if (!root || root.hidden) return;
     root.hidden = true;
+    if (tab === 'choose' && !picking) {
+      const c = onCancel;
+      onCancel = null;
+      c?.();
+    }
   }
   const isOpen = () => root && !root.hidden;
 
@@ -105,9 +133,10 @@ export const PAL = (() => {
   }
   function cmdItems() {
     return Object.values(CMDS).filter((c) => c.pal && !c.alias).map((c) => ({
-      key: c.name + ' ' + c.desc,
-      label: c.name,
-      desc: c.desc,
+      key: (c.title || '') + ' ' + c.name + ' ' + c.desc,
+      label: c.title || c.name,
+      titled: !!c.title,
+      desc: c.title ? '' : c.desc,
       sub: c.key || '',
       icon: 'cmd',
       run: () => TERM.run(c.name, { quiet: !c.prints }),
@@ -118,7 +147,9 @@ export const PAL = (() => {
     if (!root) return;
     const q = input.value.trim();
     let src;
-    if (tab === 'new') {
+    if (tab === 'choose') {
+      items = chooseItems.filter((it) => fuzzy(q, it.label + ' ' + (it.desc || '')) > 0);
+    } else if (tab === 'new') {
       const slug = q ? normSlug(q) : null;
       src = [{ key: '', label: q ? (slug ? `create ~/${slug}` : 'invalid name') : 'create random page', icon: 'newpage', run: () => createPage(q) }];
       items = src;
@@ -141,6 +172,7 @@ export const PAL = (() => {
           it.sub ? h('span', { class: 'sub' }, it.sub) : null)),
     );
     if (!items.length) {
+      if (tab === 'choose') return list.append(h('li', { class: 'pal-empty' }, 'no match'));
       list.append(h('li', { class: 'pal-empty' },
         tab === 'pages' || tab === 'all'
           ? (q ? ['no match — ', h('kbd', null, 'shift+enter'), ` creates ~/${normSlug(q) || '?'}`] : S.pages ? 'no pages yet' : 'loading…')
@@ -150,32 +182,35 @@ export const PAL = (() => {
   function mark() {
     [...list.children].forEach((li, i) => li.classList.toggle('on', i === sel));
     list.children[sel]?.scrollIntoView({ block: 'nearest' });
+    if (tab === 'choose') items[sel]?.preview?.();
   }
   function pick(i) {
     const it = items[i];
     if (!it) return;
+    picking = true;
     close();
+    picking = false;
     it.run();
   }
   function onKey(e) {
     if (e.key === 'Escape') { e.preventDefault(); close(); }
     else if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); mark(); }
     else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) { e.preventDefault(); sel = Math.max(0, sel - 1); mark(); }
-    else if (e.key === 'Enter' && e.shiftKey) {
+    else if (e.key === 'Enter' && e.shiftKey && tab !== 'choose') {
       e.preventDefault();
       const q = input.value.trim();
       if (!q) return;
       close();
       createPage(q);
     } else if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
-    else if (e.key === 'Tab') {
+    else if (e.key === 'Tab' && tab !== 'choose') {
       e.preventDefault();
       const ids = TABS.map((t) => t[0]);
       const cur = ids.indexOf(tab === 'new' ? 'pages' : tab);
       setTab(ids[(cur + (e.shiftKey ? ids.length - 1 : 1)) % ids.length]);
     }
   }
-  return { open, close, isOpen, refresh };
+  return { open, close, isOpen, refresh, choose };
 })();
 
 export async function createPage(name) {

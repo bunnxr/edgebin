@@ -241,6 +241,18 @@ ok(r.json.revisions.length === 2 && r.json.revisions[1].author === 'sanji', 'his
   clearTimeout(room.saveT);
 }
 
+console.log('site-wide settings');
+r = await call('/api/settings');
+ok(r.status === 200 && JSON.stringify(r.json.settings) === '{}', 'settings start empty');
+r = await call('/api/settings', { method: 'PUT', body: { font: 'inconsolata' } });
+ok(r.status === 401, 'guests cannot change site-wide settings');
+r = await call('/api/settings', { method: 'PUT', auth: true, body: { font: 'inconsolata', caret: 'block', evil: 'x' } });
+ok(r.json.settings.font === 'inconsolata' && r.json.settings.caret === 'block' && !('evil' in r.json.settings), 'logged-in users can change them (known keys only)', JSON.stringify(r.json));
+r = await call('/api/settings', { method: 'PUT', auth: true, body: { font: "x'; background:url(evil)" } });
+ok(r.status === 400, 'unknown values are refused');
+r = await call('/api/settings');
+ok(r.json.settings.font === 'inconsolata', 'everyone reads the new settings');
+
 console.log('moving off KV');
 {
   const { MockKV, makeEnv: mk } = await import('./mock-runtime.mjs');

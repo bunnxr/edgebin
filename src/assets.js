@@ -22,6 +22,8 @@ export const MODULES = [
   'js/cmd-pages.js',
   'js/cmd-misc.js',
   'js/keys.js',
+  'js/smoothcaret.js',
+  'js/prefs.js',
   'js/main.js',
 ];
 

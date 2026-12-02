@@ -1,4 +1,5 @@
 // The note editor (block editor): checklists, lists, headings, code blocks, inline images, keys, paste, drop, right-click menus, remote block updates, presence tags.
+import { moveCaret } from './smoothcaret.js';
 import * as DOC from '../doc.js';
 import { $, canUpload, copy, fmtSize, h, toast, uploadCap } from './core.js';
 import { detectLang, hlName, langLabel, loadHljs } from './lang.js';
@@ -740,6 +741,7 @@ export function mountNote(doc, editable) {
   }
 
   function showPeersHere() {
+    moveCaret(); // remote edits can move your line
     list.querySelectorAll('.peer-tag').forEach((n) => n.remove());
     list.querySelectorAll('.blk.peered').forEach((n) => { n.classList.remove('peered'); n.style.removeProperty('--pc'); });
     for (const p of LIVE.st.peers) {

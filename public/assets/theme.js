@@ -1,1 +1,1 @@
-try{var t=localStorage.getItem('eb.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
+try{var d=document.documentElement,L=localStorage,t=L.getItem('eb.theme'),g={};if(t)d.dataset.theme=t;try{g=JSON.parse(L.getItem('eb.gset')||'{}')||{}}catch(e){}var f=L.getItem('eb.set.font')||g.font;if(f&&f!=="default")d.dataset.font=f}catch(e){}

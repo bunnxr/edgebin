@@ -6,6 +6,7 @@ import { roomCall, roomStub, dirCall } from './rooms.js';
 import { readInput, newRandomSlug, writePage, pathOf } from './cli.js';
 import { migrateBatch } from './migrate.js';
 import * as images from './images.js';
+import { cleanSettings } from './settings.js';
 
 export async function api(request, env, ctx, url, route) {
   const c = cfg(env);
@@ -112,6 +113,18 @@ export async function api(request, env, ctx, url, route) {
     requireAuth(authed);
     const { pages } = await dirCall(env, 'export');
     return json({ site: c.siteName, exported: new Date().toISOString(), pages }, { headers: { 'content-disposition': `attachment; filename="${c.siteName}-export.json"` } });
+  }
+
+  // site-wide display settings: anyone can read, logged-in users can change (src/settings.js)
+  if (route === 'settings') {
+    if (m === 'GET') return json(await dirCall(env, 'settings-get'));
+    if (m === 'PUT') {
+      requireAuth(authed);
+      const settings = cleanSettings(await request.json().catch(() => ({})));
+      if (!Object.keys(settings).length) return err(400, 'nothing to change (caret or font)');
+      return json(await dirCall(env, 'settings-set', { settings }));
+    }
+    return err(405, 'method not allowed');
   }
 
   // one-time move off Workers KV (see src/migrate.js)

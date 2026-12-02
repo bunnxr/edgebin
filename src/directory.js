@@ -2,6 +2,7 @@
 // (grep) and export. Page rooms tell it whenever a page is saved or removed.
 //
 //   i:<slug> -> page info (title, lang, vis, rev, size, author, times)   c:<slug> -> page text
+//   settings -> site-wide display settings (caret, font)
 
 const alive = (i) => !(i && i.expires && i.expires <= Date.now());
 
@@ -74,6 +75,14 @@ export class Directory {
           }
         }
         return Response.json({ hits });
+      }
+      // site-wide display settings (src/settings.js)
+      case 'settings-get':
+        return Response.json({ settings: (await st.get('settings')) || {} });
+      case 'settings-set': {
+        const next = { ...((await st.get('settings')) || {}), ...(body.settings || {}) };
+        await st.put('settings', next);
+        return Response.json({ settings: next });
       }
       case 'export': {
         const pages = await this.infos(true);

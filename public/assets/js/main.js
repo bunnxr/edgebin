@@ -16,13 +16,16 @@ import './images.js';
 import './palette.js';
 import './cmd-pages.js';
 import './keys.js';
+import { applyPrefs, loadGlobalPrefs } from './prefs.js';
 
 (async () => {
+  applyPrefs(); // caret + font: this browser's choice, else the last known site-wide one
   if (S.token && (S.needAuth || S.burnGate)) await loadPage();
   if (S.page?.current && S.rev == null) CACHE.put(S.slug, S.page);
   render();
   applyHash(true);
   if (!S.invalid && S.rev == null && !S.page?.meta?.b && !S.burnGate && !(S.needAuth && !S.token)) LIVE.connect(S.slug);
+  loadGlobalPrefs();
   if (S.token) {
     api('whoami').then((w) => {
       if (!w.authed) {

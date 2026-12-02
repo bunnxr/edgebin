@@ -1,5 +1,5 @@
 // Pop-ups: modal(), the rendered preview, page settings, and the right-click menu.
-import { view } from './layout.js';
+import { status, view } from './layout.js';
 import { $, S, ago, api, enc, h, svg, toast } from './core.js';
 import { langLabel } from './lang.js';
 import { LIVE, canEdit, currentText, onSaved } from './live.js';

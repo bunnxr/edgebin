@@ -1,4 +1,5 @@
 // The code editor: textarea over a highlighted <pre>, auto-growing, line numbers, peer line markers, OT local ops and remote ops.
+import { moveCaret } from './smoothcaret.js';
 import * as DOC from '../doc.js';
 import { $, S, h, toast } from './core.js';
 import { detectLang, hlName, langLabel, loadHljs } from './lang.js';
@@ -57,6 +58,7 @@ export function mountCode(doc, editable) {
     hl.scrollLeft = ta.scrollLeft;
     gutter.scrollTop = ta.scrollTop;
     placeMarks();
+    moveCaret(); // text may have shifted under the caret (remote edits, re-highlight)
   }
   if (hlName(lang) && !window.hljs) loadHljs().then(paint);
   ta.addEventListener('scroll', sync);
