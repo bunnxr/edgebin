@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# ebin — tiny CLI for edgebin
+#
+#   export EDGEBIN_URL=https://paste.example.com
+#   export EDGEBIN_TOKEN=...            # same value as ADMIN_TOKEN
+#
+#   echo hello | ebin                   # new random paste, prints the URL (and copies it if possible)
+#   ebin script.py                      # paste a file (language from the extension)
+#   ebin -n notes/todo todo.md          # create/replace a named page
+#   ebin -e 1d -p private secrets.txt   # expire in a day, private
+#   ebin -b secret.txt                  # burn after read
+#   ebin -i screenshot.png              # upload an image, prints the link
+#   ebin -g notes/todo                  # print a page
+set -euo pipefail
+
+: "${EDGEBIN_URL:?set EDGEBIN_URL, e.g. https://paste.example.com}"
+URL="${EDGEBIN_URL%/}"
+name="" exp="" vis="" lang="" burn="" image="" get=""
+
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+while getopts "n:e:p:l:bi:g:h" o; do
+  case "$o" in
+    n) name="$OPTARG" ;; e) exp="$OPTARG" ;; p) vis="$OPTARG" ;; l) lang="$OPTARG" ;;
+    b) burn=1 ;; i) image="$OPTARG" ;; g) get="$OPTARG" ;; h) usage ;; *) usage 1 ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+if [[ -n "$get" ]]; then curl -fsS -H "Authorization: Bearer ${EDGEBIN_TOKEN:-}" "$URL/raw/$get"; exit; fi
+: "${EDGEBIN_TOKEN:?set EDGEBIN_TOKEN (your ADMIN_TOKEN)}"
+AUTH=(-H "Authorization: Bearer $EDGEBIN_TOKEN")
+
+copy() { { command -v pbcopy && pbcopy; } >/dev/null 2>&1 <<<"$1" || { command -v wl-copy && wl-copy "$1"; } >/dev/null 2>&1 || { command -v xclip && xclip -sel clip <<<"$1"; } >/dev/null 2>&1 || true; }
+
+if [[ -n "$image" ]]; then
+  out=$(curl -fsS "${AUTH[@]}" --data-binary @"$image" "$URL/api/upload?name=$(basename "$image")")
+  link=$(sed -E 's/.*"url":"([^"]+)".*/\1/' <<<"$out")
+  echo "$link"; copy "$link"; exit
+fi
+
+file="${1:--}"
+if [[ -z "$lang" && "$file" != "-" ]]; then
+  ext="${file##*.}"; [[ "$ext" == "$file" ]] && ext=""
+  case "$ext" in
+    md|markdown) lang=md ;; sh|bash|zsh) lang=sh ;; py) lang=py ;; js|mjs|cjs) lang=js ;; ts) lang=ts ;;
+    json) lang=json ;; yml|yaml) lang=yaml ;; toml) lang=toml ;; go) lang=go ;; rs) lang=rust ;;
+    conf) lang=nginx ;; ini|cfg) lang=ini ;; sql) lang=sql ;; html|htm) lang=html ;; css) lang=css ;;
+    c|h) lang=c ;; cpp|cc|hpp) lang=cpp ;; java) lang=java ;; php) lang=php ;; rb) lang=ruby ;;
+    ps1) lang=powershell ;; lua) lang=lua ;; diff|patch) lang=diff ;; xml) lang=xml ;; "") lang=text ;; *) lang="$ext" ;;
+  esac
+  [[ "$(basename "$file")" == "Dockerfile" ]] && lang=dockerfile
+fi
+
+q="lang=${lang:-text}"
+[[ -n "$exp" ]] && q+="&exp=$exp"
+[[ -n "$vis" ]] && q+="&vis=$vis"
+[[ -n "$burn" ]] && q+="&burn=1"
+
+if [[ -n "$name" ]]; then
+  out=$(curl -fsS "${AUTH[@]}" -H 'content-type: text/plain' -T "$file" "$URL/$name?$q")
+else
+  out=$(curl -fsS "${AUTH[@]}" -H 'content-type: text/plain' --data-binary @"$file" "$URL/?$q")
+fi
+link=$(awk '{print $1}' <<<"$out")
+echo "$out"; copy "$link"

@@ -1,0 +1,190 @@
+// End-to-end checks of the Worker against the mock runtime:  node test/smoke.mjs
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import worker from '../src/index.js';
+import { makeEnv, makeCtx } from './mock-runtime.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const env = makeEnv(join(root, 'public'));
+const TOKEN = env.ADMIN_TOKEN;
+const BASE = 'https://paste.example.com';
+let failed = 0;
+let passed = 0;
+
+async function call(path, { method = 'GET', body, auth = false, headers = {}, ua = 'Mozilla/5.0' } = {}) {
+  const h = { 'user-agent': ua, ...headers };
+  if (auth) h.authorization = 'Bearer ' + TOKEN;
+  if (body && typeof body === 'object' && !(body instanceof Uint8Array)) {
+    h['content-type'] = 'application/json';
+    body = JSON.stringify(body);
+  }
+  const ctx = makeCtx();
+  const res = await worker.fetch(new Request(BASE + path, { method, headers: h, body }), env, ctx);
+  await ctx.flush();
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch {}
+  return { status: res.status, headers: res.headers, text, json };
+}
+function ok(cond, name, extra = '') {
+  if (cond) { passed++; console.log('  ✓ ' + name); }
+  else { failed++; console.log('  ✗ ' + name + (extra ? '  → ' + extra : '')); }
+}
+
+console.log('pages');
+let r = await call('/api/pages/hello', { method: 'PUT', auth: true, body: { content: 'v1', lang: 'md', visibility: 'public' } });
+ok(r.status === 200 && r.json.meta.r === 1 && r.json.created, 'create page', r.text);
+r = await call('/api/pages/hello', { method: 'PUT', auth: true, body: { content: 'v2', baseRev: 1 } });
+ok(r.json.meta.r === 2, 'update -> rev 2', r.text);
+r = await call('/api/pages/hello', { method: 'PUT', auth: true, body: { content: 'v3-stale', baseRev: 1 } });
+ok(r.status === 409, 'stale baseRev -> 409 conflict', r.text);
+r = await call('/api/pages/hello', { method: 'PUT', auth: true, body: { content: 'v2' } });
+ok(r.json.unchanged === true, 'no-op save does not write');
+r = await call('/api/pages/hello@1');
+ok(r.json.content === 'v1' && r.json.current === false, 'read old revision', r.text);
+r = await call('/raw/hello@1', { ua: 'curl/8' });
+ok(r.headers.get('cache-control').includes('immutable'), 'old revision raw is immutable-cached');
+r = await call('/api/history/hello');
+ok(r.json.revisions.length === 2 && r.json.revisions[0].current, 'history lists 2 revisions', r.text);
+r = await call('/hello', { ua: 'curl/8.5' });
+ok(r.text === 'v2' && r.headers.get('content-type').startsWith('text/plain'), 'curl gets raw text');
+const etag = r.headers.get('etag');
+r = await call('/raw/hello', { headers: { 'if-none-match': etag } });
+ok(r.status === 304, 'raw ETag -> 304');
+r = await call('/hello');
+ok(r.status === 200 && r.text.includes('"content":"v2"') && r.text.includes('<title>hello · charlie</title>'), 'browser gets HTML shell with boot data');
+const hEtag = r.headers.get('etag');
+r = await call('/hello', { headers: { 'if-none-match': hEtag } });
+ok(r.status === 304, 'html ETag -> 304');
+r = await call('/raw/hello?dl', { ua: 'curl/8' });
+ok(/attachment; filename="hello.md"/.test(r.headers.get('content-disposition') || ''), 'download filename');
+r = await call('/api/pages/notes/linux', { method: 'PUT', auth: true, body: { content: 'nested', lang: 'sh' } });
+ok(r.status === 200 && r.json.slug === 'notes/linux', 'nested page name');
+r = await call('/notes/linux', { ua: 'curl/8' });
+ok(r.text === 'nested', 'nested page readable');
+r = await call('/api/pages/api', { method: 'PUT', auth: true, body: { content: 'x' } });
+ok(r.status === 400, 'reserved name rejected');
+r = await call('/api/pages/..%2Fetc', { method: 'PUT', auth: true, body: { content: 'x' } });
+ok(r.status === 400, 'path traversal rejected');
+r = await call('/api/pages/Hello%20World', { method: 'PUT', auth: true, body: { content: 'x', createOnly: true } });
+ok(r.json?.slug === 'hello-world', 'names normalised (case/spaces)', r.text);
+r = await call('/api/pages/hello-world', { method: 'PUT', auth: true, body: { content: 'y', createOnly: true } });
+ok(r.status === 409, 'createOnly on existing -> 409');
+
+console.log('auth & visibility');
+r = await call('/api/pages/x', { method: 'PUT', body: { content: 'x' } });
+ok(r.status === 401 && r.headers.get('www-authenticate') === 'Bearer', 'write without token -> 401');
+r = await call('/api/pages/x', { method: 'PUT', body: { content: 'x' }, headers: { authorization: 'Bearer wrong' } });
+ok(r.status === 401, 'wrong token -> 401');
+await call('/api/pages/secret', { method: 'PUT', auth: true, body: { content: 'top secret', visibility: 'private' } });
+r = await call('/api/pages/secret');
+ok(r.status === 404, 'private hidden from guests (api)');
+r = await call('/raw/secret', { ua: 'curl/8' });
+ok(r.status === 404, 'private hidden from guests (raw)');
+r = await call('/secret');
+ok(r.text.includes('"needAuth":true') && !r.text.includes('top secret') && r.headers.get('cache-control') === 'no-store', 'private HTML shell has no content');
+r = await call('/api/pages/secret', { auth: true });
+ok(r.json?.content === 'top secret', 'owner can read private');
+r = await call('/api/pages');
+ok(r.json.pages.every((p) => p.vis === 'public'), 'guest list only shows public');
+r = await call('/api/pages', { auth: true });
+ok(r.json.pages.some((p) => p.slug === 'secret'), 'owner list shows everything');
+
+console.log('burn after read');
+await call('/api/pages/burnme', { method: 'PUT', auth: true, body: { content: 'once', burn: true } });
+r = await call('/burnme');
+ok(r.text.includes('"burnGate":true') && !r.text.includes('once'), 'html does not reveal or burn (link previews are safe)');
+r = await call('/api/pages/burnme', { auth: true });
+ok(r.json?.content === 'once', 'owner read does not burn');
+r = await call('/api/pages/burnme');
+ok(r.json?.content === 'once', 'first guest read returns content');
+r = await call('/api/pages/burnme');
+ok(r.status === 404, 'second read -> gone');
+
+console.log('expiry');
+r = await call('/api/pages/temp', { method: 'PUT', auth: true, body: { content: 't', expires: '1h' } });
+ok(r.json.meta.x > Date.now() + 3500e3, 'expires 1h sets expiry');
+r = await call('/api/pages/temp', { method: 'PUT', auth: true, body: { content: 't2' } });
+ok(r.json.meta.x > Date.now() + 3500e3, 'expiry kept on edit');
+r = await call('/api/pages/temp', { method: 'PUT', auth: true, body: { expires: 'never' } });
+ok(r.json.meta.x === 0, 'expires never clears it');
+r = await call('/api/pages/temp', { method: 'PUT', auth: true, body: { expires: 'soon' } });
+ok(r.status === 400, 'bad duration -> 400');
+
+console.log('move / copy / grep / delete');
+r = await call('/api/move', { method: 'POST', auth: true, body: { from: 'hello', to: 'greetings' } });
+ok(r.status === 200, 'move', r.text);
+r = await call('/api/history/greetings');
+ok(r.json?.revisions.length === 2, 'move keeps history');
+r = await call('/api/pages/hello');
+ok(r.status === 404, 'old name gone after move');
+r = await call('/api/copy', { method: 'POST', auth: true, body: { from: 'greetings', to: 'greetings2' } });
+ok(r.json?.meta.r === 1, 'copy starts at rev 1');
+r = await call('/api/grep?q=nested', { auth: true });
+ok(r.json.hits.some((h) => h.slug === 'notes/linux' && h.line === 1), 'grep finds content with line numbers');
+r = await call('/api/grep?q=secret');
+ok(!r.json.hits.some((h) => h.slug === 'secret'), 'grep hides private pages from guests');
+r = await call('/api/pages/greetings2', { method: 'DELETE', auth: true });
+ok(r.status === 200, 'delete page');
+ok(![...env.KV.m.keys()].some((k) => k.includes('greetings2')), 'delete removes revisions too');
+
+console.log('curl shortcuts');
+r = await call('/', { method: 'POST', auth: true, body: new TextEncoder().encode('piped text'), ua: 'curl/8', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+ok(r.status === 201 && /^https:\/\/paste\.example\.com\/[a-z0-9]{6}\n$/.test(r.text), 'POST / creates random paste', r.text);
+const pasteUrl = r.text.trim().replace(BASE, '');
+r = await call(pasteUrl, { ua: 'curl/8' });
+ok(r.text === 'piped text', 'paste readable');
+r = await call('/cfg/nginx?lang=nginx&vis=private', { method: 'PUT', auth: true, body: new TextEncoder().encode('server {}'), ua: 'curl/8', headers: { 'content-type': 'application/octet-stream' } });
+ok(r.status === 201, 'PUT /name creates named page', r.text);
+r = await call('/api/pages/cfg/nginx', { auth: true });
+ok(r.json.meta.l === 'nginx' && r.json.meta.v === 'private', 'query params set lang/vis');
+
+console.log('images');
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3, 4]);
+r = await call('/api/upload?name=shot.png', { method: 'POST', auth: true, body: png, headers: { 'content-type': 'image/png' } });
+ok(r.status === 201 && /^\/i\/[A-Za-z0-9]{10}\.png$/.test(r.json.path) && r.json.markdown.startsWith('![shot]('), 'upload png', r.text);
+const imgPath = r.json.path;
+r = await call('/api/upload', { method: 'POST', auth: true, body: new TextEncoder().encode('<script>alert(1)</script>'), headers: { 'content-type': 'image/png' } });
+ok(r.status === 415, 'non-image rejected even with image content-type');
+r = await call('/api/upload', { method: 'POST', body: png });
+ok(r.status === 401, 'upload needs auth');
+const hits0 = globalThis.caches.default.hits;
+r = await call(imgPath);
+ok(r.status === 200 && r.headers.get('content-type') === 'image/png' && r.headers.get('cache-control').includes('immutable'), 'serve image (R2)');
+const imgEtag = r.headers.get('etag');
+r = await call(imgPath);
+ok(globalThis.caches.default.hits === hits0 + 1, 'second request served from edge cache');
+r = await call(imgPath, { headers: { 'if-none-match': imgEtag } });
+ok(r.status === 304, 'image ETag -> 304');
+r = await call('/api/images', { auth: true });
+ok(r.json.images.length === 1 && r.json.images[0].name === 'shot.png', 'list images');
+const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+r = await call('/api/upload?name=x.svg', { method: 'POST', auth: true, body: svg });
+const svgRes = await call(r.json.path);
+ok((svgRes.headers.get('content-security-policy') || '').includes('sandbox'), 'svg served sandboxed');
+r = await call('/api/images/' + imgPath.slice(3), { method: 'DELETE', auth: true });
+ok(r.status === 200, 'delete image');
+r = await call(imgPath);
+ok(r.status === 404, 'deleted image gone (local cache purged)');
+
+console.log('misc');
+r = await call('/api/export', { auth: true });
+ok(r.json.pages.length >= 4 && r.json.pages.every((p) => typeof p.content === 'string'), 'export');
+r = await call('/api/whoami', { auth: true });
+ok(r.json.authed === true, 'whoami');
+r = await call('/nope', { ua: 'curl/8' });
+ok(r.status === 404, '404 raw');
+r = await call('/nope');
+ok(r.status === 404 && r.text.includes('"notFound":true'), '404 html still renders the app');
+r = await call('/hello"><script>', {});
+ok(!r.text.includes('"><script>'), 'no reflected injection');
+r = await call('/api/pages/xss', { method: 'PUT', auth: true, body: { content: '</script><script>alert(1)</script>', visibility: 'public' } });
+r = await call('/xss');
+ok(!r.text.includes('</script><script>alert(1)'), 'content cannot break out of boot JSON');
+r = await call('/api/pages/big', { method: 'PUT', auth: true, body: { content: 'x'.repeat(2049 * 1024) } });
+ok(r.status === 413, 'oversize page -> 413');
+ok(r.headers.get('x-content-type-options') === 'nosniff', 'security headers on every response');
+
+console.log(`\n${passed} passed, ${failed} failed`);
+console.log('KV ops:', env.KV.ops);
+process.exit(failed ? 1 : 0);
