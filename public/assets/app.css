@@ -660,24 +660,26 @@ body.wide main, body.wide .top { max-width: 1280px; }
   display: flex;
   align-items: stretch;
   font: 11.5px/24px var(--mono);
-  background: var(--bg2);
-  border-top: 1px solid var(--line);
-  color: var(--muted);
+  background: var(--bg); /* same as the page: no bar, no lines */
+  color: var(--faint);
   overflow: hidden;
   white-space: nowrap;
+  padding: 0 6px;
 }
-.status > span { padding: 0 10px; border-right: 1px solid var(--line); }
-.status .mode { font-weight: 700; color: var(--bg); background: var(--accent); letter-spacing: 0.05em; }
-.status .mode.m-edit { background: var(--green); }
-.status .mode.m-term { background: var(--purple); }
-.status .mode.m-live { background: var(--green); }
-.status .mode.m-offline { background: var(--red); }
-.status .mode.m-sync { background: var(--yellow); }
-.status .grow { flex: 1; border-right: 0; }
-.status .r { border-right: 0; border-left: 1px solid var(--line); }
+.status > span { padding: 0 8px; }
+.status .mode { --mc: var(--accent); color: var(--mc); font-weight: 600; letter-spacing: 0.04em; }
+.status .mode::before { content: '●'; margin-right: 5px; font-size: 9px; vertical-align: 1px; }
+.status .mode.m-edit, .status .mode.m-live { --mc: var(--green); }
+.status .mode.m-term { --mc: var(--purple); }
+.status .mode.m-offline { --mc: var(--red); }
+.status .mode.m-sync { --mc: var(--yellow); }
+.status .grow { flex: 1; }
 .status .auth.on { color: var(--green); }
 .status .click { cursor: pointer; }
 .status .click:hover { color: var(--fg-strong); }
+.status .langbtn { color: var(--muted); }
+.status .langbtn::after { content: ' ▾'; font-size: 9px; opacity: 0.7; }
+.ctxmenu.scroll { max-height: min(70vh, 520px); overflow-y: auto; }
 
 /* ---------------------------------------------------------------- toasts */
 .toasts { position: fixed; right: 16px; bottom: 36px; z-index: 50; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }

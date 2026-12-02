@@ -20,7 +20,8 @@ built for people who live in a terminal.
   - **Images show inline where you paste or drop them**, like a chat. They upload to R2 in the
     background.
   - Notes are stored as plain markdown, so `curl` and `/raw` still give readable text.
-- **Code in any language.** Pick a language, or **⟲ detect** it. The editor colours the code as
+- **Code in any language.** Click the language name in the status bar (bottom left) to pick a
+  language or **⟲ detect** it. The editor colours the code as
   you type. Pasting code into an empty page detects the language and switches to it. The
   rendered **preview** opens in a pop-up only when you click it (`alt+p`): markdown, HTML
   (sandboxed), SVG, CSV as a table, JSON pretty-printed.

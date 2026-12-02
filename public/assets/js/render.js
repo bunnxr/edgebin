@@ -2,12 +2,12 @@
 import * as DOC from '../doc.js';
 import { $, S, ago, boot, copy, fmtDate, fmtSize, h, isMd, rawUrl, toast, urlFor } from './core.js';
 import { LANG_OPTS, detectLang, hlName, langLabel, loadHljs, splitHtmlLines } from './lang.js';
-import { top, updateBrand, view } from './layout.js';
+import { status, top, updateBrand, view } from './layout.js';
 import { LIVE, canEdit, currentText } from './live.js';
 import { go, loadPage } from './nav.js';
 import { mountNote } from './note.js';
 import { mountCode } from './code.js';
-import { closeCtx, openPreview, openSettings, startEdit } from './popups.js';
+import { closeCtx, openPreview, openSettings, showCtx, startEdit } from './popups.js';
 import { updateStatus } from './status.js';
 import { TERM } from './terminal.js';
 
@@ -107,15 +107,11 @@ export function crumbs(slug) {
   return h('div', { class: 'crumbs' }, out);
 }
 
-export function langControl(lang) {
-  if (!canEdit()) return h('span', { class: 'lang' }, langLabel(lang));
-  const sel = h('select', { class: 'langsel', title: 'language — sets the editor and colouring' },
-    LANG_OPTS.map(([v, l]) => h('option', { value: v }, l)));
-  if (!LANG_OPTS.some(([v]) => v === lang)) sel.prepend(h('option', { value: lang }, lang));
-  sel.value = lang;
-  sel.addEventListener('change', async () => {
-    const v = sel.value;
-    sel.value = lang;
+// The language menu (opened from the language name in the status bar).
+export function openLangMenu(x, y) {
+  if (!canEdit()) return;
+  const lang = S.doc?.lang || 'md';
+  const pick = async (v) => {
     if (v === 'detect') {
       const got = await detectLang(currentText());
       if (!got) return toast('nothing to detect yet', 'err');
@@ -124,9 +120,11 @@ export function langControl(lang) {
       toast(`detected ${langLabel(got)}`, 'ok');
       return LIVE.setLang(got);
     }
-    LIVE.setLang(v);
-  });
-  return sel;
+    if (v !== lang) LIVE.setLang(v);
+  };
+  const items = LANG_OPTS.map(([v, l]) => [l, '', () => pick(v), v === lang]);
+  items.splice(2, 0, '-');
+  showCtx(x, y, items, 'scroll up');
 }
 
 export function peersEl() {
@@ -160,7 +158,6 @@ export function pageHead() {
   const lang = S.doc?.lang || m?.l || 'md';
   const live = S.rev == null && !m?.b && !S.burned;
   const meta = h('div', { class: 'meta' },
-    live && (S.doc || m) ? langControl(lang) : m ? h('span', null, langLabel(m.l)) : null,
     m ? h('span', null, 'rev ' + m.r) : null,
     m ? h('span', null, fmtSize(m.s || 0)) : null,
     m ? h('span', { class: 'vis-' + m.v }, m.v) : null,

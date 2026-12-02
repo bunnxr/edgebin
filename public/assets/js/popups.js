@@ -97,9 +97,9 @@ export function closeCtx() {
   ctxEl?.remove();
   ctxEl = null;
 }
-export function showCtx(x, y, items) {
+export function showCtx(x, y, items, cls = '') {
   closeCtx();
-  ctxEl = h('div', { class: 'ctxmenu', role: 'menu' },
+  ctxEl = h('div', { class: 'ctxmenu ' + cls, role: 'menu' },
     items.map((it) => (it === '-' ? h('hr') : h('button', {
       role: 'menuitem', class: it[3] ? 'on' : '',
       onmousedown: (e) => e.preventDefault(),
@@ -108,7 +108,8 @@ export function showCtx(x, y, items) {
   document.body.append(ctxEl);
   const r = ctxEl.getBoundingClientRect();
   ctxEl.style.left = Math.min(x, innerWidth - r.width - 8) + 'px';
-  ctxEl.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
+  // 'up' menus open above the point (the status bar is at the bottom)
+  ctxEl.style.top = (cls.includes('up') ? Math.max(8, y - r.height - 4) : Math.min(y, innerHeight - r.height - 8)) + 'px';
 }
 document.addEventListener('mousedown', (e) => { if (ctxEl && !ctxEl.contains(e.target)) closeCtx(); });
 window.addEventListener('scroll', closeCtx, true);

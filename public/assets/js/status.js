@@ -4,6 +4,7 @@ import { langLabel } from './lang.js';
 import { status, userBtn } from './layout.js';
 import { LIVE, canEdit } from './live.js';
 import { TERM } from './terminal.js';
+import { openLangMenu } from './render.js';
 import { PAL } from './palette.js';
 
 export function updateStatus() {
@@ -15,7 +16,11 @@ export function updateStatus() {
   status.replaceChildren(...[
     h('span', { class: 'mode m-' + mode.toLowerCase(), title: ls === 'offline' ? 'reconnecting… edits are kept and sent when back' : '' }, mode),
     h('span', null, '~/' + S.slug + (S.rev != null ? '@' + S.rev : '')),
-    S.doc || m ? h('span', { class: 'hide-sm' }, langLabel(S.doc?.lang || m.l)) : null,
+    S.doc || m
+      ? canEdit()
+        ? h('span', { class: 'langbtn click', title: 'language — click to change or detect', onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openLangMenu(r.left, r.top); } }, langLabel(S.doc?.lang || m.l))
+        : h('span', { class: 'hide-sm' }, langLabel(S.doc?.lang || m.l))
+      : null,
     m ? h('span', { class: 'hide-sm' }, 'rev ' + m.r) : null,
     m ? h('span', { class: 'hide-sm' }, m.v) : null,
     LIVE.st.peers.length > 1 ? h('span', { class: 'hide-sm' }, `${LIVE.st.peers.length} here`) : null,
