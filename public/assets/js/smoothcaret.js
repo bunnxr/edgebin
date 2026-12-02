@@ -14,8 +14,12 @@ el.hidden = true;
 el.setAttribute('aria-hidden', 'true');
 document.body.append(el);
 
+// On touch screens the phone's own caret is kept: it has the drag handles and magnifier, and a
+// fixed-position overlay drifts there when the on-screen keyboard scrolls the visual viewport.
+const TOUCH = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+
 export function setCaretStyle(s) {
-  style = s || 'smooth';
+  style = TOUCH ? 'native' : s || 'smooth';
   el.className = 'fxcaret ' + style;
   document.body.classList.toggle('fxc', style !== 'native');
   moveCaret(true);

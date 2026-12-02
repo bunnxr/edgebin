@@ -9,6 +9,7 @@ import { logoutLocal } from './cmd-misc.js';
 import './lang.js';
 import './caret.js';
 import './layout.js';
+import './tables.js';
 import './note.js';
 import './code.js';
 import './popups.js';

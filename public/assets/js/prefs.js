@@ -1,4 +1,4 @@
-// Display preferences — the terminal commands `caret` and `font`: the caret style and the editor font.
+// Display preferences — the terminal commands `caret` and `font`: the caret style and the site font.
 // Each can be set for just this browser (localStorage) or for everyone (saved on the server via
 // /api/settings, logged-in users only). A choice for this browser wins over the site-wide one.
 
@@ -142,6 +142,6 @@ cmd('caret', {
 });
 cmd('font fonts', {
   usage: '[name] [-l|-g]', prints: true,
-  desc: 'change the editor font: Inconsolata, Source Code Pro, Ubuntu Mono, Roboto Mono, Open Sans',
+  desc: 'change the site font: Inconsolata, Source Code Pro, Ubuntu Mono, Roboto Mono, Open Sans',
   run: (args, io) => runSetting('font', args, io),
 });

@@ -9,6 +9,7 @@ import { LIVE, changedSoon, movePeers } from './live.js';
 import { applyHash, showPeers } from './render.js';
 import { openPreview } from './popups.js';
 import { uploadFiles } from './images.js';
+import { clampOps, codeHistory } from './undo.js';
 
 export function mountCode(doc, editable) {
   const ta = h('textarea', { spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', 'aria-label': 'code editor', readonly: !editable, wrap: S.wrap ? 'soft' : 'off' });
@@ -26,6 +27,8 @@ export function mountCode(doc, editable) {
   let lines = -1;
   let lh = 21.6;
   let padTop = 14;
+  const hist = codeHistory();
+  let selBefore = 0;
 
   function paint() {
     cancelAnimationFrame(raf);
@@ -74,9 +77,14 @@ export function mountCode(doc, editable) {
     curT = setTimeout(() => { if (document.activeElement === ta) LIVE.cursor({ p: ta.selectionStart, e: ta.selectionEnd }); }, 60);
   };
   if (editable) {
-    ta.addEventListener('input', () => {
+    ta.addEventListener('beforeinput', (e) => {
+      if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); undoRedo(e.inputType === 'historyRedo'); return; }
+      selBefore = ta.selectionStart;
+    });
+    ta.addEventListener('input', (e) => {
       const now = ta.value;
       const ops = DOC.diffOps(last, now);
+      hist.local(ops, last, selBefore, e.inputType);
       last = now;
       doc.text = now;
       if (ops.length) { LIVE.localOps(ops); movePeers(ops); }
@@ -89,6 +97,7 @@ export function mountCode(doc, editable) {
     ta.addEventListener('keydown', (e) => {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); LIVE.save(); return; }
+      if (mod && !e.altKey && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) { e.preventDefault(); undoRedo(e.key.toLowerCase() === 'y' || e.shiftKey); return; }
       if (e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); openPreview(); return; }
       if (e.key === 'Escape') { ta.blur(); return; }
       if (e.key === 'Tab') {
@@ -128,6 +137,31 @@ export function mountCode(doc, editable) {
       }
     });
   }
+  // ctrl+z / ctrl+shift+z / ctrl+y (js/undo.js): only your own edits are undone
+  function undoRedo(isRedo) {
+    const before = ta.value;
+    const apply = (ops) => {
+      const done = clampOps(ops, ta.value);
+      for (const o of done) {
+        if (DOC.isIns(o)) ta.setRangeText(o.i, o.p, o.p, 'end');
+        else ta.setRangeText('', o.p, o.p + o.d, 'end');
+      }
+      return done;
+    };
+    const r = isRedo ? hist.redo(apply, before, ta.selectionStart) : hist.undo(apply, before, ta.selectionStart);
+    if (!r || !r.ops.length) return;
+    const o = r.ops[r.ops.length - 1];
+    const at = DOC.isIns(o) ? o.p + o.i.length : o.p;
+    ta.setSelectionRange(at, at);
+    last = ta.value;
+    doc.text = last;
+    LIVE.localOps(r.ops);
+    movePeers(r.ops);
+    paint();
+    sendCursor();
+    changedSoon();
+  }
+
   gutter.addEventListener('click', (e) => {
     const r = gutter.getBoundingClientRect();
     const n = Math.floor((e.clientY - r.top + gutter.scrollTop - padTop) / lh) + 1;
@@ -175,11 +209,13 @@ export function mountCode(doc, editable) {
     if (document.activeElement === ta) ta.setSelectionRange(DOC.xpos(s, o), DOC.xpos(e, o));
     ta.scrollTop = st;
     last = ta.value;
+    hist.remote(o);
     paint();
   }
 
   return {
     kind: 'code', el: root, editable, remoteOp, gotoLines,
+    undo: () => undoRedo(false), redo: () => undoRedo(true),
     showPeers: placeMarks,
     saveSel: () => (document.activeElement === ta ? { s: ta.selectionStart, e: ta.selectionEnd, top: ta.scrollTop } : null),
     restoreSel: (x) => { if (!x || !editable) return; ta.focus({ preventScroll: true }); ta.setSelectionRange(Math.min(x.s, ta.value.length), Math.min(x.e, ta.value.length)); sync(); },

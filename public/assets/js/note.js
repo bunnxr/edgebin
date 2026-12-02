@@ -1,5 +1,6 @@
 // The note editor (block editor): checklists, lists, headings, code blocks, inline images, keys, paste, drop, right-click menus, remote block updates, presence tags.
 import { moveCaret } from './smoothcaret.js';
+import { attachMultiSelect } from './note-select.js';
 import * as DOC from '../doc.js';
 import { $, canUpload, copy, fmtSize, h, toast, uploadCap } from './core.js';
 import { detectLang, hlName, langLabel, loadHljs } from './lang.js';
@@ -12,6 +13,9 @@ import { showCtx } from './popups.js';
 import { uploadImage } from './images.js';
 import { TERM } from './terminal.js';
 import { cmd } from './registry.js';
+import { noteHistory, sameBlock } from './undo.js';
+
+const URL_RE = /https?:\/\/\S/i;
 
 // block types offered when you right-click a line without selecting text
 export const NOTE_TOOLS = [
@@ -37,6 +41,11 @@ export function mountNote(doc, editable) {
   const nextOf = (id) => blocks[idx(id) + 1] || null;
   const prevOf = (id) => blocks[idx(id) - 1] || null;
   const txtOf = (el) => el?.querySelector(':scope > .txt, :scope > pre.txt');
+
+  // every line change you make goes through these two, so undo/redo (js/undo.js) sees it
+  const hist = noteHistory(blocks);
+  const sendBlock = (b, after) => { const m = LIVE.sendBlock(b, after); hist.local(m); return m; };
+  const sendDel = (id) => { LIVE.sendDel(id); hist.local({ t: 'bdel', id }); };
 
   function textEl(b) {
     const d = h('div', { class: 'txt', contenteditable: editable ? 'true' : 'false', spellcheck: editable ? 'true' : 'false' });
@@ -147,7 +156,7 @@ export function mountNote(doc, editable) {
   // ---- local edits -> room
   function read(b) {
     const el = els.get(b.id);
-    if (!el) return;
+    if (!el || !el.isConnected) return; // a line being swapped out (undo, remote edit) is not the truth any more
     if (b.t === 'code' || b.t === 'raw') b.x = preText(txtOf(el));
     else if (DOC.TEXTY.has(b.t)) b.x = toInline(txtOf(el)).replace(/\n$/, '');
   }
@@ -159,7 +168,7 @@ export function mountNote(doc, editable) {
       if (!b) return null;
       read(b);
       changedSoon();
-      return LIVE.sendBlock(b, prevId(id));
+      return sendBlock(b, prevId(id));
     };
     if (now) return run();
     timers.set(id, setTimeout(run, 200));
@@ -174,7 +183,7 @@ export function mountNote(doc, editable) {
     const el = make(b);
     els.set(b.id, el);
     place(el, afterId ?? null);
-    if (send) LIVE.sendBlock(b, afterId);
+    if (send) sendBlock(b, afterId);
     renumber();
     return el;
   }
@@ -188,7 +197,7 @@ export function mountNote(doc, editable) {
     byId.delete(id);
     els.get(id)?.remove();
     els.delete(id);
-    LIVE.sendDel(id);
+    sendDel(id);
     if (!blocks.length) {
       const p = { id: DOC.newId(), t: 'p', x: '' };
       insertAfter(p, null, { send: false });
@@ -201,8 +210,8 @@ export function mountNote(doc, editable) {
   function remake(b, caret = null) {
     const old = els.get(b.id);
     const el = make(b);
+    els.set(b.id, el); // first: replacing a focused line fires focusout, which must not read the old one
     old.replaceWith(el);
-    els.set(b.id, el);
     renumber();
     if (caret !== null) focusBlock(b.id, caret);
     return el;
@@ -221,7 +230,7 @@ export function mountNote(doc, editable) {
     else delete b.n;
     if (t !== 'code') delete b.l;
     remake(b, caret ?? 'end');
-    LIVE.sendBlock(b, prevId(b.id));
+    sendBlock(b, prevId(b.id));
     changedSoon();
   }
   function indent(b, d) {
@@ -231,7 +240,7 @@ export function mountNote(doc, editable) {
     b.n = n;
     els.get(b.id).style.setProperty('--ind', n);
     renumber();
-    LIVE.sendBlock(b, prevId(b.id));
+    sendBlock(b, prevId(b.id));
   }
   function focusBlock(id, where = 'end') {
     const el = els.get(id);
@@ -323,7 +332,7 @@ export function mountNote(doc, editable) {
     nb.x = toInline(tmp).replace(/\n$/, '');
     read(b);
     txt.classList.toggle('is-empty', !txt.textContent);
-    LIVE.sendBlock(b, prevId(b.id));
+    sendBlock(b, prevId(b.id));
     insertAfter(nb, b.id);
     focusBlock(nb.id, 0);
     changedSoon();
@@ -363,7 +372,7 @@ export function mountNote(doc, editable) {
     t1.normalize();
     read(into);
     t1.classList.toggle('is-empty', !t1.textContent);
-    LIVE.sendBlock(into, prevId(into.id));
+    sendBlock(into, prevId(into.id));
     removeBlock(b.id);
     t1.focus();
     setCaret(t1, off);
@@ -438,17 +447,27 @@ export function mountNote(doc, editable) {
       flushTimer(b.id);
       b.c = e.target.checked;
       el.classList.toggle('done', b.c);
-      LIVE.sendBlock(b, prevId(b.id));
+      sendBlock(b, prevId(b.id));
       changedSoon();
+    });
+    list.addEventListener('beforeinput', (e) => {
+      if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); undoRedo(e.inputType === 'historyRedo'); }
     });
     list.addEventListener('keydown', (e) => {
       if (e.isComposing) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key)) {
+        e.preventDefault();
+        undoRedo(e.key.toLowerCase() === 'y' || e.shiftKey);
+        return;
+      }
       const el = e.target.closest('.blk');
       const b = el && byId.get(el.dataset.id);
       if (!b) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       if (mod && k === 's') { e.preventDefault(); flushAll(); LIVE.save(); return; }
+      // ctrl+a on an already-selected line selects the whole note (see note-select.js)
+      if (mod && k === 'a' && MS?.selectAllFrom(e.target.closest('.txt'))) { e.preventDefault(); return; }
       if (b.t === 'img' || b.t === 'hr') {
         if (e.target !== el) return;
         if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); removeBlock(b.id, e.key === 'Delete' ? 'next' : 'prev'); }
@@ -494,6 +513,7 @@ export function mountNote(doc, editable) {
       const el = e.target.closest('.blk');
       const b = el && byId.get(el.dataset.id);
       if (b?.t === 'code') { flushTimer(b.id); setTimeout(() => paintCode(txtOf(el), b.l), 0); }
+      else if (b) linkify(b.id); // links typed on this line become clickable once you leave it
       if (!list.contains(e.relatedTarget)) setTimeout(() => { if (!list.contains(document.activeElement)) LIVE.cursor(null); }, 0);
     });
     list.addEventListener('paste', (e) => {
@@ -510,6 +530,7 @@ export function mountNote(doc, editable) {
       e.preventDefault();
       if (b.t === 'code' || b.t === 'raw' || !text.includes('\n')) {
         document.execCommand('insertText', false, text);
+        if (URL_RE.test(text) && DOC.TEXTY.has(b.t)) linkify(b.id); // pasted links are clickable at once
         return;
       }
       pasteBlocks(text, b);
@@ -562,19 +583,56 @@ export function mountNote(doc, editable) {
       insertImages(files, at);
     });
   }
+  // Links: when reading, a click follows them. While editing, a plain click puts the caret in the
+  // link text and offers "Open link" / "Copy link" (works on phones); ctrl/cmd+click opens straight away.
+  const openLink = (a) => {
+    const href = a.getAttribute('href') || '';
+    if (a.classList.contains('wiki') || (href.startsWith('/') && !href.startsWith('//') && !href.startsWith('/i/') && !href.startsWith('/raw/'))) {
+      go(decodeURIComponent(href.slice(1)) || 'index');
+    } else window.open(href, '_blank', 'noopener');
+  };
   list.addEventListener('click', (e) => {
     const a = e.target.closest('a');
     if (!a || !list.contains(a) || a.closest('.imgtools')) return;
-    if (editable && !(e.ctrlKey || e.metaKey) && a.closest('.txt')) { e.preventDefault(); return; }
     const href = a.getAttribute('href') || '';
-    if (a.classList.contains('wiki') || (href.startsWith('/') && !href.startsWith('//') && !href.startsWith('/i/') && !href.startsWith('/raw/'))) {
+    const internal = a.classList.contains('wiki') || (href.startsWith('/') && !href.startsWith('//') && !href.startsWith('/i/') && !href.startsWith('/raw/'));
+    if (editable && a.closest('.txt') && !(e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      go(decodeURIComponent(href.slice(1)) || 'index');
-    } else if (editable) {
+      if (!getSelection().isCollapsed) return; // selecting text in the link, not clicking it
+      const r = a.getBoundingClientRect();
+      const full = internal ? '/' + decodeURIComponent(href.replace(/^\//, '')) : href;
+      showCtx(Math.min(r.left, innerWidth - 220), r.bottom + 4, [
+        ['Open link', 'ctrl+click', () => openLink(a)],
+        ['Copy link', '', () => copy(internal ? location.origin + full : href, 'link copied')],
+      ]);
+      return;
+    }
+    if (internal || editable) {
       e.preventDefault();
-      window.open(href, '_blank', 'noopener');
+      openLink(a);
     }
   });
+
+  // Bare http(s) links in a line become real links (the stored text stays the same; only the
+  // line's HTML is redrawn, keeping the caret where it was).
+  function linkify(id) {
+    const b = byId.get(id);
+    const el = els.get(id);
+    if (!b || !el || !DOC.TEXTY.has(b.t)) return;
+    if (!el.isConnected) return;
+    const t = txtOf(el);
+    read(b);
+    if (!URL_RE.test(b.x)) return;
+    const html = inlineHtml(b.x);
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    if (tmp.querySelectorAll('a').length === t.querySelectorAll('a').length) return; // nothing new
+    const focused = t.contains(getSelection().anchorNode);
+    const off = focused ? caretOffset(t) : 0;
+    t.innerHTML = html;
+    if (focused) setCaret(t, off);
+    showPeersHere();
+  }
 
   // where pasted/dropped images go: split the block at the caret when it's mid-text
   function insertionPoint(b) {
@@ -597,7 +655,7 @@ export function mountNote(doc, editable) {
     if (LISTY.has(cont)) nb.n = b.n || 0;
     flushTimer(b.id);
     read(b);
-    LIVE.sendBlock(b, prevId(b.id));
+    sendBlock(b, prevId(b.id));
     insertAfter(nb, b.id);
     return b.id;
   }
@@ -621,7 +679,7 @@ export function mountNote(doc, editable) {
         cur.s = r.path;
         delete cur._up;
         remake(cur);
-        LIVE.sendBlock(cur, prevId(cur.id));
+        sendBlock(cur, prevId(cur.id));
         changedSoon();
         toast(`added ${name} · ${fmtSize(r.size)}`, 'ok');
       }).catch((err) => {
@@ -672,6 +730,7 @@ export function mountNote(doc, editable) {
 
   // ---- remote edits
   function remote(m) {
+    hist.remote(m);
     if (m.t === 'bdel') {
       const el = els.get(m.id);
       const hadFocus = el?.contains(document.activeElement);
@@ -740,6 +799,52 @@ export function mountNote(doc, editable) {
     showPeersHere();
   }
 
+  // ---- undo / redo: put the lines back the way a snapshot has them, sending only what differs
+  function undoRedo(isRedo) {
+    if (!editable) return;
+    MS?.exit();
+    flushAll(); // typing not yet sent becomes its own step first
+    const sel = getSelection();
+    const curId = sel.anchorNode && list.contains(sel.anchorNode) ? sel.anchorNode.parentElement?.closest('.blk')?.dataset.id : null;
+    let first = null;
+    const ok = (isRedo ? hist.redo : hist.undo)((target) => {
+      const want = new Set(target.map((b) => b.id));
+      for (const b of [...blocks]) {
+        if (want.has(b.id) || (b._local && !b.x)) continue;
+        if (first === null) first = prevId(b.id) || '';
+        removeBlock(b.id);
+      }
+      let prev = null;
+      for (const tb of target) {
+        const cur = byId.get(tb.id);
+        let p = cur ? prevId(cur.id) : null;
+        while (p && byId.get(p)?._local && !byId.get(p).x) p = prevId(p);
+        if (!cur) {
+          insertAfter({ ...tb }, prev);
+          first ||= tb.id;
+        } else if (p !== prev) {
+          removeBlock(cur.id);
+          insertAfter({ ...tb }, prev);
+          first ||= tb.id;
+        } else if (!sameBlock(cur, tb)) {
+          for (const k of Object.keys(cur)) delete cur[k];
+          Object.assign(cur, { ...tb });
+          remake(cur);
+          sendBlock(cur, prev);
+          first ||= tb.id;
+        }
+        prev = tb.id;
+      }
+    });
+    if (!ok) return toast(isRedo ? 'nothing to redo' : 'nothing to undo');
+    ensureTail();
+    renumber();
+    changedSoon();
+    showPeersHere();
+    const go2 = (first && byId.has(first) && first) || (curId && byId.has(curId) && curId) || blocks[blocks.length - 1]?.id;
+    if (go2) focusBlock(go2, 'end');
+  }
+
   function showPeersHere() {
     moveCaret(); // remote edits can move your line
     list.querySelectorAll('.peer-tag').forEach((n) => n.remove());
@@ -774,8 +879,12 @@ export function mountNote(doc, editable) {
     insertImages(files, at);
   }
 
+  // selecting across lines (drag from one line into another, or ctrl+a twice)
+  const MS = editable ? attachMultiSelect({ list, byId, txtOf, removeBlock, mergeInto, commit, focusBlock }) : null;
+
   return {
-    kind: 'note', el: root, editable, remote, showPeers: showPeersHere, saveSel, restoreSel, focus, insertFiles, flushAll,
+    kind: 'note', el: root, editable, remote, showPeers: showPeersHere,
+    undo: () => undoRedo(false), redo: () => undoRedo(true), saveSel, restoreSel, focus, insertFiles, flushAll,
     destroy: () => { flushAll(); },
     hasPending: () => timers.size > 0,
   };

@@ -15,6 +15,8 @@ built for people who live in a terminal.
     checks one. A checked item stays where it is and is struck through.
   - Lists, headings, quotes, code blocks and dividers, also via markdown shortcuts (`- `,
     `1. `, `# `, `> `, ` ``` `, `---`).
+  - Drag across several lines (or press ctrl+a twice) to select them together; copy, cut,
+    delete or type over the selection.
   - Select text and **right-click** for bold, italic, underline, strikethrough, code and
     highlight (or `ctrl+b`/`i`/`u`, `ctrl+shift+x`).
   - **Images show inline where you paste or drop them**, like a chat. They upload to R2 in the
@@ -31,7 +33,15 @@ built for people who live in a terminal.
   Mono, Open Sans; self-hosted in `public/assets/fonts/`). Type a number, then `1` for *just this
   browser* or `2` for *everyone* (saved on the server; needs a login). Shortcuts:
   `caret block -l`, `font inconsolata -g`, `caret reset`. A choice for this browser wins over the
-  site-wide one.
+  site-wide one. The font covers the whole site (header, status bar, terminal, menus), not just the editors.
+  On phones and tablets the device's own caret is used (it has the drag handles).
+- **Undo / redo** (`ctrl+z`, `ctrl+shift+z` or `ctrl+y`) in notes and code. It only undoes *your*
+  edits: what someone else typed in the meantime stays. Quick typing is one step.
+- **Links.** Bare `https://…` links become clickable as soon as they're pasted (or when you leave
+  the line you typed one on). While editing, clicking a link offers *Open link* / *Copy link*;
+  `ctrl+click` opens it straight away.
+- **Tables** have resizable columns: drag any column border (the grips are invisible), double-click
+  it to go back to automatic widths. Widths are remembered in this browser, per page.
 - **Named users.** Each person has their own token (`TOKEN_BUNNXR`, `TOKEN_SANJI`, …). The
   terminal prompt, status bar, presence chips, history and `ls -l` show who made each change.
 - **One main page plus as many named pages as you want** (`/`, `/charlie`, `/notes/linux`, …).
@@ -357,6 +367,9 @@ assets/js/nav.js      moving between pages, loading a page, back/forward
 assets/js/live.js     the live connection: presence, sync, offline replay
 assets/js/render.js   drawing a page: page head, language picker, presence chips, read-only views
 assets/js/note.js     the note editor: checklists, lists, images, keys, paste, right-click menus
+assets/js/note-select.js selecting across several note lines (drag, ctrl+a twice)
+assets/js/undo.js        undo / redo history for notes and code (only your own edits)
+assets/js/tables.js      resizable table columns, widths saved in this browser
 assets/js/code.js     the code editor: highlighting while typing, line numbers, peer markers
 assets/js/caret.js    caret/selection helpers, note text <-> markdown, bold/italic/underline/strike
 assets/js/lang.js     languages: highlight.js loading, the language list, language detection
@@ -371,7 +384,7 @@ assets/js/cmd-misc.js  other terminal commands (login, whoami, set, stat, export
 assets/js/keys.js     global keyboard shortcuts, paste/drop anywhere, leave warning
 assets/js/smoothcaret.js the animated caret (smooth / block / underline / line / browser)
 assets/js/prefs.js    Change Caret / Change Fonts, this browser vs everyone
-assets/fonts/         self-hosted editor fonts + fonts.css
+assets/fonts/         self-hosted site fonts + fonts.css
 ```
 
 **Other:** `bin/ebin` (CLI helper), `test/` (OT fuzz, mock runtime + smoke tests, live WebSocket

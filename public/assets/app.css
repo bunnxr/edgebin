@@ -178,9 +178,15 @@ main { width: 100%; max-width: 800px; margin: 0 auto; padding: 8px 24px 80px; fl
 .prose a.wiki::before { content: '[['; color: var(--faint); font: 0.8em var(--mono); }
 .prose a.wiki::after { content: ']]'; color: var(--faint); font: 0.8em var(--mono); }
 .prose pre.codeblock { position: relative; }
-.tablewrap { overflow-x: auto; margin: 1em 0; }
+.tablewrap { overflow-x: auto; overflow-y: hidden; margin: 1em 0; }
 .prose table { border-collapse: collapse; font-size: 0.92em; min-width: 50%; }
-.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; }
+.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; vertical-align: top; overflow-wrap: break-word; word-break: normal; }
+/* resizable columns (js/tables.js): the grip on each column's right edge is invisible */
+.prose th { position: relative; }
+.prose table.sized { table-layout: fixed; min-width: 0; }
+.colgrip { position: absolute; top: 0; right: -5px; width: 10px; height: 100%; cursor: col-resize; z-index: 1; touch-action: none; }
+.prose table th:last-child .colgrip { right: 0; }
+body.colresizing, body.colresizing * { cursor: col-resize !important; user-select: none !important; }
 .prose th { background: var(--panel); font-family: var(--sans); font-weight: 600; }
 pre.codeblock {
   font: 13.5px/1.6 var(--mono);
@@ -404,8 +410,10 @@ body.wide main, body.wide .top { max-width: 1280px; }
   height: 0;
   white-space: nowrap;
 }
-.note.editable .blk.t-p .txt.is-empty:focus::before { content: 'Type, paste or drop an image…  "- " list · "[] " checklist · "# " heading'; font-size: 0.9em; }
-.note.blank .blk:first-child .txt.is-empty::before { content: 'Start typing — paste text, code or screenshots. Everyone here sees it live.'; }
+.note.editable .blk.t-p .txt.is-empty:focus::before { content: 'Type, paste or drop an image…  "- " list · "[] " checklist · "# " heading'; }
+/* the empty page keeps one hint, focused or not, so nothing jumps when the caret appears */
+.note.blank .blk:first-child .txt.is-empty::before,
+.note.blank.editable .blk.t-p:first-child .txt.is-empty:focus::before { content: 'Start typing — paste text, code or screenshots. Everyone here sees it live.'; }
 .note.editable .blk.t-todo .txt.is-empty:focus::before { content: 'To-do'; }
 .note.editable .blk.t-li .txt.is-empty:focus::before, .note.editable .blk.t-ol .txt.is-empty:focus::before { content: 'List item'; }
 .note.editable .blk.t-h1 .txt.is-empty:focus::before, .note.editable .blk.t-h2 .txt.is-empty:focus::before, .note.editable .blk.t-h3 .txt.is-empty:focus::before { content: 'Heading'; }
@@ -754,19 +762,44 @@ body.fxc .term-in input:not([type='password']) { caret-color: transparent; }
 @keyframes fxblink-hard { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .fxcaret.smooth { transition: none; } }
 
-/* ---------------------------------------------------------------- editor fonts (js/prefs.js, fonts/fonts.css) */
-[data-font='inconsolata'] { --edfont: 'Inconsolata', var(--mono); }
-[data-font='source-code-pro'] { --edfont: 'Source Code Pro', var(--mono); }
-[data-font='ubuntu-mono'] { --edfont: 'Ubuntu Mono', var(--mono); }
-[data-font='roboto-mono'] { --edfont: 'Roboto Mono', var(--mono); }
-[data-font='open-sans'] { --edfont: 'Open Sans', var(--sans); }
-[data-font] .blk .txt,
-[data-font] .blk.t-h1 .txt,
-[data-font] .blk.t-h2 .txt,
-[data-font] .blk.t-h3 .txt,
-[data-font] .blk .txt code,
-[data-font] .blk.t-code pre.txt,
-[data-font] .blk.t-raw pre.txt,
-[data-font] .cedin textarea,
-[data-font] .cedin pre.chl,
-[data-font] .gutter { font-family: var(--edfont); }
+/* ---------------------------------------------------------------- site font (js/prefs.js, fonts/fonts.css)
+   A picked font covers the whole site: editors, header, status bar, terminal, menus, popups. */
+[data-font='inconsolata'] { --mono: 'Inconsolata', ui-monospace, monospace; }
+[data-font='source-code-pro'] { --mono: 'Source Code Pro', ui-monospace, monospace; }
+[data-font='ubuntu-mono'] { --mono: 'Ubuntu Mono', ui-monospace, monospace; }
+[data-font='roboto-mono'] { --mono: 'Roboto Mono', ui-monospace, monospace; }
+[data-font='open-sans'] { --mono: 'Open Sans', ui-sans-serif, system-ui, sans-serif; }
+[data-font] { --sans: var(--mono); }
+[data-font] body, [data-font] input, [data-font] textarea, [data-font] button, [data-font] select { font-family: var(--mono); }
+
+/* selecting across note lines (js/note-select.js) */
+.blocks.multisel .txt { cursor: text; }
+.blocks.multisel ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+
+/* ---------------------------------------------------------------- phones and tablets (touch screens)
+   iPhones zoom the page when you tap into text smaller than 16px, so fields are 16px there.
+   The phone's own caret is used (js/smoothcaret.js) since it comes with the drag handles. */
+@media (pointer: coarse) {
+  input, textarea, select,
+  .note.editable .txt,
+  .cedin textarea, .cedin pre.chl, .gutter { font-size: 16px; }
+  .term-in input { font-size: 16px; }
+}
+@media (max-width: 640px) {
+  /* page head: path and actions on the first line, details under them */
+  .pagehead { gap: 6px 12px; margin: 12px 0 16px; }
+  .pagehead .crumbs { order: 0; min-width: 0; overflow-wrap: anywhere; }
+  .pagehead .actions { order: 1; margin-left: auto; }
+  .pagehead .meta { order: 2; flex-basis: 100%; gap: 4px 10px; }
+  .pagehead .peers { order: 3; flex-basis: 100%; gap: 4px; }
+  .pagehead .peer { font-size: 11.5px; }
+  .peer-tag { font-size: 10px; }
+}
+@media (max-width: 640px) {
+  /* empty-line hints: shorter, and cut with … instead of running off the screen */
+  .note .txt.is-empty { position: relative; }
+  .note .txt.is-empty::before { float: none; position: absolute; left: 0; right: 0; top: 0; height: auto; overflow: hidden; text-overflow: ellipsis; }
+  .note.editable .blk.t-p .txt.is-empty:focus::before { content: 'Type, paste or drop an image…'; }
+  .note.blank .blk:first-child .txt.is-empty::before,
+  .note.blank.editable .blk.t-p:first-child .txt.is-empty:focus::before { content: 'Start typing — everyone here sees it live.'; }
+}

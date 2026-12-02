@@ -24,6 +24,8 @@ document.addEventListener('keydown', (e) => {
   const a = document.activeElement;
   const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable);
   if (mod && k === 's' && !typing) { e.preventDefault(); if (canEdit()) LIVE.save(); return; }
+  // undo / redo when the focus is outside the text (an image, a multi-line selection, the page)
+  if (mod && !e.altKey && (k === 'z' || k === 'y') && !typing && !e.defaultPrevented && canEdit() && ED?.undo) { e.preventDefault(); k === 'y' || e.shiftKey ? ED.redo() : ED.undo(); return; }
   if (typing || mod || e.altKey) return;
   if (a && a.closest?.('.blk.t-img, .blk.t-hr')) return;
   switch (e.key) {

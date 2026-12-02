@@ -13,6 +13,7 @@ export const MODULES = [
   'js/render.js',
   'js/nav.js',
   'js/note.js',
+  'js/note-select.js',
   'js/code.js',
   'js/popups.js',
   'js/images.js',
@@ -23,6 +24,8 @@ export const MODULES = [
   'js/cmd-misc.js',
   'js/keys.js',
   'js/smoothcaret.js',
+  'js/undo.js',
+  'js/tables.js',
   'js/prefs.js',
   'js/main.js',
 ];
