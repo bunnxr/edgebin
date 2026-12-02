@@ -1094,9 +1094,10 @@ const inlineHtml = (x) => (window.MD ? MD.inline(x || '') : MD.esc(x || ''));
 const preText = (pre) => (pre.querySelector('br,div') ? pre.innerText : pre.textContent);
 
 // ------------------------------------------------------------------ note editor
+// block types offered when you right-click a line without selecting text
 const NOTE_TOOLS = [
-  ['p', 'Text'], ['h1', 'H1'], ['h2', 'H2'], ['li', '• List'], ['ol', '1. List'], ['todo', '☐ Checklist'],
-  ['quote', '❝ Quote'], ['code', '</> Code'], ['hr', '— Divider'], ['img', 'Image'],
+  ['p', 'Text'], ['todo', 'Checklist'], ['li', 'Bullet list'], ['ol', 'Numbered list'], ['h1', 'Heading'],
+  ['h2', 'Subheading'], ['quote', 'Quote'], ['code', 'Code block'], ['hr', 'Divider'], ['img', 'Image'],
 ];
 const LISTY = new Set(['li', 'ol', 'todo']);
 
@@ -1110,15 +1111,6 @@ function mountNote(doc, editable) {
 
   const list = h('div', { class: 'blocks' });
   const root = h('div', { class: 'note' + (editable ? ' editable' : '') });
-  if (editable) {
-    const tools = h('div', { class: 'ntools', role: 'toolbar', 'aria-label': 'block type' },
-      NOTE_TOOLS.map(([t, label]) => h('button', {
-        class: 'nt', 'data-t': t, title: t === 'todo' ? 'checklist: enter adds the next item' : '',
-        onmousedown: (e) => e.preventDefault(),
-        onclick: () => tool(t),
-      }, label)));
-    root.append(tools);
-  }
   root.append(list);
 
   const idx = (id) => blocks.findIndex((b) => b.id === id);
@@ -1606,6 +1598,21 @@ function mountNote(doc, editable) {
     list.addEventListener('contextmenu', (e) => {
       const sel = getSelection();
       const txt = e.target.closest('.txt');
+      const blk = e.target.closest('.blk');
+      // no text selected: right-click turns the line into a checklist, heading, list…
+      if (blk && (!txt || sel.isCollapsed || !txt.contains(sel.anchorNode))) {
+        if (txt?.matches('pre')) return;
+        e.preventDefault();
+        lastFocus = blk.dataset.id;
+        const cur = byId.get(lastFocus)?.t;
+        showCtx(e.clientX, e.clientY, [
+          ...NOTE_TOOLS.filter(([t]) => t !== 'img' && t !== 'hr').map(([t, label]) => [label, { todo: '[] ', li: '- ', ol: '1. ', h1: '# ', h2: '## ', quote: '> ', code: '```' }[t] || '', () => tool(t), cur === t]),
+          '-',
+          ['Image…', '', () => tool('img')],
+          ['Divider', '', () => tool('hr')],
+        ]);
+        return;
+      }
       if (!txt || txt.matches('pre') || sel.isCollapsed || !txt.contains(sel.anchorNode)) return;
       e.preventDefault();
       const on = (c) => { try { return document.queryCommandState(c); } catch { return false; } };
@@ -1898,8 +1905,7 @@ function mountCode(doc, editable) {
   const marks = h('div', { class: 'pmarks' });
   const inner = h('div', { class: 'cedin' }, hl, ta);
   const box = h('div', { class: 'ced' + (S.wrap ? ' wrap' : '') + (editable ? '' : ' ro') }, gutter, inner, marks);
-  const root = h('div', { class: 'codewrap' }, box,
-    editable ? h('div', { class: 'edhint' }, 'live · changes save automatically · ctrl+s saves a revision · tab indents · alt+p preview · paste images to upload') : null);
+  const root = h('div', { class: 'codewrap' }, box);
   let last = ta.value;
   let lang = doc.lang;
   let raf = 0;
@@ -1924,7 +1930,12 @@ function mountCode(doc, editable) {
         for (let i = 1; i <= n; i++) s += i + '\n';
         gutter.textContent = s;
       }
-      if (S.wrap) hl.style.paddingRight = 16 + ta.offsetWidth - ta.clientWidth + 'px';
+      // no box: the editor grows with its content and the page scrolls, like a note
+      const keep = window.scrollY;
+      inner.style.height = '0px';
+      inner.style.height = Math.max(ta.scrollHeight, 3 * lh) + 'px';
+      window.scrollTo(window.scrollX, keep);
+      if (S.wrap) hl.style.paddingRight = parseFloat(getComputedStyle(ta).paddingRight) + ta.offsetWidth - ta.clientWidth + 'px';
       sync();
     });
   }
@@ -2023,7 +2034,8 @@ function mountCode(doc, editable) {
     if (e < s) e = ta.value.length;
     ta.focus({ preventScroll: true });
     ta.setSelectionRange(s, e);
-    ta.scrollTop = Math.max(0, (a - 1) * lh - ta.clientHeight / 3);
+    const y = inner.getBoundingClientRect().top + window.scrollY + padTop + (a - 1) * lh;
+    window.scrollTo(0, Math.max(0, y - innerHeight / 3));
     sync();
   }
 
@@ -2055,7 +2067,7 @@ function mountCode(doc, editable) {
     kind: 'code', el: root, editable, remoteOp, gotoLines,
     showPeers: placeMarks,
     saveSel: () => (document.activeElement === ta ? { s: ta.selectionStart, e: ta.selectionEnd, top: ta.scrollTop } : null),
-    restoreSel: (x) => { if (!x || !editable) return; ta.focus({ preventScroll: true }); ta.setSelectionRange(Math.min(x.s, ta.value.length), Math.min(x.e, ta.value.length)); ta.scrollTop = x.top; sync(); },
+    restoreSel: (x) => { if (!x || !editable) return; ta.focus({ preventScroll: true }); ta.setSelectionRange(Math.min(x.s, ta.value.length), Math.min(x.e, ta.value.length)); sync(); },
     focus: () => ta.focus(),
     insertText: (t) => insertText(ta, t),
     setWrap: (on) => { box.classList.toggle('wrap', on); ta.setAttribute('wrap', on ? 'soft' : 'off'); hl.style.paddingRight = ''; paint(); },
@@ -2926,7 +2938,7 @@ cmd('login', {
   usage: '[token]', desc: 'log in with your token', pal: true, prints: true,
   async run(args, io) {
     const check = async (t) => {
-      t = t.trim();
+      t = t.trim().replace(/^(['"`])(.*)\1$/s, '$2').trim();
       if (!t) return io.dim('aborted');
       const prevTok = S.token;
       S.token = t;
@@ -2934,7 +2946,10 @@ cmd('login', {
       try { who = await api('whoami'); } catch (e) { S.token = prevTok; return io.err('login: ' + e.message); }
       if (!who.authed) {
         S.token = prevTok;
-        return io.err(who.configured ? 'login: wrong token' : 'login: no tokens are set on the worker — add TOKEN_<NAME> secrets in the dashboard (Settings → Variables and Secrets)');
+        if (who.configured) io.err(`login: that token doesn't match any user (the worker has tokens for: ${(who.users || []).join(', ')})`);
+        else io.err('login: the worker has no user tokens — add Secrets named TOKEN_BUNNXR and TOKEN_SANJI (Settings → Variables and Secrets), then deploy');
+        if (who.tooShort?.length) io.err(`login: ignored because shorter than 8 characters: ${who.tooShort.join(', ')}`);
+        return;
       }
       LS.set('token', t);
       S.user = who.user || 'root';

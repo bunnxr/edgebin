@@ -11,7 +11,7 @@ built for people who live in a terminal.
   here, and a tag marks the line each person is on. Edits save automatically; `ctrl+s` saves a
   revision.
 - **Notes** (the default for new pages): a block editor.
-  - Checklists: `[] ` or the **☐ Checklist** button. `enter` adds the next item, `ctrl+enter`
+  - Checklists: `[] `, or right-click a line → **Checklist**. `enter` adds the next item, `ctrl+enter`
     checks one. A checked item stays where it is and is struck through.
   - Lists, headings, quotes, code blocks and dividers, also via markdown shortcuts (`- `,
     `1. `, `# `, `> `, ` ``` `, `---`).
@@ -154,7 +154,7 @@ Dashboard → **Workers & Pages** → **edgebin** → **Settings** → **Variabl
 
 | Name | Type | Value |
 |---|---|---|
-| `TOKEN_BUNNXR` | **Secret** | bunnxr's token from step 1 (at least 12 characters, ideally 64) |
+| `TOKEN_BUNNXR` | **Secret** | bunnxr's token from step 1 (at least 8 characters, ideally 64; quotes and spaces around it are ignored) |
 | `TOKEN_SANJI` | **Secret** | sanji's token. Add `TOKEN_<NAME>` for anyone else later |
 | `SITE_NAME` | Text | Shown top-left and as the tab title on the main page (default `bunnxr`) |
 | `GUEST_UPLOAD_MB` | Text | Image size limit for guests pasting on the main page (default `12`, `0` turns guest uploads off) |
@@ -201,6 +201,7 @@ the prompt changes to `bunnxr@bunnxr:~#` (or `sanji@…`).
 | notes: `enter` · `tab` · `backspace` | New item / indent / at the start of a line: merge or end the list |
 | notes: `ctrl+enter` | Check / uncheck a checklist item |
 | notes: right-click a selection | Bold, italic, underline, strikethrough, code, highlight |
+| notes: right-click a line | Turn it into a checklist, list, heading, quote or code block; add an image or divider |
 
 In code, click a line number to link to it; shift+click selects a range (`#L3-L9`).
 `[[page]]` makes a wiki link.

@@ -9,7 +9,7 @@
 //   GET  /api/live/<page>      WebSocket: live editing + presence (one Durable Object per page)
 //   /api/*                     JSON API used by the UI (see README)
 
-import { cfg, json, err, text, escHtml, secure, userOf, requireAuth, normSlug, parseRef, randomId, isCli, HttpError, EXT, users } from './util.js';
+import { cfg, json, err, text, escHtml, secure, userOf, requireAuth, normSlug, parseRef, randomId, isCli, HttpError, EXT, userNames } from './util.js';
 import * as store from './store.js';
 import * as images from './images.js';
 
@@ -273,7 +273,9 @@ async function api(request, env, ctx, url, route) {
   const authed = !!user;
 
   if (route === 'whoami') {
-    return json({ authed, user, site: c.siteName, maxUploadMB: c.maxUploadMB, guestUploadMB: c.guestUploadMB, configured: users(env).length > 0 });
+    // user names (never tokens) help explain a failed login
+    const names = userNames(env);
+    return json({ authed, user, site: c.siteName, maxUploadMB: c.maxUploadMB, guestUploadMB: c.guestUploadMB, configured: names.users.length > 0, users: names.users, tooShort: names.tooShort });
   }
 
   // live editing socket (the room checks the token itself, sent as the first message)

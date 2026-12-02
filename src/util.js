@@ -98,28 +98,46 @@ async function safeEqual(a, b) {
 
 const cleanName = (n) => String(n || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
 
+// Tokens are forgiving about how they were pasted: surrounding spaces and quotes are ignored.
+const cleanTok = (t) => String(t ?? '').trim().replace(/^(['"`])(.*)\1$/s, '$2').trim();
+const MIN_TOKEN = 8;
+
+// Accepts TOKEN_BUNNXR, BUNNXR_TOKEN or TOKEN-BUNNXR (any case) -> user "bunnxr".
 export function users(env) {
   const out = [];
   for (const [k, v] of Object.entries(env || {})) {
-    const m = /^TOKEN_([A-Za-z0-9_-]{1,24})$/.exec(k);
-    if (m && typeof v === 'string' && v.trim().length >= 12) out.push([cleanName(m[1]), v.trim()]);
+    if (typeof v !== 'string') continue;
+    const m = /^TOKEN[_-]([A-Za-z0-9_-]{1,24})$/i.exec(k) || /^([A-Za-z0-9-]{1,24})[_-]TOKEN$/i.exec(k);
+    if (!m || /^ADMIN$/i.test(m[1])) continue;
+    const tok = cleanTok(v);
+    if (tok.length >= MIN_TOKEN) out.push([cleanName(m[1]), tok]);
   }
   if (typeof env?.USERS === 'string') {
     for (const part of env.USERS.split(/[,\n]/)) {
       const i = part.search(/[:=]/);
       if (i < 1) continue;
       const name = cleanName(part.slice(0, i));
-      const tok = part.slice(i + 1).trim();
-      if (name && tok.length >= 12) out.push([name, tok]);
+      const tok = cleanTok(part.slice(i + 1));
+      if (name && tok.length >= MIN_TOKEN) out.push([name, tok]);
     }
   }
-  if (typeof env?.ADMIN_TOKEN === 'string' && env.ADMIN_TOKEN.length >= 12) out.push([cleanName(env.ADMIN_NAME) || 'root', env.ADMIN_TOKEN]);
+  const admin = cleanTok(env?.ADMIN_TOKEN);
+  if (admin.length >= MIN_TOKEN) out.push([cleanName(env.ADMIN_NAME) || 'root', admin]);
   return out.filter(([n]) => n);
+}
+
+// For the login error message: which users exist, and which TOKEN secrets were too short.
+export function userNames(env) {
+  const ok = users(env).map(([n]) => n);
+  const short = Object.entries(env || {})
+    .filter(([k, v]) => typeof v === 'string' && /token/i.test(k) && cleanTok(v).length < MIN_TOKEN)
+    .map(([k]) => k);
+  return { users: [...new Set(ok)], tooShort: short };
 }
 
 // Token -> user name, or null. Every token is compared, so timing doesn't reveal which matched.
 export async function userForToken(env, token) {
-  token = String(token || '').trim();
+  token = cleanTok(token);
   if (!token) return null;
   let found = null;
   for (const [name, t] of users(env)) if ((await safeEqual(token, t)) && !found) found = name;
