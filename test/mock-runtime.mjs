@@ -2,6 +2,7 @@
 // exercised with plain Node (no wrangler needed). Used by test/smoke.mjs and test/serve.mjs.
 import { readFile } from 'node:fs/promises';
 import { join, extname } from 'node:path';
+import { Room } from '../src/room.js';
 
 export class MockKV {
   constructor() { this.m = new Map(); this.ops = { get: 0, put: 0, list: 0, delete: 0 }; }
@@ -73,9 +74,39 @@ export function mockAssets(dir) {
   };
 }
 
+// Durable Object storage + namespace stand-ins (no WebSockets: those are tested with wrangler dev).
+class MockStorage {
+  constructor() { this.m = new Map(); this.alarm = null; }
+  async get(k) { return this.m.has(k) ? structuredClone(this.m.get(k)) : undefined; }
+  async put(k, v) { this.m.set(k, structuredClone(v)); }
+  async delete(k) { return this.m.delete(k); }
+  async deleteAll() { this.m.clear(); }
+  async getAlarm() { return this.alarm; }
+  async setAlarm(t) { this.alarm = t; }
+  async deleteAlarm() { this.alarm = null; }
+}
+
+export class MockRooms {
+  constructor(env) { this.env = env; this.rooms = new Map(); }
+  idFromName(name) { return name; }
+  get(id) {
+    return {
+      fetch: async (url, init) => {
+        let r = this.rooms.get(id);
+        if (!r) {
+          const ctx = { storage: new MockStorage(), getWebSockets: () => [], acceptWebSocket() {}, setWebSocketAutoResponse() {} };
+          r = new Room(ctx, this.env);
+          this.rooms.set(id, r);
+        }
+        return r.fetch(new Request(url, init));
+      },
+    };
+  }
+}
+
 export function makeEnv(publicDir, extra = {}) {
   globalThis.caches = { default: new MockCache() };
-  return {
+  const env = {
     KV: new MockKV(),
     BUCKET: new MockR2(),
     ASSETS: mockAssets(publicDir),
@@ -84,6 +115,8 @@ export function makeEnv(publicDir, extra = {}) {
     SITE_NAME: 'charlie',
     ...extra,
   };
+  if (!('ROOMS' in extra)) env.ROOMS = new MockRooms(env);
+  return env;
 }
 
 export function makeCtx() {

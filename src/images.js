@@ -33,13 +33,13 @@ function sniff(b) {
 
 const cleanName = (n) => String(n || 'image').replace(/[^\w.\- ]+/g, '').slice(0, 80) || 'image';
 
-export async function upload(request, env, url, c) {
-  const max = c.maxUploadMB * 1024 * 1024;
+export async function upload(request, env, url, maxMB, by = '') {
+  const max = maxMB * 1024 * 1024;
   const len = Number(request.headers.get('content-length') || 0);
-  if (len > max) throw new HttpError(413, `file too large (max ${c.maxUploadMB} MB)`);
+  if (len > max) throw new HttpError(413, `file too large (max ${maxMB} MB)`);
   const buf = new Uint8Array(await request.arrayBuffer());
   if (!buf.length) throw new HttpError(400, 'empty body');
-  if (buf.length > max) throw new HttpError(413, `file too large (max ${c.maxUploadMB} MB)`);
+  if (buf.length > max) throw new HttpError(413, `file too large (max ${maxMB} MB)`);
 
   const ext = sniff(buf);
   if (!ext) throw new HttpError(415, 'not an image (png, jpg, gif, webp, avif, svg, bmp, ico)');
@@ -49,7 +49,7 @@ export async function upload(request, env, url, c) {
   const key = `img/${id}.${ext}`;
   await env.BUCKET.put(key, buf, {
     httpMetadata: { contentType: MIME[ext], cacheControl: IMMUTABLE },
-    customMetadata: { name, uploaded: String(Date.now()) },
+    customMetadata: { name, uploaded: String(Date.now()), by: String(by).slice(0, 24) },
   });
   const path = `/i/${id}.${ext}`;
   const alt = name.replace(/\.[a-z0-9]+$/i, '');
@@ -101,6 +101,7 @@ export async function list(env) {
         file,
         path: `/i/${file}`,
         name: o.customMetadata?.name || file,
+        by: o.customMetadata?.by || '',
         size: o.size,
         uploaded: o.uploaded ? new Date(o.uploaded).getTime() : Number(o.customMetadata?.uploaded || 0),
       });

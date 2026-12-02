@@ -32,6 +32,15 @@ binding = "KV"
 [[r2_buckets]]
 binding = "BUCKET"
 
+# Live editing + presence: one Durable Object per page (SQLite-backed, works on the Free plan)
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
 # Lets the Worker know which deploy it is running (used in ETags so a redeploy busts caches)
 [version_metadata]
 binding = "CF_VERSION_METADATA"

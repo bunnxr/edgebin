@@ -15,8 +15,10 @@ const num = (v, d) => {
 // Every value here can be set in the dashboard (Settings -> Variables and Secrets).
 export function cfg(env) {
   return {
-    siteName: (env.SITE_NAME || 'edgebin').slice(0, 40),
+    siteName: (env.SITE_NAME || 'bunnxr').slice(0, 40),
     maxUploadMB: num(env.MAX_UPLOAD_MB, 25),
+    // guests can paste images on the open main page; 0 turns that off
+    guestUploadMB: num(env.GUEST_UPLOAD_MB, 12),
     maxPageKB: num(env.MAX_PAGE_KB, 2048),
     maxRevisions: Math.floor(num(env.MAX_REVISIONS, 25)),
     kvCacheTtl: Math.max(30, Math.floor(num(env.KV_CACHE_TTL, 60))),
@@ -75,6 +77,12 @@ export function escHtml(s) {
 }
 
 // ---------- auth ----------
+//
+// Each person has their own token, so the terminal and live presence can show who they are:
+//   TOKEN_BUNNXR = <secret>   -> user "bunnxr"
+//   TOKEN_SANJI  = <secret>   -> user "sanji"
+// USERS="name:token,name:token" works too, and the old ADMIN_TOKEN still logs in as ADMIN_NAME
+// (default "root").
 
 async function digest(s) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
@@ -88,17 +96,47 @@ async function safeEqual(a, b) {
   return d === 0;
 }
 
+const cleanName = (n) => String(n || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
+
+export function users(env) {
+  const out = [];
+  for (const [k, v] of Object.entries(env || {})) {
+    const m = /^TOKEN_([A-Za-z0-9_-]{1,24})$/.exec(k);
+    if (m && typeof v === 'string' && v.trim().length >= 12) out.push([cleanName(m[1]), v.trim()]);
+  }
+  if (typeof env?.USERS === 'string') {
+    for (const part of env.USERS.split(/[,\n]/)) {
+      const i = part.search(/[:=]/);
+      if (i < 1) continue;
+      const name = cleanName(part.slice(0, i));
+      const tok = part.slice(i + 1).trim();
+      if (name && tok.length >= 12) out.push([name, tok]);
+    }
+  }
+  if (typeof env?.ADMIN_TOKEN === 'string' && env.ADMIN_TOKEN.length >= 12) out.push([cleanName(env.ADMIN_NAME) || 'root', env.ADMIN_TOKEN]);
+  return out.filter(([n]) => n);
+}
+
+// Token -> user name, or null. Every token is compared, so timing doesn't reveal which matched.
+export async function userForToken(env, token) {
+  token = String(token || '').trim();
+  if (!token) return null;
+  let found = null;
+  for (const [name, t] of users(env)) if ((await safeEqual(token, t)) && !found) found = name;
+  return found;
+}
+
+export async function userOf(request, env) {
+  const m = (request.headers.get('authorization') || '').match(/^Bearer\s+(.+)$/i);
+  return m ? userForToken(env, m[1]) : null;
+}
+
 export async function isAuthed(request, env) {
-  const token = env.ADMIN_TOKEN;
-  if (!token || token.length < 12) return false;
-  const h = request.headers.get('authorization') || '';
-  const m = h.match(/^Bearer\s+(.+)$/i);
-  if (!m) return false;
-  return safeEqual(m[1].trim(), token);
+  return !!(await userOf(request, env));
 }
 
 export function requireAuth(authed) {
-  if (!authed) throw new HttpError(401, 'unauthorized: send "Authorization: Bearer <ADMIN_TOKEN>"');
+  if (!authed) throw new HttpError(401, 'unauthorized: send "Authorization: Bearer <your token>"');
 }
 
 // ---------- slugs ----------
@@ -154,4 +192,5 @@ export const EXT = {
   rust: 'rs', rs: 'rs', yaml: 'yaml', yml: 'yaml', toml: 'toml', sql: 'sql', dockerfile: 'Dockerfile',
   nginx: 'conf', ini: 'ini', xml: 'xml', c: 'c', cpp: 'cpp', java: 'java', php: 'php', ruby: 'rb', rb: 'rb',
   diff: 'diff', powershell: 'ps1', ps1: 'ps1', lua: 'lua', kotlin: 'kt', swift: 'swift', csv: 'csv',
+  cs: 'cs', csharp: 'cs', scss: 'scss', makefile: 'mk', r: 'r', perl: 'pl', graphql: 'graphql', svg: 'svg', note: 'md',
 };

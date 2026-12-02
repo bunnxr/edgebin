@@ -2,7 +2,7 @@
 # ebin — tiny CLI for edgebin
 #
 #   export EDGEBIN_URL=https://paste.example.com
-#   export EDGEBIN_TOKEN=...            # same value as ADMIN_TOKEN
+#   export EDGEBIN_TOKEN=...            # your own token (TOKEN_<NAME>)
 #
 #   echo hello | ebin                   # new random paste, prints the URL (and copies it if possible)
 #   ebin script.py                      # paste a file (language from the extension)
@@ -27,7 +27,7 @@ done
 shift $((OPTIND - 1))
 
 if [[ -n "$get" ]]; then curl -fsS -H "Authorization: Bearer ${EDGEBIN_TOKEN:-}" "$URL/raw/$get"; exit; fi
-: "${EDGEBIN_TOKEN:?set EDGEBIN_TOKEN (your ADMIN_TOKEN)}"
+: "${EDGEBIN_TOKEN:?set EDGEBIN_TOKEN (your own token)}"
 AUTH=(-H "Authorization: Bearer $EDGEBIN_TOKEN")
 
 copy() { { command -v pbcopy && pbcopy; } >/dev/null 2>&1 <<<"$1" || { command -v wl-copy && wl-copy "$1"; } >/dev/null 2>&1 || { command -v xclip && xclip -sel clip <<<"$1"; } >/dev/null 2>&1 || true; }

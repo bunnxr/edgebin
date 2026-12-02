@@ -1,6 +1,7 @@
 // Tiny, safe markdown renderer (no raw HTML — everything is escaped first).
 // Supports: headings, paragraphs, fenced code, lists (nested, ordered, tasks), blockquotes,
-// tables, hr, images, links, autolinks, [[wiki links]], **bold**, *italic*, ~~strike~~, `code`.
+// tables, hr, images, links, autolinks, [[wiki links]], **bold**, *italic*, ++underline++,
+// ~~strike~~, ==mark==, `code`, and backslash escapes (\* is a literal star).
 (function () {
   'use strict';
 
@@ -24,7 +25,9 @@
     const keep = (html) => '\u0000' + (slots.push(html) - 1) + '\u0000';
     let s = src;
 
-    // code spans first so nothing inside them is formatted
+    // backslash escapes: the character is kept literally
+    s = s.replace(/\\([!-/:-@[-`{-~])/g, (_, ch) => keep(esc(ch)));
+    // code spans next so nothing inside them is formatted
     s = s.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, __, code) => keep('<code>' + esc(code.trim()) + '</code>'));
     s = esc(s);
     // images ![alt](src "title")
@@ -33,7 +36,7 @@
     );
     // [[wiki link]] or [[page|label]]
     s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, page, label) =>
-      keep(`<a class="wiki" href="${pageHref(page)}">${label || page}</a>`),
+      keep(`<a class="wiki" data-wiki="${page}" href="${pageHref(page)}">${label || page}</a>`),
     );
     // links [text](url "title")
     s = s.replace(/\[([^\]]+)\]\(\s*([^)\s]+)(?:\s+&quot;([^)]*?)&quot;)?\s*\)/g, (_, label, url, title) => {
@@ -52,6 +55,7 @@
       .replace(/__(?=\S)([\s\S]*?\S)__/g, '<strong>$1</strong>')
       .replace(/(^|[^*\w])\*(?=\S)([^*]*?\S)\*(?!\*)/g, '$1<em>$2</em>')
       .replace(/(^|[^_\w])_(?=\S)([^_]*?\S)_(?!\w)/g, '$1<em>$2</em>')
+      .replace(/\+\+(?=\S)([\s\S]*?\S)\+\+/g, '<u>$1</u>')
       .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<del>$1</del>')
       .replace(/==(?=\S)([\s\S]*?\S)==/g, '<mark>$1</mark>')
       .replace(/( {2,}|\\)\n/g, '<br>')
@@ -154,7 +158,7 @@
           let cls = '';
           const task = first.match(/^\[([ xX])\]\s+(.*)$/);
           if (task) {
-            cls = ' class="task"';
+            cls = task[1] !== ' ' ? ' class="task done"' : ' class="task"';
             first = `<input type="checkbox" disabled${task[1] !== ' ' ? ' checked' : ''}> ` + inline(task[2]);
           } else first = inline(first);
           const rest = it.slice(1);
@@ -177,5 +181,5 @@
     return blocks(String(src || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n'));
   }
 
-  window.MD = { render, esc };
+  window.MD = { render, esc, inline };
 })();

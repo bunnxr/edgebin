@@ -1,4 +1,6 @@
 # Local development only (used by `wrangler dev`). Copy to .dev.vars — it's git-ignored.
-# In production, set ADMIN_TOKEN in the dashboard as a Secret instead.
-ADMIN_TOKEN=change-me-to-a-long-random-string
-SITE_NAME=edgebin
+# In production, set these in the dashboard as Secrets instead.
+# One token per person; the name after TOKEN_ is who they show up as.
+TOKEN_BUNNXR=change-me-to-a-long-random-string
+TOKEN_SANJI=change-me-to-another-long-random-string
+SITE_NAME=bunnxr

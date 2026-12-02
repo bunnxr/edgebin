@@ -1,17 +1,37 @@
 # edgebin
 
-A pastebin, notes wiki and image host that runs entirely on Cloudflare's edge, with a UI built
-for people who live in a terminal.
+A live notes app, pastebin and image host that runs entirely on Cloudflare's edge, with a UI
+built for people who live in a terminal.
 
+- **An open main page.** Anyone who visits `/` can type or paste there and come back to it
+  later; no login needed. The site is branded **bunnxr** (`SITE_NAME`). Other pages show their
+  own name in the header and tab.
+- **Live editing with presence.** Every page is edited in place, not in a separate edit
+  screen. Changes appear for everyone on the page as they type. Coloured name chips show who is
+  here, and a tag marks the line each person is on. Edits save automatically; `ctrl+s` saves a
+  revision.
+- **Notes** (the default for new pages): a block editor.
+  - Checklists: `[] ` or the **☐ Checklist** button. `enter` adds the next item, `ctrl+enter`
+    checks one. A checked item stays where it is and is struck through.
+  - Lists, headings, quotes, code blocks and dividers, also via markdown shortcuts (`- `,
+    `1. `, `# `, `> `, ` ``` `, `---`).
+  - Select text and **right-click** for bold, italic, underline, strikethrough, code and
+    highlight (or `ctrl+b`/`i`/`u`, `ctrl+shift+x`).
+  - **Images show inline where you paste or drop them**, like a chat. They upload to R2 in the
+    background.
+  - Notes are stored as plain markdown, so `curl` and `/raw` still give readable text.
+- **Code in any language.** Pick a language, or **⟲ detect** it. The editor colours the code as
+  you type. Pasting code into an empty page detects the language and switches to it. The
+  rendered **preview** opens in a pop-up only when you click it (`alt+p`): markdown, HTML
+  (sandboxed), SVG, CSV as a table, JSON pretty-printed.
+- **Named users.** Each person has their own token (`TOKEN_BUNNXR`, `TOKEN_SANJI`, …). The
+  terminal prompt, status bar, presence chips, history and `ls -l` show who made each change.
 - **One main page plus as many named pages as you want** (`/`, `/charlie`, `/notes/linux`, …).
   Open or create pages from a command palette (`ctrl+k`); `shift+enter` creates a page with the
   exact name you typed.
 - **A real terminal** (press `` ` ``) with `ls`, `cd`, `cat`, `edit`, `mv`, `cp`, `rm`, `grep`,
-  `history`, `diff`, `restore`, `set`, `login` and more. It has tab completion and history.
-- **Editor** with line numbers, live markdown preview, indent/outdent, list continuation, drafts
-  that survive a reload, and conflict detection when two tabs edit the same page.
-- **Images**: paste or drop a screenshot into the editor and it uploads to R2 and drops in the
-  markdown. If you paste an image anywhere else on the site, it uploads and copies the link.
+  `history`, `diff`, `restore`, `set`, `detect`, `preview`, `who`, `login` and more. It has tab
+  completion and history.
 - **Pastebin features**: random short ids, syntax highlighting for about 30 languages, raw view,
   download, line links (`#L3-L5`), expiry (10m to 30d), burn after read, public, unlisted or
   private pages, 25 revisions per page with diff and restore, full-text grep and a JSON export.
@@ -26,15 +46,36 @@ for people who live in a terminal.
 |---|---|---|
 | Pages and pastes | **Workers KV** | Replicated to every Cloudflare location. Hot reads come from the location nearest the reader, with no round trip to a central database. Pastes are written rarely and read often, which is exactly the pattern KV is built for. It also has native expiry, which covers "expires in 1h". |
 | Images | **R2** | No egress fees. In front of it, the Worker caches every image at the edge as immutable (`max-age=1y`), so repeat views never reach R2. |
+| Live editing + presence | **Durable Objects** (one per page, SQLite-backed, Free plan) | Puts everyone editing a page in one place, so edits are ordered and broadcast instantly. Uses the WebSocket Hibernation API: idle rooms leave memory (no duration billing) while connections stay open. |
 | UI (HTML/JS/CSS) | **Workers Static Assets** | Served straight from the edge without running the Worker. |
 
-**No access keys are needed.** The Worker reaches KV and R2 through bindings, which are
-authenticated by Cloudflare itself. S3-style R2 access keys are only for external tools such as
-rclone, and this project doesn't use them. The only secret is your own `ADMIN_TOKEN`.
+**No access keys are needed.** The Worker reaches KV, R2 and the Durable Objects through
+bindings, which Cloudflare authenticates itself. S3-style R2 access keys are only for external
+tools such as rclone, and this project doesn't use them. The only secrets are your users'
+tokens.
+
+### How live editing works
+
+- Each open page keeps a WebSocket to `/api/live/<page>`, handled by that page's room.
+- **Notes** sync per block: a paragraph, checklist item or image is one unit, and the last
+  writer wins on a block. The presence tags make clashes rare.
+- **Code** syncs character ranges with operational transform. Two people typing in the same
+  file at once both keep their keystrokes.
+- If the connection drops, you keep typing. Edits are sent when it reconnects, and a heartbeat
+  replaces connections that died silently.
+- The room writes to KV at most every 30 s while people type, when the last person leaves, and
+  on `ctrl+s`. Autosaves within 10 minutes of a revision's start update that revision in place,
+  so history holds useful checkpoints without using up the Free plan's 1,000 KV writes a day.
+  `ctrl+s` always starts a new revision.
+- Writes from curl, the API, `restore` and settings also go through the room, so open editors
+  update straight away.
 
 ### Caching layers
 
-1. **Static UI**: Cloudflare's asset layer serves it with ETag revalidation.
+0. **Your browser**: every page you've opened is kept in local storage, so going back to it
+   renders instantly. The room then sends the live version. Private pages are never cached.
+1. **Static UI**: asset URLs carry the deploy id (`?v=…`) and `public/_headers` marks
+   `/assets/*` immutable, so browsers keep them for a year and a deploy gets fresh URLs.
 2. **KV edge cache**: each location keeps a page it has read for `KV_CACHE_TTL` seconds
    (default 60, minimum 30).
 3. **Browser revalidation**: pages and raw views send ETags, so a reload of an unchanged page
@@ -45,8 +86,9 @@ rclone, and this project doesn't use them. The only secret is your own `ADMIN_TO
    domain**; on `*.workers.dev` the Cache API does nothing (everything still works, just with
    fewer cache hits).
 
-Propagation: the browser that saves a page sees the change immediately. Readers elsewhere in the
-world see it within about 60 s, because KV is eventually consistent.
+Propagation: everyone with the page open sees changes as they're typed. A fresh visit or `curl`
+reads KV, which can lag by up to the 30 s autosave plus the 60 s KV edge cache. The browser
+then catches up through the room within a moment.
 
 ---
 
@@ -54,9 +96,10 @@ world see it within about 60 s, because KV is eventually consistent.
 
 | Thing | Where it lives |
 |---|---|
-| Binding names (`KV`, `BUCKET`, `ASSETS`) | `wrangler.toml`: names only, no ids |
+| Binding names (`KV`, `BUCKET`, `ROOMS`, `ASSETS`) | `wrangler.toml`: names only, no ids |
 | KV namespace and R2 bucket | Created automatically on first deploy (Wrangler 4.45+ "automatic provisioning") |
-| `ADMIN_TOKEN` | Dashboard: **Secret** |
+| `ROOMS` Durable Object (live editing) | Created on deploy from the `[[migrations]]` entry in `wrangler.toml` |
+| `TOKEN_BUNNXR`, `TOKEN_SANJI` (one per person) | Dashboard: **Secrets** |
 | All other settings | Dashboard: **Variables** (optional) |
 
 `wrangler.toml` sets `keep_vars = true`, so deploys **don't wipe** the variables you set in the
@@ -69,16 +112,17 @@ dashboard. Secrets are never touched by deploys.
 You need a Cloudflare account with **R2 enabled** (R2 → "Purchase R2" once; the free tier
 covers 10 GB). For the custom domain, you also need a domain on Cloudflare.
 
-### Step 1: Generate your admin token
+### Step 1: Generate a token for each person
 
-Any long random string works. For example:
+One per user. Any long random string works; run this once for bunnxr and once for sanji:
 
 ```bash
 openssl rand -hex 32
 ```
 
-Keep it in your password manager. You type it once in the browser (`login`) and use it with
-curl or `ebin`.
+Each person keeps their own in a password manager, types it once in the browser (`login`), and
+uses it with curl or `ebin`. The part after `TOKEN_` in the secret's name is the name they show
+up as.
 
 ### Step 2: Deploy (pick one)
 
@@ -110,14 +154,17 @@ Dashboard → **Workers & Pages** → **edgebin** → **Settings** → **Variabl
 
 | Name | Type | Value |
 |---|---|---|
-| `ADMIN_TOKEN` | **Secret** | The token from step 1 (required; at least 12 characters, ideally 64) |
-| `SITE_NAME` | Text | Shown top-left, e.g. `charlie` (default `edgebin`) |
+| `TOKEN_BUNNXR` | **Secret** | bunnxr's token from step 1 (at least 12 characters, ideally 64) |
+| `TOKEN_SANJI` | **Secret** | sanji's token. Add `TOKEN_<NAME>` for anyone else later |
+| `SITE_NAME` | Text | Shown top-left and as the tab title on the main page (default `bunnxr`) |
+| `GUEST_UPLOAD_MB` | Text | Image size limit for guests pasting on the main page (default `12`, `0` turns guest uploads off) |
 | `DEFAULT_VISIBILITY` | Text | `public`, `unlisted` (default) or `private`, for new pastes |
 | `MAX_UPLOAD_MB` | Text | Image size limit (default `25`) |
 | `MAX_PAGE_KB` | Text | Page size limit (default `2048`) |
 | `MAX_REVISIONS` | Text | Revisions kept per page (default `25`, `0` disables history) |
 | `KV_CACHE_TTL` | Text | Seconds a location caches a page (default `60`, min `30`) |
 | `HLJS_URL` | Text | Syntax highlighter URL. `off` disables it; see Hardening |
+| `ADMIN_TOKEN` | Secret | Optional, older setup: still logs in, as `root` (or `ADMIN_NAME`) |
 
 Click **Deploy** after adding them. Variables apply to new requests within seconds.
 
@@ -133,8 +180,9 @@ edge Cache API layer.
 ### Step 5: Check the bindings
 
 **edgebin** → **Settings** → **Bindings** should list `KV` (KV namespace), `BUCKET` (R2 bucket),
-`ASSETS` and `CF_VERSION_METADATA`. Then open your domain, press `` ` ``, type `login` and paste
-your token. Press `e` to write the main page.
+`ROOMS` (Durable Object), `ASSETS` and `CF_VERSION_METADATA`. Then open your domain and start
+typing on the main page. To edit other pages, press `` ` ``, type `login` and paste your token;
+the prompt changes to `bunnxr@bunnxr:~#` (or `sanji@…`).
 
 ---
 
@@ -146,28 +194,32 @@ your token. Press `e` to write the main page.
 |---|---|
 | `ctrl+k` / `/` | Command palette: pages, images, commands. `Tab` switches tabs; `shift+enter` creates a page |
 | `` ` `` or `ctrl+`` ` | Terminal |
-| `e` / `n` / `g` | Edit / new page / home |
+| `e` / `n` / `g` | Jump into the editor / new page / home |
 | `r` / `y` / `h` / `w` | Raw / copy link / history / wrap long lines |
-| editor `ctrl+s` | Save (`ctrl+enter` saves and closes, `esc` cancels) |
-| editor `alt+p` / `alt+z` | Live preview / soft wrap |
+| `ctrl+s` | Save a revision now (edits also save live) |
+| `alt+p` | Preview a code page (pop-up; `esc` closes) |
+| notes: `enter` · `tab` · `backspace` | New item / indent / at the start of a line: merge or end the list |
+| notes: `ctrl+enter` | Check / uncheck a checklist item |
+| notes: right-click a selection | Bold, italic, underline, strikethrough, code, highlight |
 
-Click a line number to link to it; shift+click selects a range (`#L3-L9`). `[[page]]` makes a
-wiki link.
+In code, click a line number to link to it; shift+click selects a range (`#L3-L9`).
+`[[page]]` makes a wiki link.
 
 ### Terminal
 
 ```
 ls [-l] [prefix]        cd <page> | .. | ~       cat [page]        new [name]
-edit [page]             w / wq / q / q!          rm <page> [-f]    mv [from] <to>   cp [from] <to>
+edit [page]             w (save a revision)      rm <page> [-f]    mv [from] <to>   cp [from] <to>
 history [page]          diff <rev> [rev2]        restore <rev>     grep <text>
-set lang sh | set vis private | set exp 1d | set burn on | set title …
-upload  images  rmimg <id.ext>   raw  url  dl  stat  curl  export  theme  login  logout  whoami  help
+set lang py | set lang note | set vis private | set exp 1d | set burn on | set title …
+detect  preview  who  upload  images  rmimg <id.ext>  raw  url  dl  stat  curl  export  theme
+login  logout  whoami  help
 ```
 
 ### curl
 
 ```bash
-export EDGEBIN_TOKEN=...   # your ADMIN_TOKEN
+export EDGEBIN_TOKEN=...   # your own token (TOKEN_<NAME>)
 curl https://paste.example.com/notes/linux                           # plain text for curl/wget
 curl -H "Authorization: Bearer $EDGEBIN_TOKEN" --data-binary @log.txt "https://paste.example.com/?exp=1d"
 curl -H "Authorization: Bearer $EDGEBIN_TOKEN" -T nginx.conf "https://paste.example.com/configs/nginx?lang=nginx&vis=private"
@@ -206,19 +258,24 @@ ebin -g notes/todo             # print a page
 | `GET /api/images` | List images |
 | `DELETE /api/images/<id.ext>` | Delete an image |
 | `GET /api/export` | Download everything as JSON |
-| `GET /api/whoami` | Check whether your token is accepted |
+| `GET /api/whoami` | Which user your token belongs to (`{authed, user}`) |
+| `GET /api/live/<page>` | WebSocket for live editing; first message `{t:"hello", token}` |
 
-All writes need `Authorization: Bearer <ADMIN_TOKEN>`.
+All writes need `Authorization: Bearer <your token>`. The one exception: guests can upload
+images (up to `GUEST_UPLOAD_MB`) for the open main page, and edit the main page live.
 
 ---
 
 ## Free-tier budget
 
 The Workers Free plan includes, per day: **100,000 KV reads, 1,000 KV writes, 1,000 deletes and
-1,000 lists**, plus 1 GB of KV storage. A save costs 1 to 3 writes (the page, its previous
-revision, and pruning the oldest), so a few hundred saves a day is comfortable. Reads are mostly
-served from the edge cache. If you outgrow this, the $5/month Workers Paid plan removes the
-daily caps.
+1,000 lists**, plus 1 GB of KV storage. A live autosave costs 1 KV write (2 or 3 when it starts a
+new revision). Rooms autosave at most every 30 s per page, so about 4 hours of non-stop typing a
+day fits. Reads are mostly served from the edge cache.
+
+Durable Objects on the Free plan include 100,000 requests a day (20 WebSocket messages count as
+one request) and 13,000 GB-s of duration. Hibernation keeps idle rooms from counting against
+duration. If you outgrow this, the $5/month Workers Paid plan removes the daily caps.
 
 ## Hardening (optional)
 
@@ -227,16 +284,20 @@ daily caps.
 - **Rate-limit the API**: Security → WAF → Rate limiting rule on `/api/*` (for example 60
   requests/min per IP).
 - The token lives in your browser's localStorage. Run `logout` on shared machines.
+- **The main page is open to everyone**, including for images. Anyone can wipe it, but
+  `history` and `restore` bring it back. Set `GUEST_UPLOAD_MB=0` if strangers start using it as
+  an image host, and consider a WAF rate limit on `/api/upload` and `/api/live/*`.
 - Burn-after-read pages never put content in the HTML, so chat link previews (Slack, Discord)
   can't burn them by accident. Owners viewing their own burn page don't burn it either.
 
 ## Local development
 
 ```bash
-cp .dev.vars.example .dev.vars      # local-only ADMIN_TOKEN, git-ignored
-npx wrangler dev                    # http://localhost:8787 with local KV/R2 emulation
-npm test                            # API tests against an in-memory mock runtime
-npm run preview:mock                # UI preview without wrangler (mock storage)
+cp .dev.vars.example .dev.vars      # local-only user tokens, git-ignored
+npx wrangler dev                    # http://localhost:8787 with local KV/R2/Durable Objects
+npm test                            # OT fuzz + note round-trips, then API tests on a mock runtime
+npm run test:live                   # real WebSocket tests against a running `wrangler dev`
+npm run preview:mock                # UI preview without wrangler (no live editing)
 ```
 
 ## Layout
@@ -244,13 +305,16 @@ npm run preview:mock                # UI preview without wrangler (mock storage)
 ```
 wrangler.toml          bindings by name only; no ids or secrets
 src/index.js           router, HTML shell + boot data, caching, curl shortcuts, JSON API
+src/room.js            live rooms (Durable Object): sync, presence, autosave to KV
 src/store.js           pages and revisions on KV
 src/images.js          uploads on R2 (sniffs the real file type) + edge-cached serving
-src/util.js            config from env, auth (constant-time), slugs
+src/util.js            config from env, per-user tokens (constant-time), slugs
 public/shell.html      HTML shell (the Worker injects page data so first paint needs no extra request)
-public/assets/app.js   UI: viewer, editor, palette, terminal
+public/_headers        immutable caching for /assets/*
+public/assets/app.js   UI: live note + code editors, presence, palette, terminal
+public/assets/doc.js   shared with the Worker: note blocks <-> markdown, OT for code
 public/assets/md.js    small, safe markdown renderer (raw HTML is always escaped)
 public/assets/app.css  styles (dark and light themes)
 bin/ebin               CLI helper
-test/                  mock runtime, smoke tests, local preview server
+test/                  OT fuzz, mock runtime + smoke tests, live WebSocket tests, preview server
 ```

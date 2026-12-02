@@ -1,0 +1,4 @@
+# The HTML shell links every asset with ?v=<deploy id>, so a new deploy gets new URLs and
+# browsers can keep these forever without asking again.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

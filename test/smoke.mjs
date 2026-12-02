@@ -146,8 +146,12 @@ ok(r.status === 201 && /^\/i\/[A-Za-z0-9]{10}\.png$/.test(r.json.path) && r.json
 const imgPath = r.json.path;
 r = await call('/api/upload', { method: 'POST', auth: true, body: new TextEncoder().encode('<script>alert(1)</script>'), headers: { 'content-type': 'image/png' } });
 ok(r.status === 415, 'non-image rejected even with image content-type');
-r = await call('/api/upload', { method: 'POST', body: png });
-ok(r.status === 401, 'upload needs auth');
+r = await call('/api/upload?name=guest.png', { method: 'POST', body: png });
+ok(r.status === 201, 'guests can upload (for the open main page)', r.text);
+const guestImg = r.json.path;
+r = await call('/api/upload', { method: 'POST', body: new Uint8Array(13 * 1024 * 1024).fill(0x89) });
+ok(r.status === 413, 'guest uploads are capped at GUEST_UPLOAD_MB (12)', r.text);
+r = await call('/api/images/' + guestImg.slice(3), { method: 'DELETE', auth: true });
 const hits0 = globalThis.caches.default.hits;
 r = await call(imgPath);
 ok(r.status === 200 && r.headers.get('content-type') === 'image/png' && r.headers.get('cache-control').includes('immutable'), 'serve image (R2)');
@@ -184,6 +188,50 @@ ok(!r.text.includes('</script><script>alert(1)'), 'content cannot break out of b
 r = await call('/api/pages/big', { method: 'PUT', auth: true, body: { content: 'x'.repeat(2049 * 1024) } });
 ok(r.status === 413, 'oversize page -> 413');
 ok(r.headers.get('x-content-type-options') === 'nosniff', 'security headers on every response');
+
+console.log('users, main page, live rooms');
+env.TOKEN_BUNNXR = 'bunnxr-token-0123456789';
+env.TOKEN_SANJI = 'sanji-token-0123456789';
+const as = (tok) => ({ authorization: 'Bearer ' + tok });
+r = await call('/api/whoami', { headers: as('bunnxr-token-0123456789') });
+ok(r.json.authed && r.json.user === 'bunnxr', 'TOKEN_BUNNXR logs in as bunnxr', r.text);
+r = await call('/api/whoami', { headers: as('sanji-token-0123456789') });
+ok(r.json.user === 'sanji', 'TOKEN_SANJI logs in as sanji', r.text);
+r = await call('/api/whoami', { headers: as('nope-nope-nope-nope') });
+ok(r.json.authed === false && r.json.user === null, 'unknown token is a guest');
+r = await call('/api/whoami', { auth: true });
+ok(r.json.user === 'root', 'ADMIN_TOKEN still works (as root)');
+r = await call('/api/pages/team', { method: 'PUT', headers: as('sanji-token-0123456789'), body: { content: '- [ ] one', visibility: 'public' } });
+ok(r.json.meta.a === 'sanji', 'pages remember who edited them', r.text);
+r = await call('/api/pages/index', { method: 'PUT', auth: true, body: { content: 'main', visibility: 'private', burn: true, expires: '1h' } });
+ok(r.json.meta.v === 'public' && !r.json.meta.b && !r.json.meta.x, 'main page is always public, never burns or expires', r.text);
+r = await call('/');
+ok(r.text.includes('<title>charlie</title>') && r.text.includes('"live":true'), 'main page is titled with the site name');
+r = await call('/team');
+ok(r.text.includes('<title>team · charlie</title>'), 'other pages are titled with their own name');
+ok(/\/assets\/app\.js\?v=[\w-]+/.test(r.text) && r.text.includes('type="module"'), 'assets are versioned for immutable caching');
+r = await call('/api/pages/team', { method: 'PUT', auth: true, body: { content: '- [x] one', baseRev: 1 } });
+ok(r.json.meta.r === 2, 'API write through the room makes a revision', r.text);
+r = await call('/api/history/team');
+ok(r.json.revisions.length === 2 && r.json.revisions[1].author === 'sanji', 'history shows authors', r.text);
+const { Room } = await import('../src/room.js');
+{
+  // a room flush coalesces autosaves into the current revision
+  const room = new Room({ storage: { m: new Map(), async get(k) { return this.m.get(k); }, async put(k, v) { this.m.set(k, v); }, async deleteAll() { this.m.clear(); }, async getAlarm() { return null; }, async setAlarm() {}, async deleteAlarm() {} }, getWebSockets: () => [], acceptWebSocket() {} }, env);
+  const d = await room.load('team');
+  ok(d.kind === 'note' && d.blocks[0].t === 'todo' && d.blocks[0].c === true, 'room loads the note as blocks');
+  d.blocks.push({ id: 'x1', t: 'todo', x: 'two', c: false, n: 0 });
+  room.touch('bunnxr');
+  await room.flush();
+  r = await call('/api/pages/team');
+  ok(r.json.content === '- [x] one\n- [ ] two\n' && r.json.meta.r === 2 && r.json.meta.a === 'bunnxr', 'live autosave updates the same revision', r.text);
+  await room.flush({ checkpoint: true, author: 'bunnxr' });
+  d.blocks[1].c = true;
+  room.touch('bunnxr');
+  await room.flush({ checkpoint: true });
+  r = await call('/api/pages/team');
+  ok(r.json.meta.r === 3, 'ctrl+s checkpoint makes a new revision', r.text);
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 console.log('KV ops:', env.KV.ops);

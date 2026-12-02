@@ -3,14 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Terminal-flavoured pastebin + image host on Cloudflare Workers (KV + R2)",
+  "description": "Terminal-flavoured live notes, pastebin + image host on Cloudflare Workers (KV + R2 + Durable Objects)",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "tail": "wrangler tail",
-    "test": "node test/smoke.mjs",
+    "test": "node test/ot.mjs && node test/smoke.mjs",
     "preview:mock": "node test/serve.mjs",
-    "vendor:hljs": "mkdir -p public/assets/vendor && curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js -o public/assets/vendor/highlight.min.js && echo 'now set HLJS_URL=/assets/vendor/highlight.min.js in the dashboard'"
+    "vendor:hljs": "mkdir -p public/assets/vendor && curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js -o public/assets/vendor/highlight.min.js && echo 'now set HLJS_URL=/assets/vendor/highlight.min.js in the dashboard'",
+    "test:live": "node test/live.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.45.0"

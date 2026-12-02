@@ -6,11 +6,16 @@
 //   GET  /i/<id>.<ext>         image (R2, edge-cached, immutable)
 //   POST /                     curl --data-binary @file  -> new random paste, returns URL
 //   PUT  /<page>               curl -T file              -> create/replace a named page
+//   GET  /api/live/<page>      WebSocket: live editing + presence (one Durable Object per page)
 //   /api/*                     JSON API used by the UI (see README)
 
-import { cfg, json, err, text, escHtml, secure, isAuthed, requireAuth, normSlug, parseRef, randomId, isCli, HttpError, EXT } from './util.js';
+import { cfg, json, err, text, escHtml, secure, userOf, requireAuth, normSlug, parseRef, randomId, isCli, HttpError, EXT, users } from './util.js';
 import * as store from './store.js';
 import * as images from './images.js';
+
+export { Room } from './room.js';
+
+const BOOTED = String(Date.now());
 
 export default {
   async fetch(request, env, ctx) {
@@ -25,9 +30,34 @@ export default {
         res = err(500, 'internal error');
       }
     }
-    return secure(res);
+    return res.status === 101 ? res : secure(res);
   },
 };
+
+// ---------------------------------------------------------------- live rooms
+
+const roomFor = (env, slug) => env.ROOMS.get(env.ROOMS.idFromName(slug));
+
+async function roomCall(env, slug, action, body) {
+  const r = await roomFor(env, slug).fetch('https://room/' + action, {
+    method: 'POST',
+    headers: { 'x-slug': slug, 'content-type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new HttpError(r.status, d.error || 'room error');
+  return d;
+}
+
+// Every content write goes through the page's room, so people editing live see it at once and
+// nothing they typed is lost. Without the ROOMS binding (plain tests) it writes KV directly.
+async function writePage(env, slug, input, c, opts) {
+  if (env.ROOMS) return roomCall(env, slug, 'write', { input, ...opts });
+  const r = await store.write(env, slug, input, c, opts);
+  return { slug, meta: r.meta, unchanged: !!r.unchanged, created: !!r.created };
+}
+const resetRoom = (env, slug, reason, to) => (env.ROOMS ? roomCall(env, slug, 'reset', { reason, to }).catch(() => {}) : null);
+const flushRoom = (env, slug) => (env.ROOMS ? roomCall(env, slug, 'flush').catch(() => {}) : null);
 
 async function route(request, env, ctx) {
   const url = new URL(request.url);
@@ -68,7 +98,7 @@ async function page(request, env, ctx, url, ref, mode) {
   const { slug, rev } = parseRef(ref.replace(/\/+$/, ''));
   if (!slug) return mode === 'raw' ? text('invalid page name\n', 400) : html(env, url, c, { slug: null, notFound: true }, 404);
 
-  const authed = await isAuthed(request, env);
+  const authed = !!(await userOf(request, env));
   const p = await store.read(env, slug, rev, c);
 
   if (p && p.meta.v === 'private' && !authed) {
@@ -154,13 +184,18 @@ async function html(env, url, c, state, status, { page: p, burned, request, priv
     return new Response(null, { status: 304, headers: { etag, 'cache-control': cacheControl(p, false) } });
   }
 
-  const title = p ? p.meta.t || state.slug : state.slug || 'not found';
+  // The main page is always titled with the site name; other pages show their own name.
+  const name = p ? p.meta.t || state.slug : state.slug || 'not found';
+  const title = state.slug === 'index' ? c.siteName : `${name} · ${c.siteName}`;
   const desc = p && p.meta.v !== 'private' ? describe(p.content) : c.siteName;
-  const boot = { site: c.siteName, hljs: c.hljsUrl, maxUploadMB: c.maxUploadMB, defaultVis: c.defaultVisibility, ...state };
+  const boot = { site: c.siteName, hljs: c.hljsUrl, maxUploadMB: c.maxUploadMB, guestUploadMB: c.guestUploadMB, defaultVis: c.defaultVisibility, live: !!env.ROOMS, ...state };
   const bootJson = JSON.stringify(boot).replace(/</g, '\\u003c').split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029');
 
+  // asset URLs carry the deploy id, so /assets/* can be cached forever (see public/_headers)
+  const ver = (env.CF_VERSION_METADATA?.id || BOOTED).replace(/[^\w-]/g, '').slice(0, 12);
   const body = shell
-    .split('__TITLE__').join(escHtml(`${title} · ${c.siteName}`))
+    .split('__V__').join(ver)
+    .split('__TITLE__').join(escHtml(title))
     .split('__DESC__').join(escHtml(desc))
     .split('__ROBOTS__').join(p && p.meta.v === 'public' ? 'index,follow' : 'noindex,nofollow')
     .split('<!--BOOT-->').join(`<script id="boot" type="application/json">${bootJson}</script>`);
@@ -169,7 +204,7 @@ async function html(env, url, c, state, status, { page: p, burned, request, priv
   if (c.hljsUrl && /^https:\/\//.test(c.hljsUrl)) scriptSrc += ' ' + new URL(c.hljsUrl).origin;
   const headers = {
     'content-type': 'text/html; charset=utf-8',
-    'content-security-policy': `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+    'content-security-policy': `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' ${url.origin.replace(/^http/, 'ws')}; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     'x-frame-options': 'DENY',
     'cache-control': priv || !cacheable ? 'no-store' : cacheControl(p, false),
   };
@@ -234,9 +269,23 @@ async function newRandomSlug(env) {
 async function api(request, env, ctx, url, route) {
   const c = cfg(env);
   const m = request.method;
-  const authed = await isAuthed(request, env);
+  const user = await userOf(request, env);
+  const authed = !!user;
 
-  if (route === 'whoami') return json({ authed, site: c.siteName, maxUploadMB: c.maxUploadMB, configured: !!env.ADMIN_TOKEN });
+  if (route === 'whoami') {
+    return json({ authed, user, site: c.siteName, maxUploadMB: c.maxUploadMB, guestUploadMB: c.guestUploadMB, configured: users(env).length > 0 });
+  }
+
+  // live editing socket (the room checks the token itself, sent as the first message)
+  if (route.startsWith('live/')) {
+    if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return err(426, 'expected a websocket upgrade');
+    if (!env.ROOMS) return err(501, 'live editing needs the ROOMS Durable Object binding');
+    const slug = normSlug(route.slice(5));
+    if (!slug) return err(400, 'invalid page name');
+    const headers = new Headers(request.headers);
+    headers.set('x-slug', slug);
+    return roomFor(env, slug).fetch('https://room/ws', { headers });
+  }
 
   if (route === 'pages') {
     if (m === 'GET') return json({ pages: await cachedList(env, ctx, url, authed) });
@@ -244,7 +293,7 @@ async function api(request, env, ctx, url, route) {
       requireAuth(authed);
       const input = await readInput(request, url);
       const slug = await newRandomSlug(env);
-      const r = await store.write(env, slug, input, c, { createOnly: true });
+      const r = await writePage(env, slug, input, c, { createOnly: true, author: user });
       ctx.waitUntil(purgeList(url));
       return json({ slug, url: url.origin + pathOf(slug), meta: r.meta }, { status: 201 });
     }
@@ -265,12 +314,13 @@ async function api(request, env, ctx, url, route) {
       requireAuth(authed);
       if (rev != null) return err(400, 'cannot write to an old revision');
       const input = await readInput(request, url);
-      const r = await store.write(env, slug, input, c, { createOnly: !!input.createOnly });
+      const r = await writePage(env, slug, input, c, { createOnly: !!input.createOnly, author: user });
       if (!r.unchanged) ctx.waitUntil(purgeList(url));
       return json({ slug, url: url.origin + pathOf(slug), meta: r.meta, unchanged: !!r.unchanged, created: !!r.created });
     }
     if (m === 'DELETE') {
       requireAuth(authed);
+      await resetRoom(env, slug, 'deleted'); // first, so the room can't save it back
       const existed = await store.remove(env, slug);
       ctx.waitUntil(purgeList(url));
       return existed ? json({ deleted: slug }) : err(404, `no such page: ${slug}`);
@@ -293,7 +343,10 @@ async function api(request, env, ctx, url, route) {
     const to = normSlug(body.to || '');
     if (!from || !to) return err(400, 'need valid "from" and "to" page names');
     if (from === to) return err(400, 'source and destination are the same');
+    await flushRoom(env, from); // live edits that haven't reached KV yet
     const r = await store.copy(env, from, to, { move: route === 'move' });
+    await resetRoom(env, to, 'replaced');
+    if (route === 'move') await resetRoom(env, from, 'moved', to);
     ctx.waitUntil(purgeList(url));
     return json({ ...r, url: url.origin + pathOf(to) });
   }
@@ -305,8 +358,9 @@ async function api(request, env, ctx, url, route) {
   }
 
   if (route === 'upload' && m === 'POST') {
-    requireAuth(authed);
-    return images.upload(request, env, url, c);
+    // guests may paste images into the open main page, with a smaller cap (GUEST_UPLOAD_MB)
+    if (!authed && !(c.guestUploadMB > 0)) requireAuth(false);
+    return images.upload(request, env, url, authed ? c.maxUploadMB : c.guestUploadMB, user || 'guest');
   }
 
   if (route === 'images' && m === 'GET') {
@@ -335,22 +389,24 @@ async function api(request, env, ctx, url, route) {
 
 async function cliCreate(request, env, ctx, url) {
   const c = cfg(env);
-  requireAuth(await isAuthed(request, env));
+  const user = await userOf(request, env);
+  requireAuth(!!user);
   const input = await readInput(request, url);
   if (!input.content) return text('empty body\n', 400);
   const slug = await newRandomSlug(env);
-  await store.write(env, slug, input, c, { createOnly: true });
+  await writePage(env, slug, input, c, { createOnly: true, author: user });
   ctx.waitUntil(purgeList(url));
   return text(`${url.origin}/${slug}\n`, 201);
 }
 
 async function cliPut(request, env, ctx, url, ref) {
   const c = cfg(env);
-  requireAuth(await isAuthed(request, env));
+  const user = await userOf(request, env);
+  requireAuth(!!user);
   const slug = normSlug(ref);
   if (!slug) return text('invalid page name\n', 400);
   const input = await readInput(request, url);
-  const r = await store.write(env, slug, input, c);
+  const r = await writePage(env, slug, input, c, { author: user });
   if (!r.unchanged) ctx.waitUntil(purgeList(url));
   return text(`${url.origin}${pathOf(slug)}  (rev ${r.meta.r})\n`, r.created ? 201 : 200);
 }
