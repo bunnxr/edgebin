@@ -41,7 +41,7 @@ export function cleanBlock(b) {
 export function escInline(s) {
   return String(s)
     .replace(/\\/g, '\\\\')
-    .replace(/([*`[])/g, '\\$1')
+    .replace(/([*`[\]^])/g, '\\$1') // ] too, or text like "[9]" inside a link label breaks the link; ^ is superscript
     .replace(/~~/g, '\\~\\~')
     .replace(/\+\+/g, '\\+\\+')
     .replace(/==/g, '\\=\\=')
@@ -71,14 +71,25 @@ function isStart(line, next) {
   );
 }
 
+// Blocks are separated by one blank line (none inside a list or a quote); every blank line more
+// than that is an empty line you left there, and comes back as one.
+const tightPair = (a, b) => (LISTY.has(a) && LISTY.has(b)) || (a === 'quote' && b === 'quote');
+
 export function parseNote(md) {
   const lines = String(md ?? '').replace(/\r\n?/g, '\n').split('\n');
   const out = [];
-  const push = (b) => out.push({ id: newId(), ...b });
+  let blanks = 0;
+  let prevT = null;
+  const push = (b) => {
+    if (prevT !== null) for (let k = blanks - (tightPair(prevT, b.t) ? 0 : 1); k > 0; k--) out.push({ id: newId(), t: 'p', x: '' });
+    out.push({ id: newId(), ...b });
+    prevT = b.t;
+    blanks = 0;
+  };
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-    if (!line.trim()) { i++; continue; }
+    if (!line.trim()) { blanks++; i++; continue; }
     let m;
     if ((m = line.match(RE.fence))) {
       const fence = m[1];
@@ -152,6 +163,7 @@ export function serializeNote(blocks) {
   let out = '';
   let prev = null;
   let cnt = [];
+  let gap = 0; // empty lines since the last block, written as extra blank lines
   for (const b of blocks || []) {
     let num = 1;
     if (b.t === 'ol') {
@@ -162,11 +174,9 @@ export function serializeNote(blocks) {
       cnt[b.n || 0] = 0;
     } else cnt = [];
     const s = blockMd(b, num);
-    if (b.t === 'p' && !s.trim()) continue;
-    if (prev) {
-      const tight = (LISTY.has(prev.t) && LISTY.has(b.t)) || (prev.t === 'quote' && b.t === 'quote');
-      out += tight ? '\n' : '\n\n';
-    }
+    if (b.t === 'p' && !s.trim()) { if (prev) gap++; continue; }
+    if (prev) out += (tightPair(prev.t, b.t) ? '\n' : '\n\n') + '\n'.repeat(gap);
+    gap = 0;
     out += s;
     prev = b;
   }

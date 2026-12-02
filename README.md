@@ -41,6 +41,10 @@ built for people who live in a terminal.
   dividers come along, and page junk (buttons, hidden text) is left out. A single formatted phrase
   goes in at the caret. Code copied from an editor still becomes a code block. `ctrl+shift+v`
   pastes plain text.
+  The spacing comes along too: an empty line between paragraphs (none inside lists or around
+  headings), and footnote marks like Wikipedia's [9] stay small and raised (`^superscript^`).
+- **Empty lines are kept.** An empty line you leave in a note survives saving and reloading
+  (stored as an extra blank line in the markdown), and takes about one line of space.
 - **Undo / redo** (`ctrl+z`, `ctrl+shift+z` or `ctrl+y`) in notes and code. It only undoes *your*
   edits: what someone else typed in the meantime stays. Quick typing is one step.
 - **Links.** Bare `https://…` links become clickable as soon as they're pasted (or when you leave

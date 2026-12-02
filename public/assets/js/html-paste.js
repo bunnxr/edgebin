@@ -12,6 +12,7 @@ const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'BUTTON'
 const BLOCK = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'TABLE', 'HR', 'FIGURE', 'FIGCAPTION', 'SECTION', 'ARTICLE', 'MAIN', 'HEADER', 'FOOTER', 'ASIDE', 'DL', 'DT', 'DD', 'PICTURE', 'DETAILS', 'SUMMARY', 'CENTER', 'ADDRESS', 'BODY']);
 const BLOCK_SEL = [...BLOCK].map((t) => t.toLowerCase()).join(', ');
 const isBlock = (n) => n.nodeType === 1 && (BLOCK.has(n.tagName) || /^(block|flex|grid|list-item|table)$/.test(n.style?.display || ''));
+const LIST = new Set(['li', 'ol', 'todo']);
 const safeHttp = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
 
 // Copied from an editor (VS Code, a terminal, GitHub's code view): that's code, not a document.
@@ -88,6 +89,7 @@ export function htmlToBlocks(html) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const body = prepare(doc);
   const out = [];
+  let own = false; // pasting lines copied from one of our notes
   const push = (b) => { out.push({ id: DOC.newId(), ...b }); };
 
   function para(nodes, ctx) {
@@ -173,7 +175,8 @@ export function htmlToBlocks(html) {
     const txt = el.querySelector('.txt');
     if (!DOC.TEXTY.has(t) || !txt) return walk(el, { depth: 0, quote: false });
     const x = inline(txt);
-    if (!x) return;
+    own = true; // our own lines carry their own empty lines: keep them, add none
+    if (!x && t !== 'p') return;
     const b = { t, x };
     if (t === 'li' || t === 'ol' || t === 'todo') b.n = n;
     if (t === 'todo') b.c = el.classList.contains('done');
@@ -211,7 +214,7 @@ export function htmlToBlocks(html) {
       }
       case 'FIGCAPTION': {
         const x = inline(el, true);
-        if (x) push({ t: 'p', x: '_' + x.replace(/^_|_$/g, '') + '_' });
+        if (x) push({ t: 'p', x: '_' + x.replace(/^_|_$/g, '') + '_', _cap: true });
         return;
       }
       default: return walk(el, ctx);
@@ -219,5 +222,20 @@ export function htmlToBlocks(html) {
   }
 
   walk(body, { depth: 0, quote: false });
-  return out.filter((b) => b.t === 'hr' || b.t === 'img' || (b.x ?? '').trim());
+  const kept = own
+    ? out.filter((b, i) => b.t !== 'p' || (b.x ?? '').trim() || (i > 0 && i < out.length - 1)) // inner empty lines stay
+    : out.filter((b) => b.t === 'hr' || b.t === 'img' || (b.x ?? '').trim());
+  if (own) return kept;
+  // Space it like the page: an empty line between paragraphs, quotes, lists, code, tables and
+  // images (as on Medium, or in markdown), none inside a list or quote, and none around headings,
+  // which bring their own space. A caption stays right under its image.
+  const res = [];
+  for (const b of kept) {
+    const a = res[res.length - 1];
+    const tight = a && ((LIST.has(a.t) && LIST.has(b.t)) || (a.t === 'quote' && b.t === 'quote'));
+    if (a && !tight && !b._cap && !/^h\d$/.test(a.t) && !/^h\d$/.test(b.t)) res.push({ id: DOC.newId(), t: 'p', x: '' });
+    delete b._cap;
+    res.push(b);
+  }
+  return res;
 }

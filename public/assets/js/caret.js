@@ -123,6 +123,7 @@ export function toInline(node) {
     if (tag === 'U' || /underline/.test(deco)) inner = wrapMark(inner, '++');
     if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL' || /line-through/.test(deco)) inner = wrapMark(inner, '~~');
     if (tag === 'MARK') inner = wrapMark(inner, '==');
+    if (tag === 'SUP') inner = wrapMark(inner, '^');
     out += inner;
   }
   return out;

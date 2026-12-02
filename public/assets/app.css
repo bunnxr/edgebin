@@ -808,3 +808,13 @@ body.fxc .term-in input:not([type='password']) { caret-color: transparent; }
 .pagegrip { position: fixed; top: 0; bottom: 0; width: 12px; z-index: 20; cursor: ew-resize; touch-action: none; }
 body.pageresizing, body.pageresizing * { cursor: ew-resize !important; user-select: none !important; }
 @media (pointer: coarse), (max-width: 640px) { .pagegrip { display: none; } }
+
+/* empty lines between paragraphs: together with the paragraph margins they make one line of space,
+   like a blank line in markdown or the gap between paragraphs on a web page */
+.note .blk.t-p:has(> .txt.is-empty) { margin-top: 0; margin-bottom: 0; }
+.note .blk.t-p > .txt.is-empty { min-height: 0.75em; }
+.note.blank .blk.t-p > .txt.is-empty { min-height: 1.65em; }
+/* an empty contenteditable still lays out a full line (Chrome puts a <br> in it): fix the height */
+.note .blk.t-p:not(:only-child) > .txt.is-empty { height: 0.75em; overflow: visible; }
+.blk .txt sup, .prose sup { font-size: 0.7em; line-height: 0; vertical-align: super; }
+.blk .txt sup a, .prose sup a { text-decoration: none; }

@@ -58,6 +58,7 @@
       .replace(/\+\+(?=\S)([\s\S]*?\S)\+\+/g, '<u>$1</u>')
       .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<del>$1</del>')
       .replace(/==(?=\S)([\s\S]*?\S)==/g, '<mark>$1</mark>')
+      .replace(/\^(?=\S)([^^\n]*?\S)\^/g, '<sup>$1</sup>') // ^superscript^ (footnote marks)
       .replace(/( {2,}|\\)\n/g, '<br>')
       .replace(/\n/g, '<br>');
     // restore (twice, slots can nest one level)

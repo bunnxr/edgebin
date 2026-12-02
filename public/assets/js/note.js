@@ -728,7 +728,12 @@ export function mountNote(doc, editable) {
       return;
     }
     if (code) toast(`pasted as ${langLabel(lang)} code`);
-    focusBlock(at, 'end');
+    // the caret goes after the paste; a table, image or code block at the end isn't opened for editing
+    ensureTail();
+    const lastB = byId.get(at);
+    const after = !code && lastB && !DOC.TEXTY.has(lastB.t) ? nextOf(at) : null;
+    if (after) focusBlock(after.id, 0);
+    else focusBlock(at, 'end');
     changedSoon();
   }
 
