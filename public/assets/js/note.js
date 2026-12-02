@@ -40,7 +40,7 @@ export function mountNote(doc, editable) {
   function textEl(b) {
     const d = h('div', { class: 'txt', contenteditable: editable ? 'true' : 'false', spellcheck: editable ? 'true' : 'false' });
     d.innerHTML = inlineHtml(b.x);
-    d.classList.toggle('empty', !d.textContent);
+    d.classList.toggle('is-empty', !d.textContent);
     return d;
   }
   function make(b) {
@@ -321,7 +321,7 @@ export function mountNote(doc, editable) {
     tmp.append(tail.extractContents());
     nb.x = toInline(tmp).replace(/\n$/, '');
     read(b);
-    txt.classList.toggle('empty', !txt.textContent);
+    txt.classList.toggle('is-empty', !txt.textContent);
     LIVE.sendBlock(b, prevId(b.id));
     insertAfter(nb, b.id);
     focusBlock(nb.id, 0);
@@ -361,7 +361,7 @@ export function mountNote(doc, editable) {
     while (t2.firstChild) t1.append(t2.firstChild);
     t1.normalize();
     read(into);
-    t1.classList.toggle('empty', !t1.textContent);
+    t1.classList.toggle('is-empty', !t1.textContent);
     LIVE.sendBlock(into, prevId(into.id));
     removeBlock(b.id);
     t1.focus();
@@ -426,7 +426,7 @@ export function mountNote(doc, editable) {
       const el = e.target.closest('.blk');
       if (!el) return;
       const t = e.target.closest('.txt');
-      if (t) t.classList.toggle('empty', !t.textContent);
+      if (t) t.classList.toggle('is-empty', !t.textContent);
       commit(el.dataset.id);
     });
     list.addEventListener('change', (e) => {
@@ -722,7 +722,7 @@ export function mountNote(doc, editable) {
       const t = txtOf(el);
       const off = caretOffset(t);
       t.innerHTML = inlineHtml(cur.x);
-      t.classList.toggle('empty', !t.textContent);
+      t.classList.toggle('is-empty', !t.textContent);
       setCaret(t, off);
       el.classList.toggle('done', !!cur.c);
       const cb = el.querySelector('input[type=checkbox]');

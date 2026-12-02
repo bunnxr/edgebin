@@ -112,7 +112,8 @@ export function showCtx(x, y, items, cls = '') {
   ctxEl.style.top = (cls.includes('up') ? Math.max(8, y - r.height - 4) : Math.min(y, innerHeight - r.height - 8)) + 'px';
 }
 document.addEventListener('mousedown', (e) => { if (ctxEl && !ctxEl.contains(e.target)) closeCtx(); });
-window.addEventListener('scroll', closeCtx, true);
+// close on page scroll, but not when scrolling inside the menu itself (the language list)
+window.addEventListener('scroll', (e) => { if (ctxEl && !ctxEl.contains(e.target)) closeCtx(); }, true);
 window.addEventListener('blur', closeCtx);
 
 export function startEdit() {

@@ -395,17 +395,21 @@ body.wide main, body.wide .top { max-width: 1280px; }
 .note.editable .blk .txt a { cursor: text; }
 
 /* placeholders on empty blocks */
-.note.editable .txt.empty:focus::before, .note.blank .blk:first-child .txt.empty::before {
+.note.editable .txt.is-empty:focus::before, .note.blank .blk:first-child .txt.is-empty::before {
   color: var(--faint);
   pointer-events: none;
-  position: absolute;
+  user-select: none;
+  /* takes no space, so the caret stays on the same line as the bullet or checkbox */
+  float: left;
+  height: 0;
+  white-space: nowrap;
 }
-.note.editable .blk.t-p .txt.empty:focus::before { content: 'Type, paste or drop an image…  "- " list · "[] " checklist · "# " heading'; font-size: 0.9em; }
-.note.blank .blk:first-child .txt.empty::before { content: 'Start typing — paste text, code or screenshots. Everyone here sees it live.'; }
-.note.editable .blk.t-todo .txt.empty:focus::before { content: 'To-do'; }
-.note.editable .blk.t-li .txt.empty:focus::before, .note.editable .blk.t-ol .txt.empty:focus::before { content: 'List item'; }
-.note.editable .blk.t-h1 .txt.empty:focus::before, .note.editable .blk.t-h2 .txt.empty:focus::before, .note.editable .blk.t-h3 .txt.empty:focus::before { content: 'Heading'; }
-.note.editable .blk.t-quote .txt.empty:focus::before { content: 'Quote'; }
+.note.editable .blk.t-p .txt.is-empty:focus::before { content: 'Type, paste or drop an image…  "- " list · "[] " checklist · "# " heading'; font-size: 0.9em; }
+.note.blank .blk:first-child .txt.is-empty::before { content: 'Start typing — paste text, code or screenshots. Everyone here sees it live.'; }
+.note.editable .blk.t-todo .txt.is-empty:focus::before { content: 'To-do'; }
+.note.editable .blk.t-li .txt.is-empty:focus::before, .note.editable .blk.t-ol .txt.is-empty:focus::before { content: 'List item'; }
+.note.editable .blk.t-h1 .txt.is-empty:focus::before, .note.editable .blk.t-h2 .txt.is-empty:focus::before, .note.editable .blk.t-h3 .txt.is-empty:focus::before { content: 'Heading'; }
+.note.editable .blk.t-quote .txt.is-empty:focus::before { content: 'Quote'; }
 
 /* someone else is in this block */
 .blk.peered::before {
