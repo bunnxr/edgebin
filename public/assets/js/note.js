@@ -14,6 +14,7 @@ import { uploadImage } from './images.js';
 import { TERM } from './terminal.js';
 import { cmd } from './registry.js';
 import { noteHistory, sameBlock } from './undo.js';
+import { htmlToBlocks, looksLikeCode } from './html-paste.js';
 
 const URL_RE = /https?:\/\/\S/i;
 
@@ -31,6 +32,7 @@ export function mountNote(doc, editable) {
   const timers = new Map();
   let lastFocus = null;
   let pickAt = null;
+  let plainNext = false; // ctrl+shift+v: paste as plain text
 
   const list = h('div', { class: 'blocks' });
   const root = h('div', { class: 'note' + (editable ? ' editable' : '') });
@@ -455,6 +457,7 @@ export function mountNote(doc, editable) {
     });
     list.addEventListener('keydown', (e) => {
       if (e.isComposing) return;
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') plainNext = true;
       if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key)) {
         e.preventDefault();
         undoRedo(e.key.toLowerCase() === 'y' || e.shiftKey);
@@ -526,14 +529,19 @@ export function mountNote(doc, editable) {
         return;
       }
       const text = (e.clipboardData?.getData('text/plain') || '').replace(/\r\n?/g, '\n');
-      if (!b || !text) return;
+      const html = plainNext ? '' : e.clipboardData?.getData('text/html') || '';
+      plainNext = false;
+      if (!b || (!text && !html)) return;
       e.preventDefault();
-      if (b.t === 'code' || b.t === 'raw' || !text.includes('\n')) {
+      // formatted copy (web page, Docs, Notion…) keeps its look: see html-paste.js
+      const rich = html && DOC.TEXTY.has(b.t) && !looksLikeCode(html) ? htmlToBlocks(html) : null;
+      if (rich?.length === 1 && rich[0].t === 'p' && !rich[0].x.includes('\n')) return pasteInline(b, rich[0].x);
+      if (b.t === 'code' || b.t === 'raw' || (!rich?.length && !text.includes('\n'))) {
         document.execCommand('insertText', false, text);
         if (URL_RE.test(text) && DOC.TEXTY.has(b.t)) linkify(b.id); // pasted links are clickable at once
         return;
       }
-      pasteBlocks(text, b);
+      pasteBlocks(text, b, rich?.length ? rich : null);
     });
     list.addEventListener('contextmenu', (e) => {
       const sel = getSelection();
@@ -699,11 +707,11 @@ export function mountNote(doc, editable) {
 
   // Multi-line paste: code becomes a highlighted code block (or the whole page, if it's
   // empty); anything else is read as markdown, so pasted checklists stay checklists.
-  async function pasteBlocks(text, b) {
+  async function pasteBlocks(text, b, rich = null) {
     const empty = blocks.every((x) => x.t === 'p' && !x.x);
-    const lang = await detectLang(text, 10);
+    const lang = rich ? null : await detectLang(text, 10);
     const code = lang && lang !== 'text' && lang !== 'markdown';
-    const nbs = code ? [{ id: DOC.newId(), t: 'code', l: lang, x: text.replace(/\n$/, '') }] : DOC.parseNote(text);
+    const nbs = code ? [{ id: DOC.newId(), t: 'code', l: lang, x: text.replace(/\n$/, '') }] : rich || DOC.parseNote(text);
     if (!nbs.length) return;
     flushTimer(b.id);
     read(b);
@@ -722,6 +730,23 @@ export function mountNote(doc, editable) {
     if (code) toast(`pasted as ${langLabel(lang)} code`);
     focusBlock(at, 'end');
     changedSoon();
+  }
+
+  // one formatted line (a bold phrase, a link…) goes in at the caret, formatting kept
+  function pasteInline(b, x) {
+    const txt = txtOf(els.get(b.id));
+    const sel = getSelection();
+    if (!txt || !sel.rangeCount || !txt.contains(sel.anchorNode)) return;
+    const r = sel.getRangeAt(0);
+    r.deleteContents();
+    const tpl = document.createElement('template');
+    tpl.innerHTML = inlineHtml(x);
+    const last = tpl.content.lastChild;
+    r.insertNode(tpl.content);
+    if (last) { r.setStartAfter(last); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); }
+    txt.classList.toggle('is-empty', !txt.textContent);
+    commit(b.id);
+    moveCaret();
   }
 
   function flushAll() {

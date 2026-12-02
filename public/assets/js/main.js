@@ -10,6 +10,7 @@ import './lang.js';
 import './caret.js';
 import './layout.js';
 import './tables.js';
+import './pagewidth.js';
 import './note.js';
 import './code.js';
 import './popups.js';

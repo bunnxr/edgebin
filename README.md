@@ -35,13 +35,24 @@ built for people who live in a terminal.
   `caret block -l`, `font inconsolata -g`, `caret reset`. A choice for this browser wins over the
   site-wide one. The font covers the whole site (header, status bar, terminal, menus), not just the editors.
   On phones and tablets the device's own caret is used (it has the drag handles).
+- **Rich paste.** Copy part of a web page (Medium, docs, a blog), Google Docs, Notion or Word and
+  paste it into a note: headings, bold / italic / underline / strikethrough, links, nested lists,
+  checklists, quotes, code blocks (with their language), tables, images (largest size) and
+  dividers come along, and page junk (buttons, hidden text) is left out. A single formatted phrase
+  goes in at the caret. Code copied from an editor still becomes a code block. `ctrl+shift+v`
+  pastes plain text.
 - **Undo / redo** (`ctrl+z`, `ctrl+shift+z` or `ctrl+y`) in notes and code. It only undoes *your*
   edits: what someone else typed in the meantime stays. Quick typing is one step.
 - **Links.** Bare `https://…` links become clickable as soon as they're pasted (or when you leave
   the line you typed one on). While editing, clicking a link offers *Open link* / *Copy link*;
   `ctrl+click` opens it straight away.
-- **Tables** have resizable columns: drag any column border (the grips are invisible), double-click
-  it to go back to automatic widths. Widths are remembered in this browser, per page.
+- **Page width.** Drag the left or right edge of the page (invisible; the pointer turns into ↔) to
+  make the document wider or narrower; double-click an edge for the default (800px). In the
+  terminal: `width`, `width 1100`, `width full`, `width reset`. Remembered in this browser.
+- **Tables** have resizable columns: drag any column border (the grips are invisible); width moves
+  between the two columns next to it, so a table never runs off the page. Double-click a border
+  for automatic widths. Widths are remembered in this browser, per page, and shrink to fit a
+  narrower page.
 - **Named users.** Each person has their own token (`TOKEN_BUNNXR`, `TOKEN_SANJI`, …). The
   terminal prompt, status bar, presence chips, history and `ls -l` show who made each change.
 - **One main page plus as many named pages as you want** (`/`, `/charlie`, `/notes/linux`, …).
@@ -370,6 +381,8 @@ assets/js/note.js     the note editor: checklists, lists, images, keys, paste, r
 assets/js/note-select.js selecting across several note lines (drag, ctrl+a twice)
 assets/js/undo.js        undo / redo history for notes and code (only your own edits)
 assets/js/tables.js      resizable table columns, widths saved in this browser
+assets/js/html-paste.js  rich paste: copied HTML (web pages, Docs, Notion) -> note blocks
+assets/js/pagewidth.js   page width: drag the page edges, `width` command
 assets/js/code.js     the code editor: highlighting while typing, line numbers, peer markers
 assets/js/caret.js    caret/selection helpers, note text <-> markdown, bold/italic/underline/strike
 assets/js/lang.js     languages: highlight.js loading, the language list, language detection

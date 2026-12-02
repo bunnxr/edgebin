@@ -26,6 +26,8 @@ export const MODULES = [
   'js/smoothcaret.js',
   'js/undo.js',
   'js/tables.js',
+  'js/html-paste.js',
+  'js/pagewidth.js',
   'js/prefs.js',
   'js/main.js',
 ];
