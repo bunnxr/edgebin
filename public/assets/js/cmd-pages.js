@@ -31,7 +31,7 @@ cmd('help ?', {
       io.out([h('span', { class: 'ok' }, pad(c.name, 9)), h('span', { class: 'cy' }, pad(c.usage || '', 22)), h('span', { class: 'dim' }, c.desc + (aliases.length ? `  (${aliases.join(', ')})` : ''))]);
     }
     io.out('');
-    io.out([h('span', { class: 'acc' }, 'keys'), h('span', { class: 'dim' }, '  ctrl+k palette · ` terminal · e edit · n new · / search · g home · r raw · y copy link · h history · w wrap · ? help')]);
+    io.out([h('span', { class: 'acc' }, 'keys'), h('span', { class: 'dim' }, '  ctrl+space or ctrl+k palette · ` terminal · e edit · n new · / search · g home · r raw · y copy link · h history · w wrap · ? help')]);
     io.out(h('span', { class: 'dim' }, '      notes: enter new item · "- " list · "[] " checklist · "# " heading · ``` code · right-click selected text to format'));
     io.out(h('span', { class: 'dim' }, '      everything saves live · ctrl+s saves a revision · alt+p preview (code) · paste or drop images'));
   },

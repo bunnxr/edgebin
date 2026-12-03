@@ -26,7 +26,7 @@ export function updateStatus() {
     LIVE.st.peers.length > 1 ? h('span', { class: 'hide-sm' }, `${LIVE.st.peers.length} here`) : null,
     m?.x ? h('span', { class: 'hide-sm', style: 'color:var(--orange)' }, 'exp ' + ago(m.x)) : null,
     h('span', { class: 'grow' }),
-    h('span', { class: 'r hide-sm click', onclick: () => PAL.open('pages') }, 'ctrl+k palette'),
+    h('span', { class: 'r hide-sm click', onclick: () => PAL.open('pages') }, 'ctrl+space palette'),
     h('span', { class: 'r hide-sm click', onclick: () => TERM.toggle() }, '` terminal'),
     h('span', { class: 'r auth click' + (who ? ' on' : ''), onclick: () => { TERM.open(); TERM.run(S.token ? 'whoami' : 'login'); } }, who ? '● ' + who : '○ guest'),
   ].filter(Boolean));

@@ -60,7 +60,7 @@ built for people who live in a terminal.
 - **Named users.** Each person has their own token (`TOKEN_BUNNXR`, `TOKEN_SANJI`, …). The
   terminal prompt, status bar, presence chips, history and `ls -l` show who made each change.
 - **One main page plus as many named pages as you want** (`/`, `/charlie`, `/notes/linux`, …).
-  Open or create pages from a command palette (`ctrl+k`); `shift+enter` creates a page with the
+  Open or create pages from a command palette (`ctrl+space` or `ctrl+k`); `shift+enter` creates a page with the
   exact name you typed.
 - **A real terminal** (press `` ` ``) with `ls`, `cd`, `cat`, `edit`, `mv`, `cp`, `rm`, `grep`,
   `history`, `diff`, `restore`, `set`, `detect`, `preview`, `who`, `login` and more. It has tab
@@ -231,7 +231,7 @@ the prompt changes to `bunnxr@bunnxr:~#` (or `sanji@…`).
 
 | Key | Action |
 |---|---|
-| `ctrl+k` / `/` | Command palette: pages, images, commands. `Tab` switches tabs; `shift+enter` creates a page |
+| `ctrl+space` / `ctrl+k` / `/` | Command palette (Control+Space on a Mac too): pages, images, commands. `Tab` switches tabs; `shift+enter` creates a page |
 | `` ` `` or `ctrl+`` ` | Terminal |
 | `e` / `n` / `g` | Jump into the editor / new page / home |
 | `r` / `y` / `h` / `w` | Raw / copy link / history / wrap long lines |

@@ -12,7 +12,9 @@ import { PAL } from './palette.js';
 document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
-  if (mod && (k === 'k' || (k === 'p' && !e.shiftKey && !e.altKey && !PAL.isOpen()))) {
+  // ctrl+space (Control+Space on a Mac too, not ⌘) also opens / closes the palette
+  const ctrlSpace = e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.code === 'Space' || e.key === ' ');
+  if (ctrlSpace || (mod && (k === 'k' || (k === 'p' && !e.shiftKey && !e.altKey && !PAL.isOpen())))) {
     e.preventDefault();
     PAL.isOpen() ? PAL.close() : PAL.open('pages');
     return;
