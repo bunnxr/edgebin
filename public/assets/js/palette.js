@@ -2,7 +2,7 @@
 import { $, S, ago, fmtSize, getPages, h, normSlug, randomSlug, svg, toast } from './core.js';
 import { canEdit } from './live.js';
 import { ED, kbd } from './render.js';
-import { go } from './nav.js';
+import { go, prefetch } from './nav.js';
 import { getImages, useImage } from './images.js';
 import { TERM } from './terminal.js';
 import { CMDS, cmd } from './registry.js';
@@ -118,6 +118,7 @@ export const PAL = (() => {
       desc: p.title && p.title !== p.slug ? p.title : '',
       sub: `${p.vis === 'public' ? '' : p.vis + ' · '}${p.author ? p.author + ' · ' : ''}${ago(p.updated)}`,
       icon: 'page',
+      slug: p.slug,
       run: () => go(p.slug),
     }));
   }
@@ -183,6 +184,7 @@ export const PAL = (() => {
     [...list.children].forEach((li, i) => li.classList.toggle('on', i === sel));
     list.children[sel]?.scrollIntoView({ block: 'nearest' });
     if (tab === 'choose') items[sel]?.preview?.();
+    if (items[sel]?.slug) prefetch(items[sel].slug);
   }
   function pick(i) {
     const it = items[i];

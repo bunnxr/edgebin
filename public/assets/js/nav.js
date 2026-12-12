@@ -4,15 +4,53 @@ import { LIVE } from './live.js';
 import { applyHash, render, updateHead } from './render.js';
 import { closeOverlays } from './popups.js';
 
+// Pages you're about to open are fetched while the pointer is on the link (or the palette row), so
+// the click shows them at once. Kept in memory only: private pages never go into storage. Only for
+// logged-in readers, whose reads never burn a burn-after-read page.
+const MEM = new Map();
+const inflight = new Set();
+const memGet = (slug) => { const m = MEM.get(slug); return m && Date.now() - m.at < 60000 ? m : null; };
+export function prefetch(ref) {
+  const { slug, rev } = parseRef(String(ref || ''));
+  if (!S.token || !slug || rev != null || slug === S.slug || memGet(slug) || inflight.has(slug)) return;
+  inflight.add(slug);
+  api('pages/' + enc(slug)).then((d) => {
+    if (!d.current || d.meta.b) return;
+    const page = { slug, content: d.content, meta: d.meta, current: true };
+    MEM.set(slug, { page, at: Date.now() });
+    if (MEM.size > 50) MEM.delete(MEM.keys().next().value);
+    CACHE.put(slug, page);
+  }).catch(() => {}).finally(() => inflight.delete(slug));
+}
+// links inside notes: a short hover (or a touch) is enough intent
+let hoverT = null;
+const internalRef = (a) => {
+  if (!a || a.target === '_blank') return '';
+  const href = a.getAttribute('href') || '';
+  if (a.classList.contains('wiki')) return a.dataset.wiki || '';
+  if (!href.startsWith('/') || href.startsWith('//') || /^\/(i|raw|api|assets)\//.test(href)) return '';
+  try { return decodeURIComponent(href.slice(1).split(/[?#]/)[0]) || 'index'; } catch { return ''; }
+};
+document.addEventListener('pointerover', (e) => {
+  const ref = internalRef(e.target.closest?.('a'));
+  clearTimeout(hoverT);
+  if (ref) hoverT = setTimeout(() => prefetch(ref), 60);
+});
+document.addEventListener('touchstart', (e) => { const ref = internalRef(e.target.closest?.('a')); if (ref) prefetch(ref); }, { passive: true });
+
+// Swapping one page for the next crossfades in a blink where the browser can (View Transitions).
+const quiet = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const swap = (fn) => (document.startViewTransition && !quiet() && !document.hidden ? document.startViewTransition(fn) : fn());
+
 export async function go(ref, { push = true, hash = '' } = {}) {
   const { slug, rev } = parseRef(ref);
   if (!slug) return toast('invalid page name: ' + ref, 'err');
   closeOverlays();
   Object.assign(S, { slug, rev, page: null, doc: null, notFound: false, needAuth: false, burnGate: false, burned: false, invalid: false, loading: true });
   if (push) history.pushState(null, '', urlFor(slug, rev) + hash);
-  const cached = rev == null ? CACHE.get(slug) : null;
+  const cached = rev == null ? memGet(slug) || CACHE.get(slug) : null;
   if (cached?.page) { S.page = cached.page; S.loading = false; }
-  render(); // instant from the local copy when there is one
+  swap(render); // instant from the local copy when there is one
   window.scrollTo(0, 0);
   LIVE.connect(rev == null ? slug : null);
   await loadPage();

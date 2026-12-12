@@ -1079,3 +1079,56 @@ main { animation: fadein 0.18s var(--ease); }
 .prose p { margin: 1em 0; }
 .blk .txt code, .prose code { font-weight: 400; }
 
+
+/* site name in the header, a size up */
+.brand { font-size: 22px; gap: 10px; }
+.brand::before { width: 4px; height: 20px; }
+@media (max-width: 640px) { .brand { font-size: 20px; } .brand::before { height: 18px; } }
+
+/* ================================================================ motion: quick and smooth
+   One curve, short times: 90ms for presses, 120-160ms for hovers and things that open, 180ms for
+   the terminal. Only opacity and transform move, so nothing makes the page re-layout. */
+:root { --ease: cubic-bezier(0.2, 0.8, 0.2, 1); --t-press: 0.09s; --t-quick: 0.12s; --t-open: 0.16s; }
+html { -webkit-tap-highlight-color: transparent; }
+a, button, input, select, .pal-item, .ctxmenu button, .blk input { touch-action: manipulation; }
+
+/* page changes: a crossfade with a 4px rise, instead of the fade on every render */
+main { animation: none; }
+::view-transition-old(root) { animation: vt-out 0.12s var(--ease) both; }
+::view-transition-new(root) { animation: vt-in 0.16s var(--ease) both; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* everything you can press answers at once */
+button, .btn, .ib, a, .pal-item, .ctxmenu button, .pal-tab, .status .click, .actions a, .actions button, input[type='checkbox'] {
+  transition-property: color, background-color, border-color, opacity, transform, box-shadow;
+  transition-duration: var(--t-quick);
+  transition-timing-function: var(--ease);
+}
+.btn:active, .actions a:active, .actions button:active, .pal-tab:active, .ctxmenu button:active, .status .click:active, .banner button:active { transform: scale(0.96); transition-duration: var(--t-press); }
+.pal-item:active { transform: scale(0.99); transition-duration: var(--t-press); }
+.pal-item, .ctxmenu button { transition-duration: 0.06s; } /* rows follow the pointer without trailing */
+
+/* things that open: a short fade and a small drop from where they come from */
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fade { from { opacity: 0; } }
+.pal { animation: pop var(--t-open) var(--ease); transform-origin: 50% 0; }
+.pal-back, .modal-back { animation: fade var(--t-quick) var(--ease); }
+.modal { animation: pop var(--t-open) var(--ease); transform-origin: 50% 0; }
+.ctxmenu { animation: pop var(--t-quick) var(--ease); transform-origin: 0 0; }
+.ctxmenu.up { transform-origin: 0 100%; }
+.toast { animation: rise var(--t-open) var(--ease); }
+.term:not([hidden]) { animation: rise 0.18s var(--ease); }
+
+/* a ticked line fades to done */
+.blk.t-todo .txt { transition: color 0.18s var(--ease); }
+
+/* links and wiki links brighten smoothly */
+a { transition-property: color, text-decoration-color; }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  .pal, .pal-back, .modal-back, .modal, .ctxmenu, .toast, .term:not([hidden]) { animation: none; }
+  button, .btn, .ib, a, .pal-item, .ctxmenu button, input[type='checkbox'] { transition-duration: 0.01s; }
+}
