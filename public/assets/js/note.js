@@ -20,8 +20,8 @@ const URL_RE = /https?:\/\/\S/i;
 
 // block types offered when you right-click a line without selecting text
 export const NOTE_TOOLS = [
-  ['p', 'Text'], ['todo', 'Checklist'], ['li', 'Bullet list'], ['ol', 'Numbered list'], ['h1', 'Heading'],
-  ['h2', 'Subheading'], ['quote', 'Quote'], ['code', 'Code block'], ['hr', 'Divider'], ['img', 'Image'],
+  ['p', 'Text'], ['todo', 'Checklist'], ['li', 'Bullet list'], ['ol', 'Numbered list'], ['h1', 'Heading 1'],
+  ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['quote', 'Quote'], ['code', 'Code block'], ['hr', 'Divider'], ['img', 'Image'],
 ];
 export const LISTY = new Set(['li', 'ol', 'todo']);
 
@@ -554,7 +554,7 @@ export function mountNote(doc, editable) {
         lastFocus = blk.dataset.id;
         const cur = byId.get(lastFocus)?.t;
         showCtx(e.clientX, e.clientY, [
-          ...NOTE_TOOLS.filter(([t]) => t !== 'img' && t !== 'hr').map(([t, label]) => [label, { todo: '[] ', li: '- ', ol: '1. ', h1: '# ', h2: '## ', quote: '> ', code: '```' }[t] || '', () => tool(t), cur === t]),
+          ...NOTE_TOOLS.filter(([t]) => t !== 'img' && t !== 'hr').map(([t, label]) => [label, { todo: '[] ', li: '- ', ol: '1. ', h1: '# ', h2: '## ', h3: '### ', quote: '> ', code: '```' }[t] || '', () => tool(t), cur === t]),
           '-',
           ['Image…', '', () => tool('img')],
           ['Divider', '', () => tool('hr')],
