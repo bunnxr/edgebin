@@ -957,3 +957,111 @@ main { animation: fadein 0.18s var(--ease); }
 .meta > span + span::before { margin-right: 0; }
 .meta [class^='vis-'] { font-weight: 400; }
 .pagehead .peers { order: 3; flex-basis: 100%; margin-top: 4px; }
+
+/* ================================================================ header dock
+   Sharp icons (20px, whole-pixel offsets, nothing transformed at rest), a gliding highlight,
+   a label with its shortcut on hover, and a small motion per icon. */
+.top { padding: 16px 24px 0; }
+.pagehead { margin-top: 12px; }
+.icons {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raise);
+}
+.icons::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 4px;
+  left: 0;
+  width: var(--gw, 36px);
+  height: 36px;
+  border-radius: 10px;
+  background: var(--panel2);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  opacity: 0;
+  transform: translateX(var(--gx, 4px));
+  transition: transform 0.24s var(--ease), opacity 0.16s var(--ease);
+}
+.icons.glide::before { opacity: 1; }
+.ib {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: none;
+  color: color-mix(in srgb, var(--fg) 72%, var(--muted));
+}
+.ib:hover { background: none; color: var(--fg-strong); }
+.ib:active svg { transform: scale(0.86); transition-duration: 0.08s; }
+.ib svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.7;
+  shape-rendering: geometricPrecision;
+  transition: transform 0.22s var(--ease), color 0.12s var(--ease);
+}
+.ib:focus-visible { outline-offset: 0; }
+/* one small motion each, only while hovered */
+.ib[data-ic='home']:hover svg { transform: translateY(-1px); }
+.ib[data-ic='search']:hover svg { transform: rotate(-10deg) scale(1.06); }
+.ib[data-ic='newpage']:hover svg { transform: translateY(-1px) rotate(4deg); }
+.ib[data-ic='term']:hover svg { transform: translateX(2px); }
+.ib[data-ic='edit']:hover svg { transform: rotate(-12deg) translateY(-1px); }
+.dock-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--line2); }
+.ib.user { width: 36px; height: 36px; margin: 0; border: 0; border-radius: 10px; }
+.ib.user svg { width: 20px; height: 20px; }
+.ib.user::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+  box-shadow: 0 0 0 2px var(--raise);
+  transition: background-color 0.2s var(--ease);
+}
+.ib.user.on { color: color-mix(in srgb, var(--fg) 72%, var(--muted)); }
+.ib.user.on:hover { color: var(--fg-strong); }
+.ib.user.on::after { background: var(--green); }
+/* label with the shortcut, under the button */
+.ib[data-tip]::before {
+  content: attr(data-tip) '  ' attr(data-key);
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  z-index: 50;
+  padding: 4px 8px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--raise);
+  color: var(--fg);
+  font: 500 11.5px/16px var(--mono);
+  white-space: pre;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -4px);
+  transition: opacity 0.14s var(--ease), transform 0.14s var(--ease);
+}
+.ib[data-tip]:hover::before { opacity: 1; transform: translate(-50%, 0); transition-delay: 0.35s; }
+.ib.user[data-tip]::before { left: auto; right: 0; transform: translate(0, -4px); }
+.ib.user[data-tip]:hover::before { transform: translate(0, 0); }
+@media (hover: none) { .ib[data-tip]::before, .icons::before { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ib svg, .icons::before, .ib[data-tip]::before { transition: none; } .ib:hover svg { transform: none !important; } }
+@media (max-width: 640px) {
+  .top { padding: 12px 16px 0; }
+  .icons { padding: 2px; border-radius: 12px; gap: 0; }
+  .icons::before { top: 2px; height: 32px; }
+  .ib, .ib.user { width: 32px; height: 32px; }
+  .ib svg, .ib.user svg { width: 18px; height: 18px; }
+  .ib.user::after { top: 5px; right: 5px; }
+  .dock-sep { margin: 0 2px; }
+}

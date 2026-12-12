@@ -31,5 +31,7 @@ export function updateStatus() {
     h('span', { class: 'r auth click' + (who ? ' on' : ''), onclick: () => { TERM.open(); TERM.run(S.token ? 'whoami' : 'login'); } }, who ? '● ' + who : '○ guest'),
   ].filter(Boolean));
   userBtn.classList.toggle('on', !!S.token);
-  userBtn.title = who ? `logged in as ${who}` : 'login';
+  const tip = who ? `Logged in as ${who}` : 'Log in';
+  userBtn.dataset.tip = tip;
+  userBtn.setAttribute('aria-label', tip);
 }
