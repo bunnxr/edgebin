@@ -330,28 +330,29 @@ body.wide main, body.wide .top { max-width: 1280px; }
 .blk .bul::before { content: '•'; }
 .blk .num { font: 0.9em/1.85 var(--mono); }
 /* to-do check: a round-cornered box that fills with green and draws a tick */
-.blk.t-todo input, .prose input[type='checkbox'] {
+input[type='checkbox'] {
   -webkit-appearance: none; appearance: none;
   flex: none;
   width: 1.15em;
   height: 1.15em;
-  margin: 0.28em 0 0;
+  margin: 0;
   border: 1.5px solid var(--faint);
   border-radius: 0.34em;
   background: transparent center / 76% no-repeat;
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
 }
+.blk.t-todo input { margin-top: 0.28em; }
 .prose input[type='checkbox'] { display: inline-block; vertical-align: -0.2em; margin: 0 0.45em 0 0; cursor: default; }
-.blk.t-todo input:hover { border-color: var(--green); }
-.blk.t-todo input:active { transform: scale(0.88); }
-.blk.t-todo input:focus-visible { outline: 2px solid color-mix(in srgb, var(--green) 55%, transparent); outline-offset: 2px; }
-.blk.t-todo input:checked, .prose input[type='checkbox']:checked {
+input[type='checkbox']:not(:disabled):hover { border-color: var(--green); }
+input[type='checkbox']:not(:disabled):active { transform: scale(0.88); }
+input[type='checkbox']:focus-visible { outline: 2px solid color-mix(in srgb, var(--green) 55%, transparent); outline-offset: 2px; }
+input[type='checkbox']:checked {
   background-color: var(--green);
   border-color: var(--green);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23050609' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
 }
-[data-theme='light'] .blk.t-todo input:checked, [data-theme='light'] .prose input[type='checkbox']:checked {
+[data-theme='light'] input[type='checkbox']:checked {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
 }
 .blk.t-todo.done .txt { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fg) 55%, transparent); color: var(--muted); }
@@ -548,7 +549,7 @@ body.wide main, body.wide .top { max-width: 1280px; }
 .pv-img img { max-width: 100%; max-height: 70vh; }
 .settings { display: grid; gap: 12px; font: 13px var(--mono); }
 .settings label { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; color: var(--muted); }
-.settings label.cb { display: flex; gap: 8px; cursor: pointer; }
+.settings label.cb { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .settings input[type='text'], .settings select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; outline: none; }
 .settings input:focus, .settings select:focus { border-color: var(--accent); }
 .settings .row { display: flex; justify-content: flex-end; }
