@@ -858,7 +858,6 @@ button, .btn, .ib, .actions a, .pal-item, .ctxmenu button, a { transition: color
 /* header: a flat caret mark and the name, nothing glowing */
 .top { padding: 24px 24px 8px; gap: 16px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 600 18px/1 var(--sans); letter-spacing: -0.01em; opacity: 1; }
-.brand::before { content: ''; flex: none; width: 4px; height: 16px; border-radius: 1px; background: var(--accent); }
 .icons { flex: none; gap: 4px; }
 .ib { width: 32px; height: 32px; border-radius: 8px; }
 .ib svg { width: 16px; height: 16px; stroke-width: 1.5; }
@@ -1082,8 +1081,7 @@ main { animation: fadein 0.18s var(--ease); }
 
 /* site name in the header, a size up */
 .brand { font-size: 22px; gap: 10px; }
-.brand::before { width: 4px; height: 20px; }
-@media (max-width: 640px) { .brand { font-size: 20px; } .brand::before { height: 18px; } }
+@media (max-width: 640px) { .brand { font-size: 20px; } }
 
 /* ================================================================ motion: quick and smooth
    One curve, short times: 90ms for presses, 120-160ms for hovers and things that open, 180ms for
@@ -1132,8 +1130,3 @@ a { transition-property: color, text-decoration-color; }
   .pal, .pal-back, .modal-back, .modal, .ctxmenu, .toast, .term:not([hidden]) { animation: none; }
   button, .btn, .ib, a, .pal-item, .ctxmenu button, input[type='checkbox'] { transition-duration: 0.01s; }
 }
-
-/* the notepad icon is the site mark */
-.brand { gap: 10px; }
-.brand::before { width: 28px; height: 28px; border-radius: 0; background: url(/assets/favicon.svg) center / contain no-repeat; }
-@media (max-width: 640px) { .brand::before { width: 24px; height: 24px; } }
