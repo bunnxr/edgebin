@@ -13,6 +13,9 @@ const num = (v, d) => {
 };
 
 // Every value here can be set in the dashboard (Settings -> Variables and Secrets).
+// "common" is what used to be called "unlisted" (pages stored with the old name read as common)
+export const normVis = (v) => (v === 'unlisted' ? 'common' : v);
+
 export function cfg(env) {
   return {
     siteName: (env.SITE_NAME || 'bunnxr').slice(0, 40),
@@ -21,9 +24,10 @@ export function cfg(env) {
     guestUploadMB: num(env.GUEST_UPLOAD_MB, 12),
     maxPageKB: Math.min(1536, num(env.MAX_PAGE_KB, 1024)), // a room stores values up to 2 MB
     maxRevisions: Math.floor(num(env.MAX_REVISIONS, 25)),
-    defaultVisibility: ['public', 'unlisted', 'private'].includes(env.DEFAULT_VISIBILITY)
-      ? env.DEFAULT_VISIBILITY
-      : 'unlisted',
+    // new pages are private (only their creator) unless DEFAULT_VISIBILITY says otherwise
+    defaultVisibility: ['public', 'common', 'unlisted', 'private'].includes(env.DEFAULT_VISIBILITY)
+      ? normVis(env.DEFAULT_VISIBILITY)
+      : 'private',
     // "off" disables syntax highlighting; or point to a self-hosted copy, e.g. /assets/vendor/highlight.min.js
     hljsUrl:
       env.HLJS_URL === 'off'
@@ -150,6 +154,21 @@ export async function userOf(request, env) {
 
 export async function isAuthed(request, env) {
   return !!(await userOf(request, env));
+}
+
+// Private pages belong to one user. The owner is recorded when a page becomes private (meta.o);
+// pages that were private before owners existed belong to whoever saved them last.
+// Takes page meta ({v,o,a}) or a directory entry ({vis,owner,author}); env is needed to know the admin.
+export const ownerOf = (m) => (m && (m.o || m.owner || m.a || m.author)) || '';
+// The admin (ADMIN_TOKEN, named root unless ADMIN_NAME says otherwise) sees every page, for recovery.
+export const isAdmin = (env, user) => !!user && cleanTok(env?.ADMIN_TOKEN).length >= MIN_TOKEN && user === (cleanName(env.ADMIN_NAME) || 'root');
+
+export function canAccess(m, user, env) {
+  if (!m || (m.v ?? m.vis) !== 'private') return true;
+  if (!user) return false;
+  if (isAdmin(env, user)) return true;
+  const owner = ownerOf(m);
+  return !owner || owner === user;
 }
 
 export function requireAuth(authed) {

@@ -5,12 +5,12 @@
 import { roomCall, dirCall } from './rooms.js';
 
 export async function relink(env, from, to, author = '') {
-  const { slugs } = await dirCall(env, 'refs', { q: from });
+  const { slugs } = await dirCall(env, 'refs', { q: from, as: author });
   let pages = 0;
   for (const slug of slugs) {
     if (slug === from) continue;
     try {
-      const r = await roomCall(env, slug, 'edit', { edit: { op: 'relink', from, to }, author });
+      const r = await roomCall(env, slug, 'edit', { edit: { op: 'relink', from, to }, author, as: author });
       if (r.changed) pages++;
     } catch {
       // code or plain-text pages have no links to fix

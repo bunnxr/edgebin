@@ -11,11 +11,11 @@
 //
 // The main page ("index") is open to everyone, so it is always public, never expires or burns.
 
-import { HttpError } from './util.js';
+import { HttpError, normVis } from './util.js';
 
 const P = 'p:';
 const R = 'r:';
-const VIS = new Set(['public', 'unlisted', 'private']);
+const VIS = new Set(['public', 'common', 'private']);
 
 const clip = (s, n) => String(s ?? '').slice(0, n);
 const normLang = (l) => (/^[a-z0-9+#._-]{1,24}$/i.test(String(l || '')) ? String(l).toLowerCase() : 'text');
@@ -37,23 +37,25 @@ function resolveExpiry(input, prevX, now) {
   return x;
 }
 
+const fixVis = (m) => (m.v === 'unlisted' ? { ...m, v: 'common' } : m);
+
 export async function read(env, slug, rev, c) {
   const cur = await env.KV.getWithMetadata(P + slug);
   if (cur.value === null || !alive(cur.metadata)) return null;
-  const meta = cur.metadata || {};
+  const meta = fixVis(cur.metadata || {});
   if (rev == null || rev === meta.r) return { slug, content: cur.value, meta, current: true };
   if (rev < 1 || rev > meta.r) return null;
   // Old revisions never change -> cache them at the edge for a day.
   const old = await env.KV.getWithMetadata(`${R}${slug}:${rev}`);
   if (old.value === null) return null;
-  return { slug, content: old.value, meta: { ...meta, ...(old.metadata || {}), r: rev, latest: meta.r }, current: false };
+  return { slug, content: old.value, meta: fixVis({ ...meta, ...(old.metadata || {}), r: rev, latest: meta.r }), current: false };
 }
 
 // Uncached read of the current version (live rooms load from here).
 export async function readLatest(env, slug) {
   const cur = await env.KV.getWithMetadata(P + slug);
   if (cur.value === null || !alive(cur.metadata)) return null;
-  return { slug, content: cur.value, meta: cur.metadata || {}, current: true };
+  return { slug, content: cur.value, meta: fixVis(cur.metadata || {}), current: true };
 }
 
 const sameMeta = (a, b) => a.t === b.t && a.l === b.l && a.v === b.v && a.x === b.x && a.b === b.b;
@@ -77,8 +79,11 @@ export async function write(env, slug, input, c, { createOnly = false, author = 
 
   const now = Date.now();
   const changed = !exists || content !== cur.value;
-  const vis = input.visibility ?? prev?.v ?? c.defaultVisibility;
-  if (!VIS.has(vis)) throw new HttpError(400, 'visibility must be public, unlisted or private');
+  const vis = normVis(input.visibility ?? prev?.v ?? c.defaultVisibility);
+  if (!VIS.has(vis)) throw new HttpError(400, 'visibility must be public, common or private');
+
+  // a private page belongs to the person who made it private (or created it that way)
+  const owner = vis !== 'private' ? '' : prev?.v === 'private' ? prev.o || prev.a || author : author;
 
   const merge = !!(exists && changed && coalesce > 0 && now - (prev.w || prev.u || 0) < coalesce);
   const newRev = exists && changed && !merge;
@@ -93,6 +98,7 @@ export async function write(env, slug, input, c, { createOnly = false, author = 
     x: resolveExpiry(input.expires, prev?.x, now),
     b: input.burn !== undefined ? (input.burn && input.burn !== 'off' && input.burn !== 'false' ? 1 : 0) : prev?.b ?? 0,
     a: clip(changed ? author || prev?.a || '' : prev?.a || '', 24),
+    ...(owner ? { o: clip(owner, 24) } : {}),
     w: !exists || newRev ? now : prev.w || prev.u || now,
   };
 
@@ -128,7 +134,7 @@ export const pageInfo = (slug, m = {}) => ({
   slug,
   title: m.t || '',
   lang: m.l || 'md',
-  vis: m.v || 'unlisted',
+  vis: normVis(m.v) || 'common',
   rev: m.r || 1,
   created: m.c || 0,
   updated: m.u || 0,
@@ -136,6 +142,7 @@ export const pageInfo = (slug, m = {}) => ({
   expires: m.x || 0,
   burn: !!m.b,
   author: m.a || '',
+  owner: m.v === 'private' ? m.o || m.a || '' : '',
 });
 
 export async function history(env, slug) {

@@ -62,7 +62,7 @@ cmd('set', {
     const [key, ...rest] = args;
     const val = rest.join(' ');
     const map = { lang: 'lang', vis: 'visibility', visibility: 'visibility', exp: 'expires', expire: 'expires', expires: 'expires', burn: 'burn', title: 'title' };
-    if (!map[key] || (!val && key !== 'title')) return io.err('usage: set lang py | set vis public|unlisted|private | set exp 1h|1d|1w|never | set burn on|off | set title text');
+    if (!map[key] || (!val && key !== 'title')) return io.err('usage: set lang py | set vis public|common|private | set exp 1h|1d|1w|never | set burn on|off | set title text');
     if (key === 'lang' && canEdit()) { LIVE.setLang(val === 'note' ? 'md' : val); return io.ok(`~/${S.slug}: lang = ${val}`); }
     if (!S.page && !S.doc) return io.err('no page here');
     const body = { [map[key]]: key === 'burn' ? ['on', 'true', '1', 'yes'].includes(val) : val };

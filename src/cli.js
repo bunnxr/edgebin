@@ -39,7 +39,7 @@ export async function newRandomSlug(env) {
 }
 
 // Every write goes through the page's room, so people editing it live see it at once.
-export const writePage = (env, slug, input, opts) => roomCall(env, slug, 'write', { input, ...opts });
+export const writePage = (env, slug, input, opts) => roomCall(env, slug, 'write', { input, as: opts?.author || '', ...opts });
 
 export async function cliCreate(request, env, url) {
   const user = await userOf(request, env);

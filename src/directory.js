@@ -4,6 +4,8 @@
 //   i:<slug> -> page info (title, lang, vis, rev, size, author, times)   c:<slug> -> page text
 //   settings -> site-wide display settings (caret, font)
 
+import { canAccess, normVis } from './util.js';
+
 const alive = (i) => !(i && i.expires && i.expires <= Date.now());
 
 export class Directory {
@@ -12,12 +14,14 @@ export class Directory {
     this.env = env;
   }
 
-  async infos(all) {
+  // Pages the caller may see: public ones for guests; for a user also common ones and their own
+  // private pages (never anyone else's).
+  async infos(as) {
     const out = [];
     for (const [k, info] of await this.ctx.storage.list({ prefix: 'i:' })) {
       if (!alive(info)) continue;
-      if (!all && info.vis !== 'public') continue;
-      out.push({ ...info, slug: k.slice(2) });
+      if (as ? !canAccess(info, as, this.env) : info.vis !== 'public') continue;
+      out.push({ ...info, vis: normVis(info.vis), slug: k.slice(2) });
     }
     out.sort((a, b) => (a.slug === 'index' ? -1 : b.slug === 'index' ? 1 : b.updated - a.updated));
     return out;
@@ -53,20 +57,20 @@ export class Directory {
         return Response.json({ exists: !!info && alive(info) });
       }
       case 'list':
-        return Response.json({ pages: await this.infos(!!body.all) });
+        return Response.json({ pages: await this.infos(body.as) });
       case 'count':
         return Response.json({ count: (await st.list({ prefix: 'i:', limit: 1 })).size });
       case 'refs': {
         // pages whose text mentions a name (to fix their links after a rename)
         const q = String(body.q || '').toLowerCase();
-        const pages = (await this.infos(true)).slice(0, 5000);
+        const pages = (await this.infos(body.as)).slice(0, 5000);
         const texts = await this.texts(pages.map((p) => p.slug));
         return Response.json({ slugs: pages.filter((p) => (texts.get(p.slug) || '').toLowerCase().includes(q)).map((p) => p.slug) });
       }
       case 'grep': {
         const q = String(body.q || '').toLowerCase();
         const limit = 200;
-        const pages = (await this.infos(!!body.all)).slice(0, 2000);
+        const pages = (await this.infos(body.as)).slice(0, 2000);
         const texts = await this.texts(pages.map((p) => p.slug));
         const hits = [];
         for (const p of pages) {
@@ -92,7 +96,7 @@ export class Directory {
         return Response.json({ settings: next });
       }
       case 'export': {
-        const pages = await this.infos(true);
+        const pages = await this.infos(body.as);
         const texts = await this.texts(pages.map((p) => p.slug));
         return Response.json({ pages: pages.map((p) => ({ ...p, content: texts.get(p.slug) ?? '' })) });
       }

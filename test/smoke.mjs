@@ -58,7 +58,7 @@ r = await call('/hello', { headers: { 'if-none-match': hEtag } });
 ok(r.status === 304, 'html ETag -> 304');
 r = await call('/raw/hello?dl', { ua: 'curl/8' });
 ok(/attachment; filename="hello.md"/.test(r.headers.get('content-disposition') || ''), 'download filename');
-r = await call('/api/pages/notes/linux', { method: 'PUT', auth: true, body: { content: 'nested', lang: 'sh' } });
+r = await call('/api/pages/notes/linux', { method: 'PUT', auth: true, body: { content: 'nested', lang: 'sh', visibility: 'common' } });
 ok(r.status === 200 && r.json.slug === 'notes/linux', 'nested page name');
 r = await call('/notes/linux', { ua: 'curl/8' });
 ok(r.text === 'nested', 'nested page readable');
@@ -91,7 +91,7 @@ r = await call('/api/pages', { auth: true });
 ok(r.json.pages.some((p) => p.slug === 'secret'), 'owner list shows everything');
 
 console.log('burn after read');
-await call('/api/pages/burnme', { method: 'PUT', auth: true, body: { content: 'once', burn: true } });
+await call('/api/pages/burnme', { method: 'PUT', auth: true, body: { content: 'once', burn: true, visibility: 'common' } });
 r = await call('/burnme');
 ok(r.text.includes('"burnGate":true') && !r.text.includes('once'), 'html does not reveal or burn (link previews are safe)');
 r = await call('/api/pages/burnme', { auth: true });
@@ -131,7 +131,7 @@ r = await call('/api/pages', { auth: true });
 ok(!r.json.pages.some((p) => p.slug === 'greetings2') && r.json.pages.some((p) => p.slug === 'greetings'), 'page list follows moves and deletes');
 
 console.log('curl shortcuts');
-r = await call('/', { method: 'POST', auth: true, body: new TextEncoder().encode('piped text'), ua: 'curl/8', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+r = await call('/?vis=common', { method: 'POST', auth: true, body: new TextEncoder().encode('piped text'), ua: 'curl/8', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
 ok(r.status === 201 && /^https:\/\/paste\.example\.com\/[a-z0-9]{6}\n$/.test(r.text), 'POST / creates random paste', r.text);
 const pasteUrl = r.text.trim().replace(BASE, '');
 r = await call(pasteUrl, { ua: 'curl/8' });

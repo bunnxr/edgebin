@@ -4,7 +4,7 @@
 //     own storage on the next message
 // These are methods of Room (src/room.js), mixed into its prototype.
 
-import { cfg, userForToken } from './util.js';
+import { cfg, userForToken, canAccess } from './util.js';
 import { parseNote, cleanBlock, cleanOp, isNoteLang, xform, applyOp, noteToText, textToNote, newId } from '../public/assets/doc.js';
 
 const HIST = 500; // ops kept to transform late code edits against
@@ -209,7 +209,7 @@ export const liveMethods = {
       ws.close(4004, 'burn-after-read');
       return;
     }
-    if (d.meta?.v === 'private' && !user) {
+    if (d.meta?.v === 'private' && !canAccess(d.meta, user, this.env)) {
       ws.close(4003, 'private');
       return;
     }

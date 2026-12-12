@@ -129,7 +129,7 @@ main { width: 100%; max-width: var(--page-w, 800px); margin: 0 auto; padding: 8p
 .crumbs .sep { color: var(--faint); margin: 0 1px; }
 .meta { display: flex; gap: 12px; flex-wrap: wrap; }
 .meta .vis-public { color: var(--green); }
-.meta .vis-unlisted { color: var(--yellow); }
+.meta .vis-common { color: var(--yellow); }
 .meta .vis-private { color: var(--red); }
 .meta .exp { color: var(--orange); }
 .actions { margin-left: auto; display: flex; gap: 10px; }

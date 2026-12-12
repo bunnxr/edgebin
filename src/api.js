@@ -32,7 +32,7 @@ export async function api(request, env, ctx, url, route) {
   }
 
   if (route === 'pages') {
-    if (m === 'GET') return json(await dirCall(env, 'list', { all: authed }));
+    if (m === 'GET') return json(await dirCall(env, 'list', { as: user }));
     if (m === 'POST') {
       requireAuth(authed);
       const input = await readInput(request, url);
@@ -48,7 +48,7 @@ export async function api(request, env, ctx, url, route) {
     if (!slug) return err(400, 'invalid page name');
     if (m === 'GET') {
       // guests reading a burn-after-read page destroy it (owners never do)
-      const { page: p } = await roomCall(env, slug, 'read', { rev, guest: !authed });
+      const { page: p } = await roomCall(env, slug, 'read', { rev, guest: !authed, as: user });
       if (!p || (p.meta.v === 'private' && !authed)) return err(404, `no such page: ${slug}`);
       return json({ slug, content: p.content, meta: p.meta, current: p.current });
     }
@@ -61,7 +61,7 @@ export async function api(request, env, ctx, url, route) {
     }
     if (m === 'DELETE') {
       requireAuth(authed);
-      const { existed } = await roomCall(env, slug, 'delete', { reason: 'deleted' });
+      const { existed } = await roomCall(env, slug, 'delete', { reason: 'deleted', as: user });
       return existed ? json({ deleted: slug }) : err(404, `no such page: ${slug}`);
     }
     return err(405, 'method not allowed');
@@ -70,7 +70,7 @@ export async function api(request, env, ctx, url, route) {
   if (route.startsWith('history/') && m === 'GET') {
     const slug = normSlug(route.slice(8));
     if (!slug) return err(400, 'invalid page name');
-    const { history: h } = await roomCall(env, slug, 'history');
+    const { history: h } = await roomCall(env, slug, 'history', { as: user });
     if (!h || (h.vis === 'private' && !authed)) return err(404, `no such page: ${slug}`);
     return json(h);
   }
@@ -83,12 +83,12 @@ export async function api(request, env, ctx, url, route) {
     if (!from || !to) return err(400, 'need valid "from" and "to" page names');
     if (from === to) return err(400, 'source and destination are the same');
     const move = route === 'move';
-    const { data } = await roomCall(env, from, 'dump');
+    const { data } = await roomCall(env, from, 'dump', { as: user });
     if (!data) return err(404, `no such page: ${from}`);
-    const r = await roomCall(env, to, 'load', { data, keepHistory: move, createOnly: true });
+    const r = await roomCall(env, to, 'load', { data, keepHistory: move, createOnly: true, as: user });
     let relinked = 0;
     if (move) {
-      await roomCall(env, from, 'delete', { reason: 'moved', to });
+      await roomCall(env, from, 'delete', { reason: 'moved', to, as: user });
       relinked = await relink(env, from, to, user).catch(() => 0);
     }
     return json({ slug: to, meta: r.meta, url: url.origin + pathOf(to), relinked });
@@ -97,7 +97,7 @@ export async function api(request, env, ctx, url, route) {
   if (route === 'grep' && m === 'GET') {
     const q = (url.searchParams.get('q') || '').trim();
     if (q.length < 2) return err(400, 'query too short');
-    return json({ q, ...(await dirCall(env, 'grep', { q, all: authed })) });
+    return json({ q, ...(await dirCall(env, 'grep', { q, as: user })) });
   }
 
   if (route === 'upload' && m === 'POST') {
@@ -116,7 +116,7 @@ export async function api(request, env, ctx, url, route) {
 
   if (route === 'export' && m === 'GET') {
     requireAuth(authed);
-    const { pages } = await dirCall(env, 'export');
+    const { pages } = await dirCall(env, 'export', { as: user });
     return json({ site: c.siteName, exported: new Date().toISOString(), pages }, { headers: { 'content-disposition': `attachment; filename="${c.siteName}-export.json"` } });
   }
 

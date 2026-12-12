@@ -8,7 +8,7 @@
 // HTTP actions from the Worker (src/rooms.js): /ws /read /write /history /delete /dump /load /import
 
 import * as store from './store.js';
-import { cfg } from './util.js';
+import { cfg, canAccess } from './util.js';
 import { doKV } from './dokv.js';
 import { dirCall } from './rooms.js';
 import { legacyDump } from './migrate.js';
@@ -126,7 +126,7 @@ export class Room {
         if (d.gen === gen) d.dirty = false;
         return null;
       }
-      const r = await store.write(this.pages, d.slug, { content, lang: d.lang }, cfg(this.env), {
+      const r = await store.write(this.pages, d.slug, { content, lang: d.lang, ...(!d.exists && d.vis ? { visibility: d.vis } : {}) }, cfg(this.env), {
         author: author || d.author,
         coalesce: checkpoint ? 0 : REV_WINDOW,
       });
@@ -219,6 +219,22 @@ export class Room {
     }
     const body = await request.json().catch(() => ({}));
     try {
+      // Private pages are only for their owner. Callers say who they act for in body.as; leaving it
+      // out counts as a guest, so a forgotten caller fails closed. (/import is the one-time KV migration.)
+      if (url.pathname !== '/import') {
+        await this.settle();
+        const cur = await this.readPage(slug);
+        if (cur && !canAccess(cur.meta, body.as || '', this.env)) {
+          switch (url.pathname) {
+            case '/read': return json({ page: null, denied: true });
+            case '/history': return json({ history: null });
+            case '/dump': return json({ data: null });
+            case '/delete': return json({ existed: false });
+            case '/edit': return json({ error: `no such page: ${slug}` }, 404);
+            default: return json({ error: `page "${slug}" already exists` }, 409);
+          }
+        }
+      }
       switch (url.pathname) {
         case '/read': return json(await this.read(slug, body));
         case '/write': return json(await this.write(slug, body));
@@ -250,8 +266,9 @@ export class Room {
 
   // A small block-level edit (src/edit.js) from the MCP server. Open tabs get the same per-block
   // changes a second editor would send, so nothing they are typing is replaced.
-  async edit(slug, { edit, author = '' }) {
+  async edit(slug, { edit, author = '', visibility = '' }) {
     const d = await this.load(slug);
+    if (!d.exists && visibility) d.vis = visibility; // a page this edit creates starts with this visibility
     if (d.kind !== 'note') throw fail(400, 'this page is code or plain text, not a note; replace it with write_note');
     const r = applyEdit(d.blocks, edit);
     const msgs = diffBlocks(d.blocks, r.blocks);

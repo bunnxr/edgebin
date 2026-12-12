@@ -12,13 +12,15 @@ export async function page(request, env, url, ref, mode) {
   const { slug, rev } = parseRef(ref.replace(/\/+$/, ''));
   if (!slug) return mode === 'raw' ? text('invalid page name\n', 400) : html(env, url, c, { slug: null, notFound: true }, 404);
 
-  const authed = !!(await userOf(request, env));
+  const user = await userOf(request, env);
+  const authed = !!user;
   // Burn-after-read in the browser: the HTML never carries the content. The app asks the reader to
   // confirm, then fetches via the API (owners send their token, so they never burn it). This also
   // stops chat link-preview bots from destroying the paste. Raw/curl reads burn it for guests.
-  const { page: p, burned } = await roomCall(env, slug, 'read', { rev, guest: !authed && mode === 'raw' });
+  const { page: p, burned, denied } = await roomCall(env, slug, 'read', { rev, guest: !authed && mode === 'raw', as: user });
 
-  if (p && p.meta.v === 'private' && !authed) {
+  // someone else's private page looks like no page at all; a guest is asked to log in
+  if (denied && !authed) {
     if (mode === 'raw') return text('not found\n', 404);
     return html(env, url, c, { slug, rev, needAuth: true }, 200, { private: true });
   }

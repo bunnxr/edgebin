@@ -66,7 +66,7 @@ built for people who live in a terminal.
   `history`, `diff`, `restore`, `set`, `detect`, `preview`, `who`, `login` and more. It has tab
   completion and history.
 - **Pastebin features**: random short ids, syntax highlighting for about 30 languages, raw view,
-  download, line links (`#L3-L5`), expiry (10m to 30d), burn after read, public, unlisted or
+  download, line links (`#L3-L5`), expiry (10m to 30d), burn after read, public, common or
   private pages, 25 revisions per page with diff and restore, full-text grep and a JSON export.
 - **curl-native**: `curl https://paste.you/page` returns plain text, and you can `POST` or `PUT`
   to create pages. `bin/ebin` wraps this into a small CLI.
@@ -199,7 +199,7 @@ Dashboard → **Workers & Pages** → **edgebin** → **Settings** → **Variabl
 | `TOKEN_SANJI` | **Secret** | sanji's token. Add `TOKEN_<NAME>` for anyone else later |
 | `SITE_NAME` | Text | Shown top-left and as the tab title on the main page (default `bunnxr`) |
 | `GUEST_UPLOAD_MB` | Text | Image size limit for guests pasting on the main page (default `12`, `0` turns guest uploads off) |
-| `DEFAULT_VISIBILITY` | Text | `public`, `unlisted` (default) or `private`, for new pastes |
+| `DEFAULT_VISIBILITY` | Text | `public`, `common` or `private` (default), for new pages |
 | `MAX_UPLOAD_MB` | Text | Image size limit (default `25`) |
 | `MAX_PAGE_KB` | Text | Page size limit (default `1024`, max `1536`) |
 | `MAX_REVISIONS` | Text | Revisions kept per page (default `25`, `0` disables history) |
@@ -266,7 +266,7 @@ curl -H "Authorization: Bearer $EDGEBIN_TOKEN" -T nginx.conf "https://paste.exam
 curl -H "Authorization: Bearer $EDGEBIN_TOKEN" --data-binary @shot.png https://paste.example.com/api/upload
 ```
 
-Query options: `lang`, `vis` (`public|unlisted|private`), `exp` (`10m`, `1h`, `1d`, `1w`, `never`),
+Query options: `lang`, `vis` (`public|common|private`), `exp` (`10m`, `1h`, `1d`, `1w`, `never`),
 `burn=1`, `title`.
 
 ### `bin/ebin`

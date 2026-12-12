@@ -43,7 +43,7 @@ const TOOLS = [
   },
   {
     name: 'write_note',
-    description: 'Create a page from markdown. Fails if it already exists unless overwrite is true (which replaces the whole page; the old text stays in history). For changes to an existing page use edit_note.',
+    description: 'Create a page from markdown (new pages are visible to every user; the user can make one private later). Fails if it already exists unless overwrite is true (which replaces the whole page; the old text stays in history). For changes to an existing page use edit_note.',
     inputSchema: { type: 'object', properties: { path: PATH, content: str('Markdown'), overwrite: { type: 'boolean' } }, required: ['path', 'content'] },
     annotations: { destructiveHint: false },
   },
@@ -98,14 +98,14 @@ const line = (p) => `${p.slug}${p.title && p.title !== p.slug ? ` — ${p.title}
 
 const handlers = {
   async list_notes(env, user, a) {
-    const { pages } = await dirCall(env, 'list', { all: true });
+    const { pages } = await dirCall(env, 'list', { as: user });
     const folder = a.folder ? slugOf(a.folder) : '';
     const out = pages.filter((p) => !folder || p.slug === folder || p.slug.startsWith(folder + '/')).slice(0, Math.min(a.limit || 100, 500));
     return out.length ? out.map(line).join('\n') : 'no pages';
   },
 
   async recent_activity(env, user, a) {
-    const { pages } = await dirCall(env, 'list', { all: true });
+    const { pages } = await dirCall(env, 'list', { as: user });
     const out = [...pages].sort((x, y) => y.updated - x.updated).slice(0, Math.min(a.limit || 10, 50));
     return out.length ? out.map((p) => `${line(p)}${p.author ? ` by ${p.author}` : ''}`).join('\n') : 'no pages';
   },
@@ -113,14 +113,14 @@ const handlers = {
   async search_notes(env, user, a) {
     const q = String(a.query ?? '').trim();
     if (q.length < 2) throw bad('query too short');
-    const { hits } = await dirCall(env, 'grep', { q, all: true });
+    const { hits } = await dirCall(env, 'grep', { q, as: user });
     if (!hits.length) return `nothing found for "${q}"`;
     return hits.map((h) => `${h.slug}${h.line ? `:${h.line}` : ''}  ${h.text}`).join('\n');
   },
 
   async read_note(env, user, a) {
     const slug = slugOf(a.path);
-    const { page } = await roomCall(env, slug, 'read', { guest: false });
+    const { page } = await roomCall(env, slug, 'read', { guest: false, as: user });
     // a missing page is an answer, not a failure (the client would show it as an error)
     if (!page) return `no page named ${slug} yet. Create it with write_note, or see what exists with list_notes.`;
     return page.content || '(empty page)';
@@ -129,7 +129,7 @@ const handlers = {
   async write_note(env, user, a) {
     const slug = slugOf(a.path);
     if (typeof a.content !== 'string') throw bad('need "content"');
-    const r = await writePage(env, slug, { content: a.content, lang: 'md' }, { createOnly: !a.overwrite, author: user });
+    const r = await writePage(env, slug, { content: a.content, lang: 'md', ...(a.overwrite ? {} : { visibility: 'common' }) }, { createOnly: !a.overwrite, author: user });
     return r.created ? `created ${slug}` : r.unchanged ? `${slug} already had exactly this text` : `replaced ${slug} (the old text is in its history)`;
   },
 
@@ -137,7 +137,7 @@ const handlers = {
     const slug = slugOf(a.path);
     const { path, ...edit } = a;
     edit.op = a.op;
-    const r = await roomCall(env, slug, 'edit', { edit, author: user });
+    const r = await roomCall(env, slug, 'edit', { edit, author: user, as: user, visibility: 'common' });
     return `${slug}: ${r.summary}`;
   },
 
@@ -145,17 +145,17 @@ const handlers = {
     const from = slugOf(a.from);
     const to = slugOf(a.to);
     if (from === to) throw bad('source and destination are the same');
-    const { data } = await roomCall(env, from, 'dump');
+    const { data } = await roomCall(env, from, 'dump', { as: user });
     if (!data) throw bad(`no such page: ${from}`);
-    await roomCall(env, to, 'load', { data, keepHistory: true, createOnly: true });
-    await roomCall(env, from, 'delete', { reason: 'moved', to });
+    await roomCall(env, to, 'load', { data, keepHistory: true, createOnly: true, as: user });
+    await roomCall(env, from, 'delete', { reason: 'moved', to, as: user });
     const n = await relink(env, from, to, user).catch(() => 0);
     return `moved ${from} → ${to}${n ? `; fixed links in ${n} other page${n === 1 ? '' : 's'}` : ''}`;
   },
 
   async delete_note(env, user, a) {
     const slug = slugOf(a.path);
-    const { existed } = await roomCall(env, slug, 'delete', { reason: 'deleted' });
+    const { existed } = await roomCall(env, slug, 'delete', { reason: 'deleted', as: user });
     if (!existed) throw bad(`no such page: ${slug}`);
     return `deleted ${slug}`;
   },
