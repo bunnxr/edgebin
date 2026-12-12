@@ -1130,3 +1130,7 @@ a { transition-property: color, text-decoration-color; }
   .pal, .pal-back, .modal-back, .modal, .ctxmenu, .toast, .term:not([hidden]) { animation: none; }
   button, .btn, .ib, a, .pal-item, .ctxmenu button, input[type='checkbox'] { transition-duration: 0.01s; }
 }
+
+/* the accent bar before the site name */
+.brand::before { content: ''; flex: none; width: 4px; height: 20px; border-radius: 1px; background: var(--accent); }
+@media (max-width: 640px) { .brand::before { height: 18px; } }
