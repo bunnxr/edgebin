@@ -66,6 +66,8 @@ c = await call('move_note', { from: 'old-name', to: 'new/name' });
 ok(/fixed links in 1 other page/.test(c.text), 'rename fixes links elsewhere', c.text);
 c = await call('read_note', { path: 'links' });
 ok(c.text.includes('[[new/name]]') && c.text.includes('[[new/name|the label]]') && c.text.includes('(/new/name#top)') && c.text.includes('[[other]]'), 'links rewritten, others left alone', c.text);
+c = await call('read_note', { path: 'does-not-exist' });
+ok(!c.err && /no page named does-not-exist/.test(c.text), 'reading a missing page is not an error', c.text);
 c = await call('read_note', { path: '../x' });
 ok(c.err, 'bad page name is an error');
 
