@@ -7,6 +7,7 @@ import { readInput, newRandomSlug, writePage, pathOf } from './cli.js';
 import { migrateBatch } from './migrate.js';
 import * as images from './images.js';
 import { cleanSettings } from './settings.js';
+import { relink } from './rename.js';
 
 export async function api(request, env, ctx, url, route) {
   const c = cfg(env);
@@ -85,8 +86,12 @@ export async function api(request, env, ctx, url, route) {
     const { data } = await roomCall(env, from, 'dump');
     if (!data) return err(404, `no such page: ${from}`);
     const r = await roomCall(env, to, 'load', { data, keepHistory: move, createOnly: true });
-    if (move) await roomCall(env, from, 'delete', { reason: 'moved', to });
-    return json({ slug: to, meta: r.meta, url: url.origin + pathOf(to) });
+    let relinked = 0;
+    if (move) {
+      await roomCall(env, from, 'delete', { reason: 'moved', to });
+      relinked = await relink(env, from, to, user).catch(() => 0);
+    }
+    return json({ slug: to, meta: r.meta, url: url.origin + pathOf(to), relinked });
   }
 
   if (route === 'grep' && m === 'GET') {

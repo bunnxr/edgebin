@@ -56,6 +56,13 @@ export class Directory {
         return Response.json({ pages: await this.infos(!!body.all) });
       case 'count':
         return Response.json({ count: (await st.list({ prefix: 'i:', limit: 1 })).size });
+      case 'refs': {
+        // pages whose text mentions a name (to fix their links after a rename)
+        const q = String(body.q || '').toLowerCase();
+        const pages = (await this.infos(true)).slice(0, 5000);
+        const texts = await this.texts(pages.map((p) => p.slug));
+        return Response.json({ slugs: pages.filter((p) => (texts.get(p.slug) || '').toLowerCase().includes(q)).map((p) => p.slug) });
+      }
       case 'grep': {
         const q = String(body.q || '').toLowerCase();
         const limit = 200;

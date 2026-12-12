@@ -14,6 +14,7 @@ import { dirCall } from './rooms.js';
 import { legacyDump } from './migrate.js';
 import { serializeNote } from '../public/assets/doc.js';
 import { liveMethods, fromPage } from './room-live.js';
+import { applyEdit, diffBlocks } from './edit.js';
 
 const SAVE_MS = 1000; // a change reaches storage this long after typing
 const DIR_MS = 10_000; // max rate of page-list / search updates while typing
@@ -221,6 +222,7 @@ export class Room {
       switch (url.pathname) {
         case '/read': return json(await this.read(slug, body));
         case '/write': return json(await this.write(slug, body));
+        case '/edit': return json(await this.edit(slug, body));
         case '/history': await this.settle(); return json({ history: await store.history(this.pages, slug) });
         case '/delete': return json(await this.destroy(slug, body.reason || 'deleted', body.to));
         case '/dump': await this.settle(); await this.readPage(slug); return json({ data: await store.dump(this.pages, slug) });
@@ -244,6 +246,22 @@ export class Room {
       return { page: p, burned: true };
     }
     return { page: p };
+  }
+
+  // A small block-level edit (src/edit.js) from the MCP server. Open tabs get the same per-block
+  // changes a second editor would send, so nothing they are typing is replaced.
+  async edit(slug, { edit, author = '' }) {
+    const d = await this.load(slug);
+    if (d.kind !== 'note') throw fail(400, 'this page is code or plain text, not a note; replace it with write_note');
+    const r = applyEdit(d.blocks, edit);
+    const msgs = diffBlocks(d.blocks, r.blocks);
+    if (msgs.length) {
+      d.blocks = r.blocks;
+      for (const m of msgs) this.broadcast({ ...m, cid: 'api' });
+      this.touch(author || 'api');
+      await this.flush({ author });
+    }
+    return { slug, summary: r.summary, changed: msgs.length, lines: d.blocks.length };
   }
 
   // A write through the HTTP API (curl, restore, settings). Everyone connected gets the result.

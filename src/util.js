@@ -158,7 +158,7 @@ export function requireAuth(authed) {
 
 // ---------- slugs ----------
 
-const RESERVED = new Set(['api', 'raw', 'i', 'assets', '_', 'shell.html', 'robots.txt', 'favicon.ico']);
+const RESERVED = new Set(['api', 'mcp', 'raw', 'i', 'assets', '_', 'shell.html', 'robots.txt', 'favicon.ico']);
 
 // Page names: lowercase, a-z 0-9 . _ - and "/" for nested pages (notes/linux).
 export function normSlug(input) {

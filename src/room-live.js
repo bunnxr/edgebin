@@ -10,7 +10,7 @@ import { parseNote, cleanBlock, cleanOp, isNoteLang, xform, applyOp, noteToText,
 const HIST = 500; // ops kept to transform late code edits against
 const MAX_BLOCKS = 20000;
 
-const FIXED_COLORS = { bunnxr: '#7aa2f7', sanji: '#ff9e64', root: '#9ece6a' };
+const FIXED_COLORS = { bunnxr: '#7aa2f7', sanji: '#ff9e64', root: '#9ece6a', claude: '#d97757' };
 const COLORS = ['#bb9af7', '#7dcfff', '#e0af68', '#73daca', '#f7768e', '#9ece6a', '#ff9e64', '#7aa2f7'];
 function colorFor(name) {
   if (FIXED_COLORS[name]) return FIXED_COLORS[name];

@@ -6,6 +6,7 @@
 //   GET  /i/<id>.<ext>         image (R2, edge-cached, immutable)              -> src/images.js
 //   POST /  ·  PUT /<page>     curl shortcuts                                  -> src/cli.js
 //   /api/*                     JSON API + the live-editing WebSocket           -> src/api.js
+//   /mcp                       MCP server so Claude can read and edit notes    -> src/mcp.js
 //
 // Storage: each page lives in its own room (Durable Object, src/room.js); the directory
 // (src/directory.js) keeps the page list and search text; images are in R2.
@@ -13,6 +14,7 @@
 import { err, text, secure, isCli, HttpError } from './util.js';
 import { page } from './pages.js';
 import { api } from './api.js';
+import { mcp } from './mcp.js';
 import { cliCreate, cliPut } from './cli.js';
 import * as images from './images.js';
 
@@ -47,6 +49,7 @@ async function route(request, env, ctx) {
   }
   const readOnly = () => method === 'GET' || method === 'HEAD';
 
+  if (path === '/mcp') return mcp(request, env);
   if (path.startsWith('/api/')) return api(request, env, ctx, url, path.slice(5));
   if (path.startsWith('/i/')) return readOnly() ? images.serve(request, env, ctx, path.slice(3)) : err(405, 'method not allowed');
   if (path.startsWith('/raw/')) return readOnly() ? page(request, env, url, path.slice(5), 'raw') : err(405, 'method not allowed');

@@ -115,10 +115,15 @@ export async function moveOrCopy(kind, args, io) {
   const r = await api(kind, { method: 'POST', json: { from, to } });
   if (kind === 'move') { touchPages({ slug: from, deleted: true }); CACHE.drop(from); }
   touchPages(infoFrom(to, r.meta));
-  io.ok(`${kind === 'move' ? 'moved' : 'copied'} ~/${from} → `);
+  io.ok(`${kind === 'move' ? 'renamed' : 'copied'} ~/${from} → `);
   io.out(pageLink(to, '~/' + to));
+  if (r.relinked) io.dim(`updated links in ${r.relinked} other page${r.relinked === 1 ? '' : 's'}`);
   if (kind === 'move' && from === S.slug) go(to);
 }
+cmd('rename', {
+  usage: '<new name>', desc: 'rename this page; its web address changes too and links to it are updated', auth: true, prints: true, pal: true,
+  run: (a, io) => (a.length ? moveOrCopy('move', [a.join('-')], io) : io.err('usage: rename <new name>  (spaces become dashes)')),
+});
 cmd('mv', { usage: '[from] <to>', desc: 'rename a page (keeps history)', auth: true, prints: true, run: (a, io) => moveOrCopy('move', a, io) });
 cmd('cp', { usage: '[from] <to>', desc: 'duplicate a page', auth: true, prints: true, run: (a, io) => moveOrCopy('copy', a, io) });
 cmd('history log', {
