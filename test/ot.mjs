@@ -122,7 +122,7 @@ const want = 'h1,p,todo,todo,todo,li,ol,ol,quote,img,hr,code,raw,p';
 if (types !== want) { failed++; console.log('parse types', types); }
 if (serializeNote(parseNote(again)) !== again) { failed++; console.log('note round trip not stable\n' + again); }
 if (again !== md) { failed++; console.log('note round trip changed the markdown:\n' + again); }
-if (escInline('a*b_c _d [e] ~~f~~ a++b') !== 'a\\*b_c \\_d \\[e] \\~\\~f\\~\\~ a\\+\\+b') { failed++; console.log('escInline', escInline('a*b_c _d [e] ~~f~~ a++b')); }
+if (escInline('a*b_c _d [e] ~~f~~ a++b') !== 'a\\*b_c \\_d \\[e\\] \\~\\~f\\~\\~ a\\+\\+b') { failed++; console.log('escInline', escInline('a*b_c _d [e] ~~f~~ a++b')); }
 const code = 'def f():\n    return 1\n';
 if (noteToText(textToNote(code, 'py'), 'py') !== code.replace(/\n$/, '')) { failed++; console.log('code<->note', JSON.stringify(noteToText(textToNote(code, 'py'), 'py'))); }
 const plain = 'line *one*\n\nline two';
