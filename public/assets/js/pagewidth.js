@@ -76,7 +76,7 @@ cmd('width', {
     const a = (args[0] || '').toLowerCase();
     if (!a) {
       io.out(`page width: ${current() === 'full' ? 'full window' : current() + 'px'}${LS.get('set.width') ? '' : ' (default)'}`);
-      return io.dim('  width 1100 · width full · width reset — or drag the left / right edge of the page');
+      return io.dim('  width 1100 · width full · width reset, or drag the left or right edge of the page');
     }
     if (a === 'reset' || a === 'default') { saveWidth(null); return io.ok(`page width: ${DEFAULT}px (default)`); }
     if (a === 'full' || a === 'max') { saveWidth('full'); return io.ok('page width: full window'); }

@@ -94,7 +94,7 @@ const slugOf = (p) => {
   return s;
 };
 const ago = (ms) => (ms ? new Date(ms).toISOString() : '');
-const line = (p) => `${p.slug}${p.title && p.title !== p.slug ? ` — ${p.title}` : ''}  (updated ${ago(p.updated)}${p.vis === 'private' ? ', private' : ''})`;
+const line = (p) => `${p.slug}${p.title && p.title !== p.slug ? `: ${p.title}` : ''}  (updated ${ago(p.updated)}${p.vis === 'private' ? ', private' : ''})`;
 
 const handlers = {
   async list_notes(env, user, a) {

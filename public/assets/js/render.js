@@ -115,7 +115,7 @@ export function openLangMenu(x, y) {
     if (v === 'detect') {
       const got = await detectLang(currentText());
       if (!got) return toast('nothing to detect yet', 'err');
-      if (got === 'text' && S.doc?.kind === 'note') return toast('looks like plain notes — keeping note');
+      if (got === 'text' && S.doc?.kind === 'note') return toast('looks like plain notes, keeping note');
       if (got === lang) return toast(`looks like ${langLabel(got)} already`);
       toast(`detected ${langLabel(got)}`, 'ok');
       return LIVE.setLang(got);

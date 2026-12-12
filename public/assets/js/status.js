@@ -11,14 +11,14 @@ export function updateStatus() {
   const p = S.page;
   const m = p?.meta;
   const ls = LIVE.st.status;
-  const mode = TERM.isOpen() ? 'TERM' : ls === 'live' ? (canEdit() ? 'LIVE' : 'VIEW') : ls === 'offline' ? 'OFFLINE' : ls === 'connecting' ? 'SYNC' : 'VIEW';
+  const mode = TERM.isOpen() ? 'Term' : ls === 'live' ? (canEdit() ? 'Live' : 'View') : ls === 'offline' ? 'Offline' : ls === 'connecting' ? 'Sync' : 'View';
   const who = S.user || (S.token ? 'root' : '');
   status.replaceChildren(...[
     h('span', { class: 'mode m-' + mode.toLowerCase(), title: ls === 'offline' ? 'reconnecting… edits are kept and sent when back' : '' }, mode),
     h('span', null, '~/' + S.slug + (S.rev != null ? '@' + S.rev : '')),
     S.doc || m
       ? canEdit()
-        ? h('span', { class: 'langbtn click', title: 'language — click to change or detect', onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openLangMenu(r.left, r.top); } }, langLabel(S.doc?.lang || m.l))
+        ? h('span', { class: 'langbtn click', title: 'language: click to change or detect', onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openLangMenu(r.left, r.top); } }, langLabel(S.doc?.lang || m.l))
         : h('span', { class: 'hide-sm' }, langLabel(S.doc?.lang || m.l))
       : null,
     m ? h('span', { class: 'hide-sm' }, 'rev ' + m.r) : null,

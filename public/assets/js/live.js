@@ -105,7 +105,7 @@ export const LIVE = (() => {
           }
           ws.send('ping');
         }, 20000);
-        if (S.token && !m.you.user) logoutLocal('saved token was rejected — logged out');
+        if (S.token && !m.you.user) logoutLocal('saved token was rejected, so you were logged out');
         adopt(m, true);
         break;
       case 'snap':
@@ -259,10 +259,10 @@ export const LIVE = (() => {
     curT = setTimeout(() => send({ t: 'cur', cur }), 120);
   }
   function save() {
-    if (!send({ t: 'save' })) toast('offline — your edits will save when the connection is back', 'err');
+    if (!send({ t: 'save' })) toast('offline: your edits will save when the connection is back', 'err');
   }
   function setLang(lang) {
-    if (!send({ t: 'lang', lang })) toast('offline — try again in a moment', 'err');
+    if (!send({ t: 'lang', lang })) toast('offline, try again in a moment', 'err');
   }
   const unsent = () => st.pending.length > 0 || st.queue.length > 0;
 

@@ -23,7 +23,7 @@ export async function legacyDump(KV, slug) {
 
 // Moves up to `batch` pages per call (Workers limit sub-requests); returns where to continue.
 export async function migrateBatch(env, cursor, batch = 20) {
-  if (!env.KV) return { done: true, moved: 0, note: 'no KV binding — nothing to migrate' };
+  if (!env.KV) return { done: true, moved: 0, note: 'no KV binding, nothing to migrate' };
   const res = await env.KV.list({ prefix: 'p:', cursor: cursor || undefined, limit: batch });
   let moved = 0;
   for (const k of res.keys) {

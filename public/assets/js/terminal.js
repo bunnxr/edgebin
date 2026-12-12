@@ -18,7 +18,7 @@ export const TERM = (() => {
     ps1 = h('span', { class: 'ps1' });
     input = h('input', { spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', 'aria-label': 'terminal' });
     root = h('section', { class: 'term', hidden: true },
-      h('div', { class: 'term-bar' }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')), h('span', null, `${S.site} — sh`), h('button', { class: 'x', onclick: close }, 'esc ×')),
+      h('div', { class: 'term-bar' }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')), h('span', null, `${S.site} · sh`), h('button', { class: 'x', onclick: close }, 'esc ×')),
       out, h('div', { class: 'term-in' }, ps1, input));
     root.addEventListener('mousedown', (e) => { if (e.target === out || e.target === root) setTimeout(() => { if (!getSelection().toString()) input.focus(); }); });
     document.body.append(root);
@@ -37,7 +37,7 @@ export const TERM = (() => {
     if (!greeted) {
       greeted = true;
       const who = S.user || (S.token ? 'root' : '');
-      print([h('span', { class: 'acc' }, S.site), h('span', { class: 'dim' }, who ? ` — hi ${who}. type ` : ' — type '), h('span', { class: 'ok' }, 'help'), h('span', { class: 'dim' }, ' for commands, tab to complete, esc to close')]);
+      print([h('span', { class: 'acc' }, S.site), h('span', { class: 'dim' }, who ? `: hi ${who}. Type ` : ': type '), h('span', { class: 'ok' }, 'help'), h('span', { class: 'dim' }, ' for commands, tab to complete, esc to close')]);
       getPages();
     }
     if (focus) input.focus();
@@ -98,7 +98,7 @@ export const TERM = (() => {
     }
     const [name, ...args] = tokenize(line);
     const c = CMDS[name];
-    if (!c) return print(`${name}: command not found — try help`, 'err');
+    if (!c) return print(`${name}: command not found. Try help`, 'err');
     if (c.auth && !S.token) return print(`${name}: login required (run: login)`, 'err');
     try {
       await c.run(args, io);

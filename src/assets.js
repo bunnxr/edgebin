@@ -27,6 +27,7 @@ export const MODULES = [
   'js/undo.js',
   'js/tables.js',
   'js/html-paste.js',
+  'js/clipboard.js',
   'js/pagewidth.js',
   'js/prefs.js',
   'js/main.js',

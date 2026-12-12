@@ -84,12 +84,12 @@ export function dur(s) {
   return Math.round(s / 86400 / 30) + 'mo';
 }
 export function ago(ms) {
-  if (!ms) return '—';
+  if (!ms) return '-';
   const s = (Date.now() - ms) / 1000;
   if (s < 0) return 'in ' + dur(-s);
   return s < 30 ? 'just now' : dur(s) + ' ago';
 }
-export const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString() : '—');
+export const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString() : '-');
 
 export function normSlug(input) {
   let s = String(input || '').trim().toLowerCase().replace(/\s+/g, '-').replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '');

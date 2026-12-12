@@ -51,7 +51,7 @@ cmd('ls ll', {
     io.dim(`${pad('vis', 9)}${pad('lang', 9)}${pad('rev', 5)}${pad('size', 9)}${pad('by', 9)}${pad('updated', 10)}page`);
     for (const p of pages) {
       io.out([h('span', { class: p.vis === 'public' ? 'ok' : p.vis === 'private' ? 'err' : 'warn' }, pad(p.vis, 9)),
-        pad(langLabel(p.lang), 9), pad(p.rev, 5), pad(fmtSize(p.size), 9), h('span', { class: 'cy' }, pad(p.author || '—', 9)), h('span', { class: 'dim' }, pad(ago(p.updated), 10)), pageLink(p.slug),
+        pad(langLabel(p.lang), 9), pad(p.rev, 5), pad(fmtSize(p.size), 9), h('span', { class: 'cy' }, pad(p.author || '-', 9)), h('span', { class: 'dim' }, pad(ago(p.updated), 10)), pageLink(p.slug),
         p.title ? h('span', { class: 'dim' }, '  ' + p.title) : '', p.expires ? h('span', { class: 'warn' }, '  exp ' + ago(p.expires)) : '', p.burn ? h('span', { class: 'err' }, '  burn') : '']);
     }
     io.dim(`${pages.length} page${pages.length === 1 ? '' : 's'}`);

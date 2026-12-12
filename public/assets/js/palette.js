@@ -175,8 +175,8 @@ export const PAL = (() => {
       if (tab === 'choose') return list.append(h('li', { class: 'pal-empty' }, 'no match'));
       list.append(h('li', { class: 'pal-empty' },
         tab === 'pages' || tab === 'all'
-          ? (q ? ['no match — ', h('kbd', null, 'shift+enter'), ` creates ~/${normSlug(q) || '?'}`] : S.pages ? 'no pages yet' : 'loading…')
-          : tab === 'images' ? (S.images ? 'no images yet — paste one into a page' : 'loading…') : 'no match'));
+          ? (q ? ['no match. Press ', h('kbd', null, 'shift+enter'), ` to create ~/${normSlug(q) || '?'}`] : S.pages ? 'no pages yet' : 'loading…')
+          : tab === 'images' ? (S.images ? 'no images yet. Paste one into a page' : 'loading…') : 'no match'));
     }
   }
   function mark() {
@@ -215,7 +215,7 @@ export const PAL = (() => {
 
 export async function createPage(name) {
   const slug = name ? normSlug(name) : randomSlug();
-  if (!slug) return toast('invalid page name — use a-z 0-9 . _ - /', 'err');
+  if (!slug) return toast('invalid page name: use a-z 0-9 . _ - /', 'err');
   await go(slug);
   if (!S.token && slug !== 'index') {
     TERM.open();

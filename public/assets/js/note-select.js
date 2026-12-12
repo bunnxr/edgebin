@@ -1,10 +1,10 @@
 // Selecting across several lines of a note. Each line is its own editable box, and browsers keep a
-import { go } from './nav.js';
-import { copy } from './core.js';
 // selection inside one box. So when a drag leaves the line it started in (or ctrl+a is pressed on
 // an already-selected line), every line briefly stops being editable and the browser's normal
-// selection can cover as much as you like. On that selection:
-//   ctrl+c copy · ctrl+x cut · Backspace/Delete remove · typing replaces · Esc/arrows/click: back to editing
+// selection can cover as much as you like. It starts by dragging, shift+click, shift+arrows past the
+// edge of a line, or ctrl+a twice. On that selection:
+//   ctrl+c copy · ctrl+x cut · ctrl+v paste over it · Backspace/Delete remove · typing replaces
+//   shift+arrows / shift+click extend it · Esc, arrows or a click: back to editing
 // Used by the note editor (note.js), which passes in its helpers as N.
 
 import * as DOC from '../doc.js';
@@ -45,8 +45,22 @@ export function attachMultiSelect(N) {
   // ---- dragging from one line into another
   list.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (multi) exit();
     const blk = e.target.closest('.blk');
+    if (e.shiftKey && blk && !e.target.closest('input, button, .imgtools')) {
+      // shift+click on another line selects everything from the caret to the click
+      const sel = getSelection();
+      const from = sel.rangeCount && list.contains(sel.anchorNode) ? blkOf(sel.anchorNode) : null;
+      if (multi || (from && from !== blk)) {
+        const a = [sel.anchorNode, sel.anchorOffset];
+        const p = pointAt(e.clientX, e.clientY);
+        e.preventDefault();
+        enter();
+        if (p) sel.setBaseAndExtent(a[0], a[1], p[0], p[1]);
+        down = null;
+        return;
+      }
+    }
+    if (multi) exit();
     if (!blk || e.target.closest('input, img, button, a, .imgtools')) return (down = null);
     down = { x: e.clientX, y: e.clientY, blk };
   });
@@ -103,22 +117,18 @@ export function attachMultiSelect(N) {
     // trim the tail of the first line and the head of the last
     const t0 = N.txtOf(sEl);
     const t1 = N.txtOf(eEl);
+    // the selected part of a line (empty when the selection only touches its edge)
+    const partOf = (t) => {
+      const rr = document.createRange();
+      rr.selectNodeContents(t);
+      if (r.compareBoundaryPoints(Range.START_TO_START, rr) > 0) rr.setStart(r.startContainer, r.startOffset);
+      if (r.compareBoundaryPoints(Range.END_TO_END, rr) < 0) rr.setEnd(r.endContainer, r.endOffset);
+      return rr;
+    };
     let keepFirst = texty(first) && t0;
-    if (keepFirst) {
-      const rr = document.createRange();
-      if (t0.contains(r.startContainer)) rr.setStart(r.startContainer, r.startOffset);
-      else rr.setStart(t0, 0);
-      rr.setEnd(t0, t0.childNodes.length);
-      rr.deleteContents();
-    }
+    if (keepFirst) partOf(t0).deleteContents();
     let keepLast = texty(last) && t1 && last !== first;
-    if (keepLast) {
-      const rr = document.createRange();
-      rr.setStart(t1, 0);
-      if (t1.contains(r.endContainer)) rr.setEnd(r.endContainer, r.endOffset);
-      else rr.setEnd(t1, t1.childNodes.length);
-      rr.deleteContents();
-    }
+    if (keepLast) partOf(t1).deleteContents();
     // everything strictly between goes, and non-text ends (images, dividers) go too
     for (const el of els.slice(i0 + 1, i1)) N.removeBlock(el.dataset.id);
     if (!keepLast && last !== first) N.removeBlock(last.id);
@@ -138,7 +148,15 @@ export function attachMultiSelect(N) {
     if (!multi) return;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
-    if (mod && k === 'c') return; // the browser copies the selection
+    if (mod && k === 'c') return; // the copy handler in note.js fills the clipboard
+    if (mod && k === 'v') { deleteSelection(); return; } // the caret lands where the selection was, and the paste goes there
+    if (e.shiftKey && !mod && /^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key)) {
+      e.preventDefault();
+      const fwd = e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'End';
+      const unit = e.key === 'Home' || e.key === 'End' ? 'lineboundary' : e.key.endsWith('Up') || e.key.endsWith('Down') ? 'line' : 'character';
+      try { getSelection().modify('extend', fwd ? 'forward' : 'backward', unit); } catch {}
+      return;
+    }
     if (mod && k === 'a') { e.preventDefault(); return selectAllFrom(list.querySelector('.txt')); }
     if (mod && k === 'x') { e.preventDefault(); document.execCommand('copy'); return deleteSelection(); }
     if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); return deleteSelection(); }
@@ -171,5 +189,48 @@ export function attachMultiSelect(N) {
     ]);
   }, true);
 
-  return { selectAllFrom, isActive: () => multi, exit };
+  // shift+arrow in a line: inside the line the browser handles it; at its edge the selection moves
+  // on into the next line (returns true when it did)
+  function extendAcross(txt, fwd, unit) {
+    const sel = getSelection();
+    if (!sel.rangeCount || !txt.contains(sel.focusNode)) return false;
+    const f = document.createRange();
+    f.setStart(sel.focusNode, sel.focusOffset);
+    const before = document.createRange();
+    before.selectNodeContents(txt);
+    before.setEnd(sel.focusNode, sel.focusOffset);
+    const off = before.toString().length;
+    let edge;
+    if (unit === 'character') edge = fwd ? off >= txt.textContent.length : off === 0;
+    else {
+      const rc = f.getClientRects()[0] || f.getBoundingClientRect();
+      const box = txt.getBoundingClientRect();
+      const lh = parseFloat(getComputedStyle(txt).lineHeight) || 24;
+      edge = !rc || !rc.height ? true : fwd ? box.bottom - rc.bottom < lh * 0.8 : rc.top - box.top < lh * 0.8;
+    }
+    if (!edge) return false;
+    const els = [...list.querySelectorAll(':scope > .blk')];
+    const i = els.indexOf(blkOf(txt));
+    const next = els[i + (fwd ? 1 : -1)];
+    if (!next) return false;
+    const a = [sel.anchorNode, sel.anchorOffset];
+    const z = [sel.focusNode, sel.focusOffset];
+    enter();
+    sel.setBaseAndExtent(a[0], a[1], z[0], z[1]);
+    const prev = [sel.focusNode, sel.focusOffset];
+    try {
+      sel.modify('extend', fwd ? 'forward' : 'backward', unit);
+      // from the very edge of a line the first step only crosses the line break: take one more
+      if (unit === 'line' && !sel.toString().trim()) sel.modify('extend', fwd ? 'forward' : 'backward', unit);
+    } catch {}
+    if (sel.focusNode === prev[0] && sel.focusOffset === prev[1]) {
+      // the browser couldn't move: take the whole next line
+      const t = N.txtOf(next) || next;
+      if (fwd) sel.extend(t, t.childNodes.length);
+      else sel.extend(t, 0);
+    }
+    return true;
+  }
+
+  return { selectAllFrom, isActive: () => multi, exit, extendAcross, deleteSelection };
 }

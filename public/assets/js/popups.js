@@ -118,11 +118,11 @@ window.addEventListener('blur', closeCtx);
 
 export function startEdit() {
   if (canEdit() && ED) return ED.focus();
-  if (S.rev != null) return toast('this is an old revision — use "restore" or open the latest', 'err');
-  if (S.page?.meta?.b) return toast('burn-after-read pages are read-only — run "set burn off" to edit', 'err');
+  if (S.rev != null) return toast('this is an old revision. Run "restore" or open the latest', 'err');
+  if (S.page?.meta?.b) return toast('burn-after-read pages are read-only. Run "set burn off" to edit', 'err');
   if (!S.token && S.slug !== 'index') {
     TERM.open();
-    TERM.print('edit: log in to edit this page (the main page is open to everyone) — run `login`', 'warn');
+    TERM.print('edit: log in to edit this page (the main page is open to everyone). Run `login`', 'warn');
     return;
   }
   if (LIVE.st.status !== 'live') return toast('connecting… try again in a second');

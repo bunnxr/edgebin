@@ -61,7 +61,7 @@ async function save(k, v, everyone, io) {
   if (!everyone) {
     LS.set('set.' + k, v);
     applyPrefs();
-    return io.ok(`${NAMES[k]}: ${label} — this browser`);
+    return io.ok(`${NAMES[k]}: ${label} (this browser)`);
   }
   if (!S.token) {
     applyPrefs();
@@ -73,7 +73,7 @@ async function save(k, v, everyone, io) {
     LS.set('gset', JSON.stringify(global));
     LS.set('set.' + k, null); // so the new site-wide choice shows here too
     applyPrefs();
-    io.ok(`${NAMES[k]}: ${label} — everyone`);
+    io.ok(`${NAMES[k]}: ${label} (everyone)`);
   } catch (e) {
     applyPrefs();
     io.err(`${NAMES[k]}: ${e.message}`);
@@ -101,7 +101,7 @@ function listChoices(k, io) {
     const tags = [v === cur ? 'current' : '', v === global[k] ? 'everyone' : ''].filter(Boolean).join(', ');
     io.out([h('span', { class: 'ok' }, String(i + 1).padStart(3) + '  '), h('span', { class: v === cur ? 'cmd' : '' }, label.padEnd(20)), h('span', { class: 'dim' }, desc), tags ? h('span', { class: 'cy' }, `  ← ${tags}`) : '']);
   });
-  if (local) io.dim(`     ${NAMES[k]} reset — forget this browser's choice and follow the site-wide one`);
+  if (local) io.dim(`     ${NAMES[k]} reset: forget this browser's choice and follow the site-wide one`);
 }
 
 // `caret` / `font`            list the choices, ask for a number, then ask where to apply it
@@ -121,7 +121,7 @@ async function runSetting(k, args, io) {
   if (arg) {
     const n = Number(arg);
     const v = Number.isInteger(n) && LISTS[k][n - 1] ? LISTS[k][n - 1][0] : LISTS[k].find(([x, label]) => x === arg.toLowerCase() || label.toLowerCase() === arg.toLowerCase())?.[0];
-    if (!v) return io.err(`unknown ${NAMES[k]}: ${arg} — try: ${LISTS[k].map(([x]) => x).join(', ')}`);
+    if (!v) return io.err(`unknown ${NAMES[k]}: ${arg}. Try: ${LISTS[k].map(([x]) => x).join(', ')}`);
     return pick(v);
   }
   listChoices(k, io);

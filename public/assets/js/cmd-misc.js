@@ -81,12 +81,12 @@ cmd('stat info', {
     const m = d.meta || {};
     const row = (k, v, cls) => io.out([h('span', { class: 'dim' }, pad(k, 10)), h('span', { class: cls || '' }, String(v))]);
     row('page', '~/' + r.slug);
-    row('title', m.t || '—');
+    row('title', m.t || '-');
     row('lang', langLabel(S.doc && here ? S.doc.lang : m.l));
     row('vis', m.v, m.v === 'public' ? 'ok' : m.v === 'private' ? 'err' : 'warn');
     row('rev', m.r + (m.latest ? ` of ${m.latest}` : ''));
     row('size', `${fmtSize(m.s || 0)} · ${d.content.split('\n').length} lines`);
-    row('edited by', m.a || '—');
+    row('edited by', m.a || '-');
     row('created', fmtDate(m.c));
     row('updated', `${fmtDate(m.u)} (${ago(m.u)})`);
     row('expires', m.x ? `${fmtDate(m.x)} (${ago(m.x)})` : 'never');
@@ -119,7 +119,7 @@ cmd('login', {
       if (!who.authed) {
         S.token = prevTok;
         if (who.configured) io.err(`login: that token doesn't match any user (the worker has tokens for: ${(who.users || []).join(', ')})`);
-        else io.err('login: the worker has no user tokens — add Secrets named TOKEN_BUNNXR and TOKEN_SANJI (Settings → Variables and Secrets), then deploy');
+        else io.err('login: the worker has no user tokens. Add Secrets named TOKEN_BUNNXR and TOKEN_SANJI (Settings → Variables and Secrets), then deploy');
         if (who.tooShort?.length) io.err(`login: ignored because shorter than 8 characters: ${who.tooShort.join(', ')}`);
         return;
       }
@@ -128,7 +128,7 @@ cmd('login', {
       LS.set('user', S.user);
       S.pages = null;
       S.images = null;
-      io.ok(`logged in as ${S.user} — token kept in this browser (logout to forget it)`);
+      io.ok(`logged in as ${S.user}. The token stays in this browser until you run logout`);
       if (S.needAuth || S.burnGate || S.notFound) await loadPage();
       TERM.setPs1();
       render();
@@ -157,7 +157,7 @@ cmd('whoami', {
     if (w.authed && w.user && w.user !== S.user) { S.user = w.user; LS.set('user', w.user); TERM.setPs1(); updateStatus(); }
     io.out(w.authed
       ? [h('span', { class: 'ok' }, w.user || 'root'), h('span', { class: 'dim' }, ` @ ${w.site} · uploads up to ${w.maxUploadMB} MB`)]
-      : [h('span', { class: 'warn' }, 'guest'), h('span', { class: 'dim' }, ` — the main page is open to you (images up to ${w.guestUploadMB} MB) · run login to edit other pages`)]);
+      : [h('span', { class: 'warn' }, 'guest'), h('span', { class: 'dim' }, `: the main page is open to you (images up to ${w.guestUploadMB} MB). Run login to edit other pages`)]);
   },
 });
 cmd('who', {
@@ -200,7 +200,7 @@ cmd('migrate', {
       cursor = r.cursor;
     }
     S.pages = null;
-    io.ok(`done — ${total} page(s) now live in rooms. You can remove the KV binding from wrangler.toml and deploy.`);
+    io.ok(`done: ${total} page(s) now live in rooms. You can remove the KV binding from wrangler.toml and deploy.`);
   },
 });
 cmd('export', {

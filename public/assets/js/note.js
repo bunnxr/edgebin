@@ -15,6 +15,7 @@ import { TERM } from './terminal.js';
 import { cmd } from './registry.js';
 import { noteHistory, sameBlock } from './undo.js';
 import { htmlToBlocks, looksLikeCode } from './html-paste.js';
+import { selectedBlocks, writeClipboard, readClipboard } from './clipboard.js';
 
 const URL_RE = /https?:\/\/\S/i;
 
@@ -501,6 +502,12 @@ export function mountNote(doc, editable) {
         return;
       }
       if (e.key === ' ' && !mod && shortcut(b, txt)) { e.preventDefault(); return; }
+      if (e.shiftKey && !mod && /^Arrow(Up|Down|Left|Right)$/.test(e.key)) {
+        // past the edge of this line the selection carries on into the next ones
+        const fwd = e.key === 'ArrowDown' || e.key === 'ArrowRight';
+        if (MS?.extendAcross(txt, fwd, e.key.endsWith('Up') || e.key.endsWith('Down') ? 'line' : 'character')) e.preventDefault();
+        return;
+      }
       if (e.key === 'ArrowUp' && onFirstLine(txt)) { const p = prevOf(b.id); if (p) { e.preventDefault(); focusBlock(p.id, 'end'); } return; }
       if (e.key === 'ArrowDown' && onLastLine(txt)) { const n = nextOf(b.id); if (n) { e.preventDefault(); focusBlock(n.id, 0); } return; }
       if (e.key === 'ArrowLeft' && atStart(txt)) { const p = prevOf(b.id); if (p) { e.preventDefault(); focusBlock(p.id, 'end'); } return; }
@@ -527,6 +534,13 @@ export function mountNote(doc, editable) {
         e.preventDefault();
         insertImages(files, b ? insertionPoint(b) : blocks[blocks.length - 1]?.id || null);
         return;
+      }
+      // copied from edgebin: blocks come back exactly as they were (types, checkboxes, links, images)
+      const own = !plainNext && b && b.t !== 'code' && b.t !== 'raw' ? readClipboard(e.clipboardData) : null;
+      if (own) {
+        e.preventDefault();
+        if (own.inline && DOC.TEXTY.has(b.t)) return pasteInline(b, own.blocks[0].x);
+        return pasteBlocks('', b, own.blocks);
       }
       const text = (e.clipboardData?.getData('text/plain') || '').replace(/\r\n?/g, '\n');
       const html = plainNext ? '' : e.clipboardData?.getData('text/html') || '';
@@ -723,7 +737,7 @@ export function mountNote(doc, editable) {
     }
     if (replace && byId.has(b.id)) removeBlock(b.id);
     if (code && empty) {
-      toast(`looks like ${langLabel(lang)} — switched this page to ${langLabel(lang)}`, 'ok');
+      toast(`looks like ${langLabel(lang)}, so this page is now ${langLabel(lang)}`, 'ok');
       LIVE.setLang(lang);
       return;
     }
@@ -909,8 +923,27 @@ export function mountNote(doc, editable) {
     insertImages(files, at);
   }
 
-  // selecting across lines (drag from one line into another, or ctrl+a twice)
+  // selecting across lines (drag, shift+arrows, shift+click, or ctrl+a twice)
   const MS = editable ? attachMultiSelect({ list, byId, txtOf, removeBlock, mergeInto, commit, focusBlock }) : null;
+
+  // copy and cut keep everything: block types, checkboxes, indents, code language, links, images
+  function onCopy(e, cut) {
+    const sel = getSelection();
+    if (!sel.rangeCount || sel.isCollapsed || !root.isConnected) return;
+    const range = sel.getRangeAt(0);
+    if (!list.contains(range.commonAncestorContainer)) return;
+    const n = range.startContainer;
+    const inPre = (n.nodeType === 1 ? n : n.parentElement)?.closest('pre.txt');
+    if (inPre && inPre.contains(range.endContainer)) return; // inside one code block: plain text is right
+    const picked = selectedBlocks(list, byId, txtOf, range);
+    if (!writeClipboard(e.clipboardData, picked, sel.toString())) return;
+    e.preventDefault();
+    if (!cut || !editable) return;
+    if (MS?.isActive()) MS.deleteSelection();
+    else document.execCommand('delete');
+  }
+  document.addEventListener('copy', (e) => onCopy(e, false));
+  document.addEventListener('cut', (e) => onCopy(e, true));
 
   return {
     kind: 'note', el: root, editable, remote, showPeers: showPeersHere,

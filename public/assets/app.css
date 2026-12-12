@@ -49,8 +49,9 @@ html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg);
   color: var(--fg);
-  font: 16px/1.65 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  font: 16px/1.65 var(--sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 :root {
   --mono: ui-monospace, 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
@@ -431,7 +432,7 @@ input[type='checkbox']:checked {
 .note.editable .blk.t-p .txt.is-empty:focus::before { content: 'Type, paste or drop an image…  "- " list · "[] " checklist · "# " heading'; }
 /* the empty page keeps one hint, focused or not, so nothing jumps when the caret appears */
 .note.blank .blk:first-child .txt.is-empty::before,
-.note.blank.editable .blk.t-p:first-child .txt.is-empty:focus::before { content: 'Start typing — paste text, code or screenshots. Everyone here sees it live.'; }
+.note.blank.editable .blk.t-p:first-child .txt.is-empty:focus::before { content: 'Start typing. Paste text, code or screenshots; everyone here sees it live.'; }
 .note.editable .blk.t-todo .txt.is-empty:focus::before { content: 'To-do'; }
 .note.editable .blk.t-li .txt.is-empty:focus::before, .note.editable .blk.t-ol .txt.is-empty:focus::before { content: 'List item'; }
 .note.editable .blk.t-h1 .txt.is-empty:focus::before, .note.editable .blk.t-h2 .txt.is-empty:focus::before, .note.editable .blk.t-h3 .txt.is-empty:focus::before { content: 'Heading'; }
@@ -819,7 +820,7 @@ body.fxc .term-in input:not([type='password']) { caret-color: transparent; }
   .note .txt.is-empty::before { float: none; position: absolute; left: 0; right: 0; top: 0; height: auto; overflow: hidden; text-overflow: ellipsis; }
   .note.editable .blk.t-p .txt.is-empty:focus::before { content: 'Type, paste or drop an image…'; }
   .note.blank .blk:first-child .txt.is-empty::before,
-  .note.blank.editable .blk.t-p:first-child .txt.is-empty:focus::before { content: 'Start typing — everyone here sees it live.'; }
+  .note.blank.editable .blk.t-p:first-child .txt.is-empty:focus::before { content: 'Start typing. Everyone here sees it live.'; }
 }
 
 /* ---------------------------------------------------------------- page width grips (js/pagewidth.js): invisible */
@@ -836,3 +837,123 @@ body.pageresizing, body.pageresizing * { cursor: ew-resize !important; user-sele
 .note .blk.t-p:not(:only-child) > .txt.is-empty { height: 0.75em; overflow: visible; }
 .blk .txt sup, .prose sup { font-size: 0.7em; line-height: 0; vertical-align: super; }
 .blk .txt sup a, .prose sup a { text-decoration: none; }
+
+/* ================================================================ unslop pass
+   Direction: a notebook kept at the prompt. Calm, exact, a little terminal-dry.
+   Notes in Inter, chrome in mono. Palette unchanged: depth comes from one raised step and hairlines.
+   Scale: 4px grid · radius 8 controls, 12 cards, 16 panels · weights 400/500/600 · ease-out 120/180ms. */
+:root {
+  --raise: color-mix(in srgb, var(--fg-strong) 3%, var(--bg));
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+* { scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; border-radius: 4px; }
+button, .btn, .ib, .actions a, .pal-item, .ctxmenu button, a { transition: color 0.12s var(--ease), background-color 0.12s var(--ease), border-color 0.12s var(--ease), opacity 0.12s var(--ease); }
+.meta, .status, .pagehead { font-variant-numeric: tabular-nums; }
+
+/* header: a flat caret mark and the name, nothing glowing */
+.top { padding: 24px 24px 8px; gap: 16px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 600 18px/1 var(--sans); letter-spacing: -0.01em; opacity: 1; }
+.brand::before { content: ''; flex: none; width: 4px; height: 16px; border-radius: 1px; background: var(--accent); }
+.icons { flex: none; gap: 4px; }
+.ib { width: 32px; height: 32px; border-radius: 8px; }
+.ib svg { width: 16px; height: 16px; stroke-width: 1.5; }
+.ib.user { width: 28px; height: 28px; margin-left: 8px; border-width: 1.5px; }
+.ib.user svg { width: 14px; height: 14px; }
+
+/* page head: the path is the prompt, details are quiet text */
+.pagehead { margin: 24px 0 24px; padding-bottom: 12px; border-bottom: 1px solid var(--line); gap: 8px 16px; font-size: 12px; }
+.crumbs { font-size: 13px; }
+.meta { gap: 4px 12px; flex-wrap: wrap; }
+.meta > span { display: inline-flex; align-items: center; gap: 6px; }
+.meta > span + span::before { content: '·'; margin-right: 12px; color: var(--faint); }
+.meta [class^='vis-']::after { content: ''; order: -1; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.meta [class^='vis-'] { flex-direction: row; }
+.meta [class^='vis-']::before { order: -2; }
+.actions { gap: 16px; }
+.peers { gap: 12px; }
+.peer { gap: 6px; padding: 0; border: 0; background: none; color: var(--fg); font-size: 12px; }
+.peer.you { color: var(--muted); }
+.banner { border-radius: 8px; border-color: var(--line); padding: 8px 12px; }
+
+/* reading and writing */
+.note, .prose { font-size: 16px; line-height: 1.7; }
+.prose h1, .prose h2, .prose h3, .blk.t-h1 .txt, .blk.t-h2 .txt, .blk.t-h3 .txt { font-weight: 600; letter-spacing: -0.02em; }
+.prose h1, .blk.t-h1 .txt { font-size: 1.875em; }
+.prose h2, .blk.t-h2 .txt { font-size: 1.4em; }
+.prose h3, .blk.t-h3 .txt { font-size: 1.15em; }
+.blk .txt b, .blk .txt strong, .prose b, .prose strong { font-weight: 600; }
+.blk.t-h1 { margin: 1.5em 0 0.4em; }
+.blk.t-h2 { margin: 1.25em 0 0.35em; }
+.blk.t-h3 { margin: 1.1em 0 0.3em; }
+.blk .bul, .blk .num { min-width: 1.25em; }
+.blk .bul::before { content: ''; display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); vertical-align: 0.3em; }
+.blk.t-quote, .prose blockquote { border-left: 2px solid var(--line2); padding-left: 16px; color: var(--muted); margin: 0.6em 0; }
+.blk .txt code, .prose code { background: var(--raise); border: 1px solid var(--line); padding: 0.1em 0.4em; border-radius: 4px; color: var(--fg-strong); font-size: 0.86em; }
+.blk .txt mark, .prose mark { background: color-mix(in srgb, var(--yellow) 22%, transparent); padding: 0 2px; border-radius: 2px; }
+a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent); }
+a:hover { text-decoration-color: currentColor; }
+.blk.t-code pre.txt, .blk.t-raw pre.txt, pre.codeblock, .codeview { background: var(--raise); border-radius: 12px; font-weight: 400; }
+pre.codeblock code, .codeview { font-weight: 400; }
+.prose img, .blk.t-img img { border-radius: 12px; }
+.blk.t-hr hr, .prose hr { border-top: 1px solid var(--line); }
+.prose table { border-radius: 4px; }
+.prose th { background: var(--raise); text-align: left; font-weight: 500; }
+.prose th, .prose td { padding: 8px 16px; border-color: var(--line); }
+
+/* controls: the primary action is the brightest thing in the chrome */
+.btn { font: 500 12px var(--mono); padding: 8px 16px; border-radius: 8px; background: transparent; border-color: var(--line2); }
+.btn:hover { border-color: var(--muted); color: var(--fg-strong); }
+.btn.primary { background: var(--fg-strong); border-color: var(--fg-strong); color: var(--bg); }
+.btn.primary:hover { background: color-mix(in srgb, var(--fg-strong) 85%, var(--bg)); color: var(--bg); }
+.settings input[type='text'], .settings select { border-radius: 8px; padding: 8px 12px; background: var(--raise); }
+input[type='checkbox']:not(:disabled):active { transform: scale(0.94); }
+
+/* floating surfaces: one raised step, a hairline, a small neutral shadow, a plain scrim */
+.modal-back, .pal-back { backdrop-filter: none; background: rgba(0, 0, 0, 0.6); }
+.modal, .pal, .ctxmenu, .toast { background: var(--raise); border: 1px solid var(--line2); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.modal-body { background: var(--bg); border-radius: 0 0 15px 15px; }
+.modal { border-radius: 16px; animation-duration: 0.16s; }
+.ctxmenu { border-radius: 12px; padding: 4px; animation-duration: 0.12s; }
+.ctxmenu button { border-radius: 8px; padding: 8px 12px; }
+.toast { border-radius: 12px; padding: 8px 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); border-left: 2px solid var(--accent); }
+.toast.ok { border-left-color: var(--green); }
+.toast.err { border-left-color: var(--red); }
+
+/* palette */
+.pal { top: 12vh; border-radius: 16px; }
+.pal-in { padding: 16px 16px 8px 20px; }
+.pal-in input, .pal-verb { font-size: 16px; }
+.pal-verb { font-weight: 500; }
+.pal-tabs { padding: 8px 20px 12px; }
+.pal-tab { border-radius: 8px; }
+.pal-list { padding: 8px; }
+.pal-item { border-radius: 8px; padding: 8px 12px; font-weight: 500; }
+.pal-item.on { background: var(--panel2); box-shadow: none; }
+
+/* terminal: no window dots, no blur */
+.term { background: var(--raise); backdrop-filter: none; border-top: 1px solid var(--line2); border-radius: 16px 16px 0 0; box-shadow: none; }
+.term-bar { padding: 8px 16px; }
+.term-bar .dots { display: none; }
+.term-in { padding: 4px 16px 12px; }
+
+/* empty states */
+.empty { padding: 64px 0; }
+.empty .big { font: 500 20px/1.3 var(--sans); letter-spacing: -0.01em; color: var(--fg-strong); margin-bottom: 8px; }
+
+/* status bar */
+.status { padding: 0 16px; }
+.status .mode { font-weight: 500; letter-spacing: 0; font-size: 11.5px; }
+
+/* one short fade when a page opens */
+@keyframes fadein { from { opacity: 0; } }
+main { animation: fadein 0.18s var(--ease); }
+@media (prefers-reduced-motion: reduce) { main, .modal, .ctxmenu, .toast { animation: none; } }
+@media (max-width: 640px) { .top { padding: 16px 16px 4px; gap: 8px; } .icons { gap: 0; } .ib.user { margin-left: 4px; } .pal { top: 8vh; } .note, .prose { font-size: 16px; } }
+
+/* page head, tidied: details in one run, people on their own line */
+.meta { gap: 4px 8px; }
+.meta > span + span::before { margin-right: 0; }
+.meta [class^='vis-'] { font-weight: 400; }
+.pagehead .peers { order: 3; flex-basis: 100%; margin-top: 4px; }

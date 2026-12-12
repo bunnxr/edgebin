@@ -31,7 +31,7 @@ import { applyPrefs, loadGlobalPrefs } from './prefs.js';
   if (S.token) {
     api('whoami').then((w) => {
       if (!w.authed) {
-        logoutLocal('saved token was rejected — logged out');
+        logoutLocal('saved token was rejected, so you were logged out');
         LIVE.reconnect();
       } else if (w.user && w.user !== S.user) {
         S.user = w.user;
