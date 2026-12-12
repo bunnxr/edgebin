@@ -1,11 +1,11 @@
 :root,
 [data-theme='dark'] {
-  --bg: #0a0c10;
-  --bg2: #10131a;
-  --panel: #161a22;
-  --panel2: #1c212b;
-  --line: #252b37;
-  --line2: #323a4a;
+  --bg: #050609;
+  --bg2: #050609;
+  --panel: #050609;
+  --panel2: #080c1f;
+  --line: #1c2030;
+  --line2: #1c2030;
   --fg: #c9d1e0;
   --fg-strong: #e8ecf4;
   --muted: #7d8699;
@@ -19,7 +19,7 @@
   --cyan: #7dcfff;
   --orange: #ff9e64;
   --sel: rgba(122, 162, 247, 0.16);
-  --shadow: 0 0 0 1px rgba(255, 255, 255, 0.03), 0 20px 60px rgba(0, 0, 0, 0.55), 0 0 80px rgba(122, 162, 247, 0.05);
+  --shadow: none;
 }
 [data-theme='light'] {
   --bg: #fbfbfa;
@@ -103,7 +103,7 @@ kbd {
   cursor: pointer;
   padding: 0;
 }
-.ib:hover { color: var(--fg-strong); background: var(--panel); }
+.ib:hover { color: var(--fg-strong); background: var(--panel2); }
 .ib svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .ib.user { border: 1.5px solid currentColor; border-radius: 50%; width: 26px; height: 26px; margin-left: 4px; }
 .ib.user svg { width: 15px; height: 15px; }
