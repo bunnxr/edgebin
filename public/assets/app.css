@@ -1,17 +1,19 @@
 :root,
 [data-theme='dark'] {
-  --bg: #050609;
-  --bg2: #050609;
-  --panel: #050609;
-  --panel2: #080c1f;
-  --line: #1c2030;
-  --line2: #1c2030;
-  --fg: #c9d1e0;
-  --fg-strong: #e8ecf4;
-  --muted: #7d8699;
-  --faint: #4b5366;
+  /* charcoal, not black, with off-white text: about 13:1 for body text, 16:1 for headings, 7.6:1 for
+     secondary text. Pure white on pure black glares and smears for many eyes (halation). */
+  --bg: #121418;
+  --bg2: #15181d;
+  --panel: #121418;
+  --panel2: #1e222a;
+  --line: #262a33;
+  --line2: #30353f;
+  --fg: #d6dae2;
+  --fg-strong: #eceef2;
+  --muted: #a0a7b4;
+  --faint: #717a8a;
   --accent: #7aa2f7;
-  --link: #6d8ee0;
+  --link: #86a6ee;
   --green: #9ece6a;
   --yellow: #e0af68;
   --red: #f7768e;
@@ -844,6 +846,7 @@ body.pageresizing, body.pageresizing * { cursor: ew-resize !important; user-sele
    Scale: 4px grid · radius 8 controls, 12 cards, 16 panels · weights 400/500/600 · ease-out 120/180ms. */
 :root {
   --raise: color-mix(in srgb, var(--fg-strong) 3%, var(--bg));
+  --read-weight: 400;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 * { scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
@@ -1065,3 +1068,13 @@ main { animation: fadein 0.18s var(--ease); }
   .ib.user::after { top: 5px; right: 5px; }
   .dock-sep { margin: 0 2px; }
 }
+
+/* ================================================================ easier reading
+   Light text on dark looks heavier than it is, so note text is a touch lighter and more open in the
+   dark theme. Lines are a little longer-spaced and paragraphs a little wider apart. */
+:root:not([data-theme='light']) { --read-weight: 380; --raise: #181b20; }
+.note, .prose { font-weight: var(--read-weight); line-height: 1.75; letter-spacing: 0.003em; }
+.note .blk .txt b, .note .blk .txt strong, .prose b, .prose strong { font-weight: 600; }
+.blk.t-p { margin-top: 0.5em; margin-bottom: 0.5em; }
+.prose p { margin: 1em 0; }
+.blk .txt code, .prose code { font-weight: 400; }
