@@ -1132,3 +1132,8 @@ a { transition-property: color, text-decoration-color; }
   .pal, .pal-back, .modal-back, .modal, .ctxmenu, .toast, .term:not([hidden]) { animation: none; }
   button, .btn, .ib, a, .pal-item, .ctxmenu button, input[type='checkbox'] { transition-duration: 0.01s; }
 }
+
+/* the notepad icon is the site mark */
+.brand { gap: 10px; }
+.brand::before { width: 28px; height: 28px; border-radius: 0; background: url(/assets/favicon.svg) center / contain no-repeat; }
+@media (max-width: 640px) { .brand::before { width: 24px; height: 24px; } }
