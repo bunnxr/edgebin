@@ -50,7 +50,7 @@ export function mountNote(doc, editable) {
   const sendDel = (id) => { LIVE.sendDel(id); hist.local({ t: 'bdel', id }); };
 
   function textEl(b) {
-    const d = h('div', { class: 'txt', contenteditable: editable ? 'true' : 'false', spellcheck: editable ? 'true' : 'false' });
+    const d = h('div', { class: 'txt', contenteditable: editable ? 'true' : 'false', spellcheck: 'false' });
     d.innerHTML = inlineHtml(b.x);
     d.classList.toggle('is-empty', !d.textContent);
     return d;
