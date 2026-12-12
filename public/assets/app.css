@@ -1,19 +1,19 @@
 :root,
 [data-theme='dark'] {
-  /* charcoal, not black, with off-white text: about 13:1 for body text, 16:1 for headings, 7.6:1 for
-     secondary text. Pure white on pure black glares and smears for many eyes (halation). */
-  --bg: #121418;
-  --bg2: #15181d;
-  --panel: #121418;
-  --panel2: #1e222a;
-  --line: #262a33;
-  --line2: #30353f;
-  --fg: #d6dae2;
-  --fg-strong: #eceef2;
-  --muted: #a0a7b4;
-  --faint: #717a8a;
+  /* a reading theme: neutral grey paper, light grey ink (about 10:1, still not white), like a long-form reading
+     view at night. Calmer than white on black, which glares and smears for many eyes. */
+  --bg: #242424;
+  --bg2: #282828;
+  --panel: #242424;
+  --panel2: #333333;
+  --line: #363636;
+  --line2: #404040;
+  --fg: #d0d0d0;
+  --fg-strong: #dedede;
+  --muted: #9e9e9e;
+  --faint: #787878;
   --accent: #7aa2f7;
-  --link: #86a6ee;
+  --link: #8fa9e0;
   --green: #9ece6a;
   --yellow: #e0af68;
   --red: #f7768e;
@@ -1072,9 +1072,10 @@ main { animation: fadein 0.18s var(--ease); }
 /* ================================================================ easier reading
    Light text on dark looks heavier than it is, so note text is a touch lighter and more open in the
    dark theme. Lines are a little longer-spaced and paragraphs a little wider apart. */
-:root:not([data-theme='light']) { --read-weight: 380; --raise: #181b20; }
+:root:not([data-theme='light']) { --read-weight: 380; --raise: #2b2b2b; }
 .note, .prose { font-weight: var(--read-weight); line-height: 1.75; letter-spacing: 0.003em; }
 .note .blk .txt b, .note .blk .txt strong, .prose b, .prose strong { font-weight: 600; }
 .blk.t-p { margin-top: 0.5em; margin-bottom: 0.5em; }
 .prose p { margin: 1em 0; }
 .blk .txt code, .prose code { font-weight: 400; }
+
