@@ -109,6 +109,11 @@ export async function api(request, env, ctx, url, route) {
     requireAuth(authed);
     return json({ images: await images.list(env) });
   }
+  // delete images no page uses (?dry=1 only lists them)
+  if (route === 'images/prune' && m === 'POST') {
+    requireAuth(authed);
+    return images.prune(env, request, url.searchParams.has('dry'));
+  }
   if (route.startsWith('images/') && m === 'DELETE') {
     requireAuth(authed);
     return images.remove(env, request, route.slice(7));

@@ -1,6 +1,7 @@
 // Image uploads on R2, served through the edge cache.
 
 import { HttpError, json, randomId } from './util.js';
+import { dirCall } from './rooms.js';
 
 const ID_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 const MIME = {
@@ -15,6 +16,13 @@ const MIME = {
 };
 const FILE_RE = /^([A-Za-z0-9]{6,32})\.(png|jpg|gif|webp|avif|svg|bmp|ico)$/;
 const IMMUTABLE = 'public, max-age=31536000, immutable';
+
+// The images a page's text points at (/i/<id>.<ext>, also as a full address), as a Set of file names.
+export function imageFiles(text) {
+  const out = new Set();
+  for (const m of String(text || '').matchAll(/\/i\/([A-Za-z0-9]{6,32}\.(?:png|jpg|gif|webp|avif|svg|bmp|ico))/g)) out.add(m[1]);
+  return out;
+}
 
 // Trust the bytes, not the client's Content-Type.
 function sniff(b) {
@@ -110,6 +118,23 @@ export async function list(env) {
   } while (cursor && out.length < 10000);
   out.sort((a, b) => b.uploaded - a.uploaded);
   return out;
+}
+
+// Images no page uses any more. Uploads from the last hour are left alone (they may be on their way
+// into a note). dry = list them without deleting.
+export async function prune(env, request, dry) {
+  const all = await list(env);
+  const old = all.filter((i) => Date.now() - i.uploaded > 3600_000);
+  const { unused } = await dirCall(env, 'img-unused', { files: old.map((i) => i.file) });
+  const set = new Set(unused);
+  const gone = old.filter((i) => set.has(i.file));
+  if (!dry) {
+    for (const i of gone) {
+      await env.BUCKET.delete(`img/${i.file}`);
+      await caches.default.delete(new Request(new URL(`/i/${i.file}`, request.url).toString())).catch(() => {});
+    }
+  }
+  return json({ dry: !!dry, images: gone, bytes: gone.reduce((n, i) => n + i.size, 0), kept: all.length - gone.length });
 }
 
 export async function remove(env, request, file) {

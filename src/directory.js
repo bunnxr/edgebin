@@ -5,6 +5,11 @@
 //   settings -> site-wide display settings (caret, font)
 
 import { canAccess, normVis } from './util.js';
+import { imageFiles } from './images.js';
+
+// An image that left a page is only deleted after this long, and only if no page uses it by then
+// (so undo, a copy-paste into another page, or a move doesn't lose it).
+const GRACE_MS = 5 * 60_000;
 
 const alive = (i) => !(i && i.expires && i.expires <= Date.now());
 
@@ -27,6 +32,36 @@ export class Directory {
     return out;
   }
 
+  // Which of these image files does some page's text still use? (every page, whoever may see it)
+  async referencedImages(files) {
+    const want = new Set(files);
+    const used = new Set();
+    if (!want.size) return used;
+    const slugs = [];
+    for (const [k, info] of await this.ctx.storage.list({ prefix: 'i:' })) if (alive(info)) slugs.push(k.slice(2));
+    for (let i = 0; i < slugs.length && used.size < want.size; i += 100) {
+      for (const text of (await this.texts(slugs.slice(i, i + 100))).values()) {
+        for (const f of imageFiles(text)) if (want.has(f)) used.add(f);
+      }
+    }
+    return used;
+  }
+
+  async alarm() {
+    const now = Date.now();
+    const pending = await this.ctx.storage.list({ prefix: 'g:' });
+    const due = [...pending].filter(([, at]) => at <= now).map(([k]) => k.slice(2));
+    if (due.length) {
+      const used = await this.referencedImages(due);
+      for (const f of due) {
+        if (!used.has(f)) await this.env.BUCKET.delete('img/' + f).catch((e) => console.error('image delete', e));
+        await this.ctx.storage.delete('g:' + f);
+      }
+    }
+    const next = [...(await this.ctx.storage.list({ prefix: 'g:' })).values()].sort((a, b) => a - b)[0];
+    if (next) await this.ctx.storage.setAlarm(Math.max(next, now + 1000));
+  }
+
   async texts(slugs) {
     const out = new Map();
     for (let i = 0; i < slugs.length; i += 100) {
@@ -41,6 +76,24 @@ export class Directory {
     const body = await request.json().catch(() => ({}));
     const st = this.ctx.storage;
     switch (action) {
+      case 'img-drop': {
+        // images that just left a page: delete them in a few minutes unless something uses them again
+        const grace = Number(this.env.IMAGE_GRACE_MS ?? GRACE_MS);
+        const due = Date.now() + grace;
+        const puts = {};
+        for (const f of body.files || []) if (typeof f === 'string' && /^[A-Za-z0-9]{6,32}\.[a-z]{3,4}$/.test(f)) puts['g:' + f] = due;
+        if (Object.keys(puts).length) {
+          await st.put(puts);
+          const cur = await st.getAlarm();
+          if (cur == null || cur > due) await st.setAlarm(due);
+        }
+        return Response.json({ queued: Object.keys(puts).length });
+      }
+      case 'img-unused': {
+        const files = (body.files || []).filter((f) => typeof f === 'string');
+        const used = await this.referencedImages(files);
+        return Response.json({ unused: files.filter((f) => !used.has(f)) });
+      }
       case 'upsert': {
         const { slug, info, content } = body;
         if (!slug || !info) return Response.json({ error: 'need slug and info' }, { status: 400 });

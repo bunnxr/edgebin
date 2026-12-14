@@ -45,6 +45,18 @@ cmd('images', {
     io.dim(`${imgs.length} image(s) · click a name to ${canEdit() ? 'insert it' : 'copy its markdown'}`);
   },
 });
+cmd('prune', {
+  usage: '[-f]', desc: 'delete uploaded images that no page uses (without -f it only lists them)', auth: true, prints: true,
+  async run(args, io) {
+    const force = args.includes('-f');
+    const r = await api('images/prune' + (force ? '' : '?dry=1'), { method: 'POST' });
+    S.images = null;
+    if (!r.images.length) return io.dim(`nothing to remove (${r.kept} image(s) in use or newer than an hour)`);
+    for (const i of r.images) io.out([pad(i.file, 18), h('span', { class: 'dim' }, pad(fmtSize(i.size), 10) + pad(ago(i.uploaded), 10)), i.name]);
+    if (force) io.ok(`deleted ${r.images.length} image(s), ${fmtSize(r.bytes)} freed`);
+    else io.dim(`${r.images.length} unused image(s), ${fmtSize(r.bytes)}. Run prune -f to delete them`);
+  },
+});
 cmd('rmimg', {
   usage: '<file>', desc: 'delete an uploaded image', auth: true, prints: true,
   async run(args, io) {

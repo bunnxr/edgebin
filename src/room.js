@@ -15,6 +15,7 @@ import { legacyDump } from './migrate.js';
 import { serializeNote } from '../public/assets/doc.js';
 import { liveMethods, fromPage } from './room-live.js';
 import { applyEdit, diffBlocks } from './edit.js';
+import { imageFiles } from './images.js';
 
 const SAVE_MS = 1000; // a change reaches storage this long after typing
 const DIR_MS = 10_000; // max rate of page-list / search updates while typing
@@ -73,6 +74,21 @@ export class Room {
     }
   }
 
+  // ---------------------------------------------------------------- images that leave the page
+  // The images this page's saved text uses. When a save drops some (removed from the note), the
+  // directory deletes them from R2 a few minutes later, unless another page uses them.
+  async imgInit(slug) {
+    if (!this.imgs) this.imgs = imageFiles((await store.readLatest(this.pages, slug))?.content);
+  }
+  async imgDone(slug, meta, content) {
+    const now = imageFiles(content);
+    const gone = [...(this.imgs || [])].filter((f) => !now.has(f));
+    this.imgs = now;
+    if (!gone.length) return;
+    await this.pushDir(slug, meta, content, true); // the directory must see the new text before it checks
+    await dirCall(this.env, 'img-drop', { files: gone }).catch((e) => console.error('image cleanup', e));
+  }
+
   // ---------------------------------------------------------------- the live document
   load(slug) {
     if (this.doc) return Promise.resolve(this.doc);
@@ -126,6 +142,7 @@ export class Room {
         if (d.gen === gen) d.dirty = false;
         return null;
       }
+      await this.imgInit(d.slug);
       const r = await store.write(this.pages, d.slug, { content, lang: d.lang, ...(!d.exists && d.vis ? { visibility: d.vis } : {}) }, cfg(this.env), {
         author: author || d.author,
         coalesce: checkpoint ? 0 : REV_WINDOW,
@@ -133,6 +150,7 @@ export class Room {
       d.meta = r.meta;
       d.exists = true;
       if (d.gen === gen) d.dirty = false;
+      await this.imgDone(d.slug, r.meta, content);
       await this.ctx.storage.put('doc', d);
       this.broadcast({ t: 'saved', meta: r.meta, checkpoint, unchanged: !!r.unchanged });
       await this.pushDir(d.slug, r.meta, content, checkpoint || forceDir);
@@ -286,7 +304,9 @@ export class Room {
     const d = await this.load(slug);
     await this.settle();
     const before = textOf(d);
+    await this.imgInit(slug);
     const r = await store.write(this.pages, slug, input, cfg(this.env), { createOnly, author });
+    if (!r.unchanged) await this.imgDone(slug, r.meta, r.content);
     if (!r.unchanged) {
       if (r.content === before && r.meta.l === d.lang && d.exists) d.meta = r.meta;
       else {
@@ -307,12 +327,19 @@ export class Room {
 
   async destroy(slug, reason, to = null) {
     await this.readPage(slug); // a page still waiting on KV is "there" too
-    const existed = !!(await store.readLatest(this.pages, slug));
+    const last = await store.readLatest(this.pages, slug);
+    const existed = !!last;
     this.endLive(reason, to);
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.put('kvdone', true); // never bring a deleted page back from KV
     await dirCall(this.env, 'remove', { slug }).catch(() => {});
+    this.imgs = null;
+    // the images in a deleted page go too (a moved page still uses them, so they stay)
+    if (last && reason !== 'moved' && reason !== 'replaced') {
+      const files = [...imageFiles(last.content)];
+      if (files.length) await dirCall(this.env, 'img-drop', { files }).catch((e) => console.error('image cleanup', e));
+    }
     return { existed };
   }
 
@@ -325,6 +352,7 @@ export class Room {
     await store.remove(this.pages, slug);
     const r = await store.load(this.pages, slug, data, { keepHistory });
     await this.ctx.storage.put('kvdone', true);
+    this.imgs = null; // this page's images are now whatever arrived
     await this.pushDir(slug, r.meta, data.content, true);
     return { slug, meta: r.meta };
   }
