@@ -734,10 +734,10 @@ input[type='checkbox']:checked {
 /* ---------------------------------------------------------------- code colours (highlight.js tokens)
    One palette for every kind of code: dark and light each have their own, tuned for the page background. */
 :root, [data-theme='dark'] {
-  --c-fg: #ffffff; --c-comment: #8f9cc4; --c-punct: #dfe4f5; --c-op: #4fdcff;
-  --c-kw: #d078ff; --c-str: #9af23c; --c-num: #ff9433; --c-fn: #5c9eff; --c-type: #1be0ff;
-  --c-prop: #2effc8; --c-tag: #ff5c77; --c-var: #ffd45c; --c-builtin: #4fd2ff; --c-meta: #ffc01f;
-  --c-regex: #66ffe6; --c-esc: #ffb02e; --c-add: #78ff52; --c-del: #ff6685; --c-const: #ff9433;
+  --c-fg: #f5f6fa; --c-comment: #8591b0; --c-punct: #c3c9dc; --c-op: #8fd3ea;
+  --c-kw: #c39be8; --c-str: #a6cf7c; --c-num: #e8a56f; --c-fn: #7fa6ec; --c-type: #5fc8d8;
+  --c-prop: #7fd6c2; --c-tag: #ec7f8e; --c-var: #e8cb8a; --c-builtin: #84c7e6; --c-meta: #dcb56a;
+  --c-regex: #9fe3da; --c-esc: #e8b378; --c-add: #9fd27a; --c-del: #ec8a9c; --c-const: #e8a56f;
 }
 [data-theme='light'] {
   --c-fg: #000000; --c-comment: #5a6577; --c-punct: #343c48; --c-op: #0070a8;
