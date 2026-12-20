@@ -11,7 +11,15 @@ import { PAL } from './palette.js';
 import { openFind } from './findbar.js';
 import { openCapture } from './capture.js';
 
+// caps lock twice in a row opens (or closes) the terminal; two presses leave the caps lock state as it was
+let lastCaps = 0;
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'CapsLock') {
+    if (e.repeat) return;
+    const now = performance.now();
+    if (now - lastCaps < 450) { lastCaps = 0; TERM.toggle(); } else lastCaps = now;
+    return;
+  }
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
   // ctrl+space (Control+Space on a Mac too, not ⌘) also opens / closes the palette
@@ -32,8 +40,8 @@ document.addEventListener('keydown', (e) => {
   if (mod && k === 's' && !typing) { e.preventDefault(); if (canEdit()) LIVE.save(); return; }
   // undo / redo when the focus is outside the text (an image, a multi-line selection, the page)
   if (mod && !e.altKey && (k === 'z' || k === 'y') && !typing && !e.defaultPrevented && canEdit() && ED?.undo) { e.preventDefault(); k === 'y' || e.shiftKey ? ED.redo() : ED.undo(); return; }
-  // escape opens the terminal (and closes it again); inside a note only if nothing there used the key
-  if (e.key === 'Escape' && !mod && !e.altKey && (!typing || (a.isContentEditable && !e.defaultPrevented))) { e.preventDefault(); TERM.toggle(); return; }
+  // escape closes the terminal when it is open (inside a note only if nothing there used the key)
+  if (e.key === 'Escape' && TERM.isOpen() && !mod && !e.altKey && (!typing || (a.isContentEditable && !e.defaultPrevented))) { e.preventDefault(); TERM.close(); return; }
   if (typing || mod || e.altKey) return;
   if (a && a.closest?.('.blk.t-img, .blk.t-hr')) return;
   switch (e.key) {

@@ -253,7 +253,7 @@ the prompt changes to `bunnxr@bunnxr:~#` (or `sanji@…`).
 | Key | Action |
 |---|---|
 | `ctrl+space` / `ctrl+k` / `/` | Command palette (Control+Space on a Mac too): pages, images, commands. `Tab` switches tabs; `shift+enter` creates a page |
-| `` ` `` or `ctrl+`` ` | Terminal |
+| `` ` ``, `ctrl+`` ` or `caps lock` twice | Terminal (`esc` closes it) |
 | `e` / `n` / `g` | Jump into the editor / new page / home |
 | `ctrl+f` | Find in this page |
 | `ctrl+alt+n` | Quick capture: add a line to the `todo` page from anywhere |
