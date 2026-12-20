@@ -99,6 +99,7 @@ export async function html(env, url, c, state, status, { page: p, request, priva
 
   // asset URLs carry the deploy id, so /assets/* can be cached forever (see public/_headers)
   const body = shell
+    .split('__MANIFEST__').join(`/manifest.webmanifest?p=${state.slug === 'index' ? '' : encodeURIComponent(state.slug)}&v=${ver}`)
     .split('__V__').join(ver)
     .split('<!--MODULES-->').join(moduleTags(ver))
     .split('__TITLE__').join(escHtml(title))

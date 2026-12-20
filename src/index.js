@@ -11,7 +11,7 @@
 // Storage: each page lives in its own room (Durable Object, src/room.js); the directory
 // (src/directory.js) keeps the page list and search text; images are in R2.
 
-import { err, text, secure, isCli, HttpError } from './util.js';
+import { err, text, secure, isCli, HttpError, normSlug } from './util.js';
 import { page, deployId } from './pages.js';
 import { api } from './api.js';
 import { mcp } from './mcp.js';
@@ -53,6 +53,7 @@ async function route(request, env, ctx) {
   if (path.startsWith('/api/')) return api(request, env, ctx, url, path.slice(5));
   if (path.startsWith('/i/')) return readOnly() ? images.serve(request, env, ctx, path.slice(3)) : err(405, 'method not allowed');
   if (path.startsWith('/raw/')) return readOnly() ? page(request, env, url, path.slice(5), 'raw') : err(405, 'method not allowed');
+  if (path === '/manifest.webmanifest' && readOnly()) return webManifest(env, url);
   if (path === '/sw.js' && readOnly()) return serviceWorker(request, env, url);
   if (path === '/favicon.ico') return Response.redirect(new URL('/assets/favicon.svg', url).toString(), 301);
   if (path === '/robots.txt') return text('User-agent: *\nDisallow: /raw/\nDisallow: /api/\n', 200, { 'cache-control': 'public, max-age=86400' });
@@ -72,4 +73,23 @@ async function serviceWorker(request, env, url) {
   if (!r.ok) return err(404, 'no service worker');
   const body = (await r.text()).split('__V__').join(deployId(env));
   return new Response(body, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/' } });
+}
+
+// The install file (public/assets/manifest.webmanifest) with its start page set to the page it was asked for
+// from. iPhones and Android use the start page, not the page you were on, so "Add to Home Screen" on /todo
+// would otherwise open the front page. The icon is named after the page too, and each page is its own app
+// (a different id), so /todo can be installed next to the main app, with its own window and taskbar icon.
+async function webManifest(env, url) {
+  const r = await env.ASSETS.fetch(new Request(new URL('/assets/manifest.webmanifest', url)));
+  if (!r.ok) return err(404, 'no manifest');
+  const m = await r.json();
+  const slug = normSlug(url.searchParams.get('p') || '');
+  if (slug && slug !== 'index') {
+    m.id = '/' + slug; // its own app identity, so it installs separately from the main app and gets its own taskbar icon
+    m.start_url = '/' + slug.split('/').map(encodeURIComponent).join('/') + '?source=pwa';
+    const label = slug.split('/').pop().slice(0, 24);
+    m.short_name = label;
+    m.name = label + ' · ' + m.name;
+  }
+  return new Response(JSON.stringify(m), { headers: { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'private, max-age=300' } });
 }

@@ -83,7 +83,7 @@ built for people who live in a terminal.
 - **Works offline, and installs as an app.** A service worker (`public/assets/sw.js`, served at `/sw.js`) keeps the app's files and each page you
   open: the installed app starts instantly and opens without a connection (live edits queue and sync later). Private pages you opened
   while logged in are also kept on this device for that (wiped when you log out; public pages were already cached). The icon has a
-  maskable version, so Windows / Android don't crop it. On `localhost` the service worker does nothing, so edits show at once while developing.
+  maskable version, so Windows / Android don't crop it. The install file is made per page (`/manifest.webmanifest?p=<page>`, `src/index.js`): *Add to Home Screen* on `/todo` opens `/todo`, named "todo", not the front page. Each page installs as its own app, so `/todo` can sit on the taskbar next to the main one (in Edge: open `/todo` → menu → Apps → Install this site as an app, then pin it). On `localhost` the service worker does nothing, so edits show at once while developing.
 - **Find in this page** (`ctrl+f`, or the `search` command): highlights every match, `enter` / `shift+enter` step through. `grep` searches all pages.
 - **Live-edit flashes.** A line someone else (or the to-do sweep, or an API call) just changed flashes in their colour with their name.
 - **Download as files.** `export` gives the JSON backup; `export -z` gives a .zip with one file per page.
