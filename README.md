@@ -78,6 +78,7 @@ built for people who live in a terminal.
   - *Moving.* Grab a task itself: press and drag with a mouse, or press and hold a moment with a finger, then drag (a plain click
     still edits; a quick swipe still scrolls). The tasks you pass slide out of the way. `alt+up` / `alt+down` move the task you are
     typing in. A task moves together with the indented sub-tasks under it. Phones buzz when a drag starts and on each swap.
+  - *Empty tasks go.* Delete all the text of a task, or leave a new one empty and click away, and about 3 seconds later it is removed (typing again keeps it). Holding backspace only empties the task you are in; it does not run on into the one above. Only checklist tasks on to-do pages; other notes behave as before.
   - Code: `src/todo.js` (the clock), `public/assets/js/tasks.js` (history), `todo-tools.js` (flag, moving), `flip.js` (glide animation).
 - **Works offline, and installs as an app.** A service worker (`public/assets/sw.js`, served at `/sw.js`) keeps the app's files and each page you
   open: the installed app starts instantly and opens without a connection (live edits queue and sync later). Private pages you opened

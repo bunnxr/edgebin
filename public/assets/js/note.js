@@ -159,15 +159,24 @@ export function mountNote(doc, editable) {
       quick.value = '';
     });
   }
-  // On a to-do page an empty task is not kept: delete all its text and it goes, and so does one you
-  // left empty (click away, or add a new one and don't type in it).
+  // On a to-do page an empty task is not kept: empty it (or leave it empty) and, a few seconds later, it goes.
+  // The wait means holding backspace only ever empties the task you are in, and gives you time to retype.
+  const DROP_MS = 3000;
+  const dropTimers = new Map();
   const emptyTask = (b) => b && b.t === 'todo' && !String(b.x || '').trim();
-  function dropEmptyTask(id) {
-    const b = byId.get(id);
-    if (!TODO || !b || b.t !== 'todo') return;
-    read(b);
-    if (!emptyTask(b) || els.get(id)?.contains(document.activeElement)) return;
-    flip(list, () => removeBlock(id));
+  function cancelDrop(id) { clearTimeout(dropTimers.get(id)); dropTimers.delete(id); }
+  function scheduleDrop(id) {
+    if (!TODO) return;
+    cancelDrop(id);
+    dropTimers.set(id, setTimeout(() => {
+      dropTimers.delete(id);
+      const b = byId.get(id);
+      if (!b || b.t !== 'todo') return;
+      read(b);
+      if (!emptyTask(b)) return;
+      const focused = !!els.get(id)?.contains(document.activeElement);
+      flip(list, () => removeBlock(id, focused ? 'prev' : null));
+    }, DROP_MS));
   }
   function quickAdd(raw) {
     let text = String(raw || '').trim();
@@ -496,10 +505,11 @@ export function mountNote(doc, editable) {
       const t = e.target.closest('.txt');
       if (t) t.classList.toggle('is-empty', !t.textContent);
       commit(el.dataset.id);
-      // the last character just deleted from a task on a to-do page: the task goes with it
+      // a to-do task emptied by deleting: it goes a few seconds later (typing again keeps it)
       const eb = byId.get(el.dataset.id);
-      if (TODO && eb?.t === 'todo' && /^delete/.test(e.inputType || '') && t && !t.textContent.trim()) {
-        flip(list, () => removeBlock(eb.id, 'prev'));
+      if (TODO && eb?.t === 'todo' && t) {
+        if (t.textContent.trim()) cancelDrop(eb.id);
+        else if (/^delete/.test(e.inputType || '')) scheduleDrop(eb.id);
       }
     });
     list.addEventListener('change', (e) => {
@@ -565,6 +575,7 @@ export function mountNote(doc, editable) {
         return;
       }
       if (e.key === 'Enter' && (!e.shiftKey || !['p', 'quote'].includes(b.t))) { e.preventDefault(); onEnter(b, el, txt); return; }
+      if (TODO && b.t === 'todo' && e.key === 'Backspace' && e.repeat && atStart(txt)) { e.preventDefault(); return; } // holding backspace stops at this task
       if (e.key === 'Backspace' && atStart(txt)) { e.preventDefault(); onBackspace(b, el, txt); return; }
       if (e.key === 'Delete' && atEnd(txt)) { e.preventDefault(); onDelete(b); return; }
       if (e.key === 'Tab') {
@@ -596,7 +607,7 @@ export function mountNote(doc, editable) {
       const b = el && byId.get(el.dataset.id);
       if (b?.t === 'code') { flushTimer(b.id); setTimeout(() => paintCode(txtOf(el), b.l), 0); }
       else if (b) linkify(b.id); // links typed on this line become clickable once you leave it
-      if (TODO && b?.t === 'todo') setTimeout(() => dropEmptyTask(b.id), 0);
+      if (TODO && b?.t === 'todo') setTimeout(() => { read(b); if (emptyTask(b) && !els.get(b.id)?.contains(document.activeElement)) scheduleDrop(b.id); }, 0);
       if (!list.contains(e.relatedTarget)) setTimeout(() => { if (!list.contains(document.activeElement)) LIVE.cursor(null); }, 0);
     });
     list.addEventListener('paste', (e) => {
