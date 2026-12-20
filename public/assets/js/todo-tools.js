@@ -1,8 +1,9 @@
 // To-do pages only (any page with "todo" in its name): an "important" flag on each task, and
 // dragging tasks up or down. The note editor (note.js) calls attachTodoTools() with the bits of
-// itself these need, and then asks for a grip + flag button on each checklist line.
+// itself these need, and then asks for a flag button on each checklist line.
 //   * important: the task moves to the top of the list and gets a red bar; press the flag again to clear it
-//   * drag: press the grip (the dots on the left) and move; works with a mouse, a pen or a finger
+//   * drag: grab the task itself. Mouse / pen: press on it and move up or down. Finger: press and hold
+//     for a moment, then move (a quick swipe still scrolls the page). A plain click still just edits.
 import { h } from './core.js';
 
 export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBlock, sendDel, prevId, renumber, changedSoon, place }) {
@@ -76,27 +77,57 @@ export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBloc
     document.body.classList.remove('dragging-task');
     if (commitIt && d.slot) moveTo(d.b, d.slot.after);
   }
-  function start(e, b) {
-    if (e.button) return;
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+  // The drag starts from the task itself, not a handle. It begins when the pointer has moved up or down
+  // (mouse), or after a short hold (finger); until then it is an ordinary click / swipe.
+  let pend = null;
+  const HOLD_MS = 380;
+  const clearPend = () => { if (pend) clearTimeout(pend.timer); pend = null; };
+  function begin(b, e) {
+    clearPend();
+    getSelection().removeAllRanges();
+    if (document.activeElement && list.contains(document.activeElement)) document.activeElement.blur();
     drag = { b, y: e.clientY, y0: e.clientY, s0: window.scrollY, slot: null };
     els.get(b.id).classList.add('dragging');
     document.body.classList.add('dragging-task'); // no text selection, grabbing cursor
     drag.raf = requestAnimationFrame(frame);
   }
+  function stopClick() {
+    // the click that follows letting go must not put the caret in the task (or open the keyboard)
+    const eat = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+    window.addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', eat, true), 400);
+  }
+  list.addEventListener('pointerdown', (e) => {
+    if (e.button || (e.pointerType === 'mouse' && e.buttons !== 1)) return;
+    const el = e.target.closest?.('.blk.t-todo');
+    if (!el || e.target.closest('input, button, a')) return;
+    const b = byId.get(el.dataset.id);
+    if (!b) return;
+    pend = { b, id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', e };
+    if (pend.touch) pend.timer = setTimeout(() => pend && begin(pend.b, { clientY: pend.y }), HOLD_MS);
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (drag) { drag.y = e.clientY; return; }
+    if (!pend || e.pointerId !== pend.id) return;
+    const dx = e.clientX - pend.x;
+    const dy = e.clientY - pend.y;
+    if (pend.touch) { if (Math.hypot(dx, dy) > 10) clearPend(); return; } // a swipe: let the page scroll
+    if (Math.abs(dy) > 6 && Math.abs(dy) > Math.abs(dx)) begin(pend.b, { clientY: pend.y });
+  }, true);
+  // while dragging, the note's own drag-to-select-lines must stay out of it
+  document.addEventListener('mousemove', (e) => { if (drag) { e.stopImmediatePropagation(); getSelection().removeAllRanges(); } }, true);
+  document.addEventListener('selectstart', (e) => { if (drag || (pend && pend.touch)) e.preventDefault(); }, true);
+  document.addEventListener('contextmenu', (e) => { if (drag || (pend && pend.touch)) e.preventDefault(); }, true);
+  document.addEventListener('touchmove', (e) => { if (drag && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
+  const release = (ok) => { const was = !!drag; clearPend(); if (was) { end(ok); stopClick(); } };
+  document.addEventListener('pointerup', () => release(true), true);
+  document.addEventListener('pointercancel', () => release(false), true);
 
-  // the two controls on a checklist line
+  // the flag button on a checklist line
   function decorate(el, b) {
     el.classList.toggle('imp', !!b.i);
-    const grip = h('span', { class: 'grip', title: 'drag to reorder', 'aria-label': 'drag to reorder', role: 'button' }, h('i'), h('i'), h('i'), h('i'), h('i'), h('i'));
-    grip.addEventListener('pointerdown', (e) => start(e, byId.get(b.id) || b));
-    grip.addEventListener('pointermove', (e) => { if (drag) drag.y = e.clientY; });
-    grip.addEventListener('pointerup', () => end(true));
-    grip.addEventListener('pointercancel', () => end(false));
     const flag = h('button', { class: 'flag', type: 'button', tabindex: '-1', title: 'important (moves to the top)', 'aria-label': 'important', onclick: () => toggleImportant(byId.get(b.id) || b) });
     flag.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 21V4m0 0h12l-2 4 2 4H5"/></svg>';
-    el.prepend(grip);
     el.append(flag);
   }
 
