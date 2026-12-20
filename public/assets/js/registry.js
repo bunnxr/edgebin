@@ -7,3 +7,8 @@ export function cmd(names, spec) {
   CMDS[name] = { ...spec, name };
   for (const a of aliases) CMDS[a] = { ...spec, name, alias: true };
 }
+
+// The list shown in the help window (public/assets/js/help.js). Whoever adds a keyboard shortcut lists it here:
+//   shortcut('Group', 'ctrl+k / ctrl+space', 'what it does')     (alternatives separated by " / ", keys by "+")
+export const SHORTCUTS = [];
+export function shortcut(group, keys, desc) { SHORTCUTS.push({ group, keys, desc }); }

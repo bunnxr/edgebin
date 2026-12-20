@@ -9,6 +9,7 @@
 import { h } from './core.js';
 import { flip, reducedMotion } from './flip.js';
 import { newId } from '../doc.js';
+import { shortcut } from './registry.js';
 
 const LISTY = new Set(['li', 'ol', 'todo']);
 const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch { /* not on every device */ } };
@@ -306,3 +307,12 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
 
   return { decorate, toggleImportant, moveTo, moveBy, family, tab, refresh, syncChecks };
 }
+
+shortcut('To-do pages', 'tab', 'On a task with text: add a sub-task under it. On an empty task: nest it under the task above');
+shortcut('To-do pages', 'shift+tab', 'Turn a sub-task back into a main task');
+shortcut('To-do pages', 'alt+up / alt+down', 'Move the task you are in up or down (its sub-tasks go with it)');
+shortcut('To-do pages', 'alt+shift+f', 'Flag the task as important: it jumps to the top');
+shortcut('To-do pages', 'enter', 'In the "Add a task" line: add the task at the top (start with !! for important)');
+shortcut('To-do pages', 'press and drag', 'Move a task: press on it and drag up or down (mouse)');
+shortcut('To-do pages', 'press and hold', 'On a phone: hold a task for a moment, then drag');
+shortcut('To-do pages', 'backspace', 'Empty a task and it goes a few seconds later (holding it stays on that task)');

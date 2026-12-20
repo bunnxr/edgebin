@@ -6,7 +6,8 @@ import { go } from './nav.js';
 import { closeCtx, ctxEl, openPreview, startEdit } from './popups.js';
 import { uploadFiles } from './images.js';
 import { TERM } from './terminal.js';
-import { CMDS } from './registry.js';
+import { CMDS, shortcut } from './registry.js';
+import { openHelp } from './help.js';
 import { PAL } from './palette.js';
 import { openFind } from './findbar.js';
 import { openCapture } from './capture.js';
@@ -56,7 +57,7 @@ document.addEventListener('keydown', (e) => {
     case 'y': copy(location.origin + urlFor(S.slug, S.rev), 'link copied'); break;
     case 'h': TERM.open(); TERM.run('history'); break;
     case 'w': CMDS.wrap.run([]); break;
-    case '?': TERM.open(); TERM.run('help'); break;
+    case '?': openHelp(); break;
   }
 });
 
@@ -111,3 +112,25 @@ window.addEventListener('beforeunload', (e) => {
   ED?.flushAll?.();
   if (LIVE.unsent()) { e.preventDefault(); e.returnValue = ''; }
 });
+
+shortcut('Everywhere', 'ctrl+space / ctrl+k', 'Command palette: open pages, images, commands');
+shortcut('Everywhere', '/', 'Search pages (when you are not typing)');
+shortcut('Everywhere', '`', 'Open or close the terminal');
+shortcut('Everywhere', 'ctrl+`', 'Open or close the terminal (also while typing)');
+shortcut('Everywhere', 'caps lock', 'Press twice quickly to open or close the terminal');
+shortcut('Everywhere', 'esc', 'Close the terminal, the find bar or a pop-up');
+shortcut('Everywhere', '?', 'This help window');
+shortcut('Everywhere', 'ctrl+f', 'Find in this page');
+shortcut('Everywhere', 'ctrl+alt+n', 'Quick capture: add a line to the todo page from anywhere');
+shortcut('Everywhere', 'e', 'Edit this page (jump into the editor)');
+shortcut('Everywhere', 'n', 'New page');
+shortcut('Everywhere', 'g', 'Go to the main page');
+shortcut('Everywhere', 'r', 'Open the raw text in a new tab');
+shortcut('Everywhere', 'y', 'Copy the link to this page');
+shortcut('Everywhere', 'h', 'Show this page\'s history (in the terminal)');
+shortcut('Everywhere', 'w', 'Wrap long lines (code pages)');
+shortcut('Everywhere', 'ctrl+s', 'Save a revision now (changes already save live)');
+shortcut('Everywhere', 'ctrl+z / ctrl+y', 'Undo / redo your own edits (ctrl+shift+z also redoes)');
+shortcut('Everywhere', 'alt+p', 'Preview a code page: markdown, HTML, CSV, JSON, SVG');
+shortcut('Everywhere', 'ctrl+shift+v', 'Paste as plain text');
+shortcut('Everywhere', 'start typing', 'With nothing focused: on a to-do page the text goes into "Add a task"; on a note, at its end (e, n, g… stay shortcuts on notes)');

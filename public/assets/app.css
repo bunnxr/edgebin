@@ -1267,3 +1267,16 @@ input[type='checkbox'].pop { animation: tickpop 0.32s var(--ease); }
   .blk .del { display: none; width: 36px; height: 36px; opacity: 1; }
   .blk:focus-within .del { display: grid; }
 }
+
+/* the help window */
+.help-q { width: 100%; padding: 9px 12px; margin-bottom: 14px; font: 14px var(--sans); color: var(--fg-strong); background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; outline: none; }
+.help-q:focus { border-color: var(--accent); }
+.help-grp { margin-bottom: 18px; }
+.help-grp h3 { margin: 0 0 6px; padding-bottom: 5px; font: 600 12.5px var(--mono); letter-spacing: 0.02em; color: var(--muted); border-bottom: 1px solid var(--line2); }
+.help-row { display: grid; grid-template-columns: minmax(130px, 38%) 1fr; gap: 6px 14px; padding: 4px 0; align-items: baseline; }
+.help-keys { display: flex; flex-wrap: wrap; gap: 3px 2px; align-items: center; }
+.help-keys code { font: 13px var(--mono); color: var(--green); }
+.help-usage { font: 12px var(--mono); color: var(--muted); }
+.help-or, .help-plus { color: var(--faint); font: 11px var(--mono); }
+.help-desc { color: var(--fg); font-size: 14px; line-height: 1.45; }
+@media (max-width: 560px) { .help-row { grid-template-columns: 1fr; gap: 2px; } }

@@ -3,7 +3,7 @@ import { CARETS, FONTS } from './prefs.js';
 import { $, LS, S, getPages, h } from './core.js';
 import { LANG_OPTS } from './lang.js';
 import { updateStatus } from './status.js';
-import { CMDS, cmd } from './registry.js';
+import { CMDS, cmd, shortcut } from './registry.js';
 
 export const TERM = (() => {
   let root, out, input, ps1;
@@ -181,3 +181,8 @@ export const TERM = (() => {
 
   return { open, close, toggle, isOpen, print, run, ask, setPs1, get input() { return input; } };
 })();
+
+shortcut('Terminal', 'tab', 'Complete a command or page name');
+shortcut('Terminal', 'up / down', 'Earlier / later commands');
+shortcut('Terminal', 'ctrl+l', 'Clear the screen');
+shortcut('Terminal', 'esc', 'Close the terminal');

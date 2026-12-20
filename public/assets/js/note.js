@@ -14,7 +14,7 @@ import { go } from './nav.js';
 import { showCtx } from './popups.js';
 import { uploadImage } from './images.js';
 import { TERM } from './terminal.js';
-import { cmd } from './registry.js';
+import { cmd, shortcut } from './registry.js';
 import { noteHistory, sameBlock } from './undo.js';
 import { htmlToBlocks, looksLikeCode } from './html-paste.js';
 import { selectedBlocks, writeClipboard, readClipboard } from './clipboard.js';
@@ -1093,3 +1093,13 @@ export function unwrapAll(root, sel) {
   root.querySelectorAll(sel).forEach((n) => { if (s.containsNode(n, true)) n.replaceWith(...n.childNodes); });
   root.dispatchEvent(new Event('input', { bubbles: true }));
 }
+
+shortcut('Notes', 'enter', 'New line (a new item inside a list)');
+shortcut('Notes', 'ctrl+enter', 'Tick or untick a checklist item');
+shortcut('Notes', 'tab / shift+tab', 'Indent / outdent a list item');
+shortcut('Notes', 'ctrl+b / ctrl+i / ctrl+u', 'Bold / italic / underline the selection');
+shortcut('Notes', 'ctrl+shift+x', 'Strikethrough the selection');
+shortcut('Notes', 'ctrl+a', 'Press twice to select the whole note');
+shortcut('Notes', 'shift+arrows', 'Select across lines; copy, cut, delete or type over them');
+shortcut('Notes', '- / 1. / [] / # / > / ``` / ---', 'At the start of a line: bullet, numbered list, checklist, heading, quote, code block, divider');
+shortcut('Notes', 'right-click', 'On selected text: bold, italic, code…  On an empty spot: turn the line into a checklist, heading…');

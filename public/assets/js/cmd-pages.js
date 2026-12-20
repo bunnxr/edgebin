@@ -8,6 +8,7 @@ import { openPreview, startEdit } from './popups.js';
 import { TERM } from './terminal.js';
 import { CMDS, cmd } from './registry.js';
 import { createPage } from './palette.js';
+import { openHelp } from './help.js';
 
 export const pad = (s, n) => String(s).padEnd(n);
 export const pageLink = (slug, label = slug, hash = '') => h('span', { class: 'click', onclick: () => go(slug, { hash }) }, label);
@@ -22,8 +23,9 @@ export const resolve = (arg) => {
 export const refStr = (r) => r.slug + (r.rev != null ? '@' + r.rev : '');
 
 cmd('help ?', {
-  desc: 'list commands', pal: true, prints: true,
-  run(_, io) {
+  usage: '[-t]', desc: 'open the help window: every shortcut and command (-t: print the short list here)', pal: true,
+  run(args, io) {
+    if (!args.includes('-t')) return openHelp();
     io.out([h('span', { class: 'acc' }, 'commands'), h('span', { class: 'dim' }, '  (page = name, name@rev, ~, ..)')]);
     for (const c of Object.values(CMDS)) {
       if (c.alias) continue;

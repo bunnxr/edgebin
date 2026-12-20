@@ -18,6 +18,7 @@ export const MODULES = [
   'js/popups.js',
   'js/tasks.js',
   'js/flip.js',
+  'js/help.js',
   'js/findbar.js',
   'js/capture.js',
   'js/zip.js',

@@ -5,7 +5,7 @@ import { ED, kbd } from './render.js';
 import { go, prefetch } from './nav.js';
 import { getImages, useImage } from './images.js';
 import { TERM } from './terminal.js';
-import { CMDS, cmd } from './registry.js';
+import { CMDS, cmd, shortcut } from './registry.js';
 
 export function fuzzy(q, s) {
   if (!q) return 1;
@@ -227,3 +227,9 @@ export async function createPage(name) {
   const tryFocus = (n) => { if (canEdit() && ED) ED.focus(); else if (n > 0) setTimeout(() => tryFocus(n - 1), 150); };
   tryFocus(20);
 }
+
+shortcut('Command palette', 'tab', 'Switch between pages, images and commands');
+shortcut('Command palette', 'up / down', 'Move through the results');
+shortcut('Command palette', 'enter', 'Open the highlighted result');
+shortcut('Command palette', 'shift+enter', 'Create a page named exactly what you typed');
+shortcut('Command palette', 'esc', 'Close');
