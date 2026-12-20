@@ -28,6 +28,8 @@ document.addEventListener('keydown', (e) => {
   if (mod && k === 's' && !typing) { e.preventDefault(); if (canEdit()) LIVE.save(); return; }
   // undo / redo when the focus is outside the text (an image, a multi-line selection, the page)
   if (mod && !e.altKey && (k === 'z' || k === 'y') && !typing && !e.defaultPrevented && canEdit() && ED?.undo) { e.preventDefault(); k === 'y' || e.shiftKey ? ED.redo() : ED.undo(); return; }
+  // escape opens the terminal (and closes it again); inside a note only if nothing there used the key
+  if (e.key === 'Escape' && !mod && !e.altKey && (!typing || (a.isContentEditable && !e.defaultPrevented))) { e.preventDefault(); TERM.toggle(); return; }
   if (typing || mod || e.altKey) return;
   if (a && a.closest?.('.blk.t-img, .blk.t-hr')) return;
   switch (e.key) {
@@ -42,7 +44,6 @@ document.addEventListener('keydown', (e) => {
     case 'h': TERM.open(); TERM.run('history'); break;
     case 'w': CMDS.wrap.run([]); break;
     case '?': TERM.open(); TERM.run('help'); break;
-    case 'Escape': if (TERM.isOpen()) TERM.close(); break;
   }
 });
 
