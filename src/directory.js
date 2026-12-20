@@ -2,7 +2,8 @@
 // (grep) and export. Page rooms tell it whenever a page is saved or removed.
 //
 //   i:<slug> -> page info (title, lang, vis, rev, size, author, times)   c:<slug> -> page text
-//   settings -> site-wide display settings (caret, font)
+//   settings -> site-wide settings (the default caret / font / theme, and the to-do day)
+//   prefs:<user> -> one person's own caret / font / theme
 
 import { canAccess, normVis } from './util.js';
 import { imageFiles } from './images.js';
@@ -10,6 +11,13 @@ import { imageFiles } from './images.js';
 // An image that left a page is only deleted after this long, and only if no page uses it by then
 // (so undo, a copy-paste into another page, or a move doesn't lose it).
 const GRACE_MS = 5 * 60_000;
+
+// apply changes to a settings object; a null value forgets that setting
+const merge = (cur, changes) => {
+  const out = { ...cur, ...(changes || {}) };
+  for (const k of Object.keys(out)) if (out[k] === null) delete out[k];
+  return out;
+};
 
 const alive = (i) => !(i && i.expires && i.expires <= Date.now());
 
@@ -144,9 +152,17 @@ export class Directory {
       case 'settings-get':
         return Response.json({ settings: (await st.get('settings')) || {} });
       case 'settings-set': {
-        const next = { ...((await st.get('settings')) || {}), ...(body.settings || {}) };
+        const next = merge((await st.get('settings')) || {}, body.settings);
         await st.put('settings', next);
         return Response.json({ settings: next });
+      }
+      // one person's own display settings
+      case 'prefs-get':
+        return Response.json({ prefs: (await st.get('prefs:' + body.user)) || {} });
+      case 'prefs-set': {
+        const next = merge((await st.get('prefs:' + body.user)) || {}, body.prefs);
+        await st.put('prefs:' + body.user, next);
+        return Response.json({ prefs: next });
       }
       case 'export': {
         const pages = await this.infos(body.as);

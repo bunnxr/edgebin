@@ -9,6 +9,7 @@ import { getImages, useImage } from './images.js';
 import { updateStatus } from './status.js';
 import { TERM } from './terminal.js';
 import { cmd } from './registry.js';
+import { forgetAccountPrefs, loadGlobalPrefs } from './prefs.js';
 import { pad, resolve } from './cmd-pages.js';
 import { openFind } from './findbar.js';
 import { openCapture } from './capture.js';
@@ -140,6 +141,7 @@ export function logoutLocal(msg) {
   LS.set('token', null);
   LS.set('user', null);
   PRIV.clear(); // private pages kept for offline use go with the login
+  forgetAccountPrefs(); // so does the caret / font / theme saved on that account
   S.pages = null;
   S.images = null;
   if (msg) toast(msg, 'err');
@@ -169,6 +171,7 @@ cmd('login', {
       LS.set('user', S.user);
       S.pages = null;
       S.images = null;
+      loadGlobalPrefs(); // this account's own caret / font / theme
       io.ok(`logged in as ${S.user}. The token stays in this browser until you run logout`);
       if (S.needAuth || S.burnGate || S.notFound) await loadPage();
       TERM.setPs1();

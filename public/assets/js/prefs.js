@@ -1,6 +1,7 @@
 // Display preferences — the terminal commands `caret`, `font` and `theme`: the caret style, the site font and the colour theme.
-// Each can be set for just this browser (localStorage) or for everyone (saved on the server via
-// /api/settings, logged-in users only). A choice for this browser wins over the site-wide one.
+// Where a choice is kept: this browser (localStorage; the only option for guests), your account (saved on the server,
+// follows you to every browser you log in on), or everyone (the site-wide default; only the admin can set it).
+// What applies: this browser's own choice, else your account's, else the site-wide one, else the built-in default.
 
 import { $, LS, S, api, h, toast } from './core.js';
 import { TERM } from './terminal.js';
@@ -26,20 +27,22 @@ export const FONTS = [
 // [data-theme='<id>'] block in app.css with the variables (and the --c-* code colours). 'bar' is the browser's
 // address-bar colour on phones and in the installed window (should equal the theme's --bg).
 export const THEMES = [
-  ['dark', 'Dark', 'neutral dark grey, the default', '#242424'],
-  ['light', 'Paper', 'soft off-white paper, charcoal ink, ink-blue accent', '#f5f4f0'],
-  ['oled', 'OLED black', 'pure black, saves battery on OLED screens', '#000000'],
+  ['dark', 'Dark', 'neutral grey', '#242424'],
+  ['light', 'Paper', 'soft off-white', '#f5f4f0'],
+  ['oled', 'OLED black', 'pure black', '#000000'],
 ];
 const LISTS = { caret: CARETS, font: FONTS, theme: THEMES };
 const DEFAULTS = { caret: 'smooth', font: 'default', theme: 'dark' };
 const NAMES = { caret: 'caret', font: 'font', theme: 'theme' };
 
-let global = {};
-try { global = JSON.parse(LS.get('gset', '{}')) || {}; } catch {}
+let global = {}; // site-wide, set by the admin
+let mine = {}; // your account's, when logged in
+let admin = false;
+try { global = JSON.parse(LS.get('gset', '{}')) || {}; mine = S.token ? JSON.parse(LS.get('mset', '{}')) || {} : {}; admin = !!S.token && LS.get('admin') === '1'; } catch {}
 
 const valid = (k, v) => LISTS[k].some(([x]) => x === v);
 // (the theme used to be saved as plain 'theme'; that old choice still counts as this browser's)
-export const pref = (k) => [LS.get('set.' + k), k === 'theme' ? LS.get('theme') : '', global[k], DEFAULTS[k]].find((v) => v && valid(k, v));
+export const pref = (k) => [LS.get('set.' + k), k === 'theme' ? LS.get('theme') : '', mine[k], global[k], DEFAULTS[k]].find((v) => v && valid(k, v));
 const labelOf = (k, v) => LISTS[k].find(([x]) => x === v)?.[1] || v;
 
 function show(k, v) {
@@ -63,46 +66,64 @@ export async function loadGlobalPrefs() {
   try {
     const r = await api('settings');
     global = r.settings || {};
+    mine = S.token ? r.mine || {} : {};
+    admin = !!S.token && !!r.admin;
     LS.set('gset', JSON.stringify(global));
+    LS.set('mset', S.token ? JSON.stringify(mine) : null);
+    LS.set('admin', admin ? '1' : null);
     applyPrefs();
   } catch {}
 }
 
-// Save a choice for this browser or for everyone (the server; logged-in users only).
-async function save(k, v, everyone, io) {
+// Forget what was saved for the account that just logged out (the site-wide default stays).
+export function forgetAccountPrefs() {
+  mine = {};
+  admin = false;
+  LS.set('mset', null);
+  LS.set('admin', null);
+  applyPrefs();
+}
+
+// Save a choice. scope: 'local' (this browser), 'user' (your account) or 'everyone' (the admin only).
+async function save(k, v, scope, io) {
   const label = labelOf(k, v);
-  if (!everyone) {
+  if (scope === 'local' || !S.token) { // guests can only ever change their own browser
     LS.set('set.' + k, v);
     if (k === 'theme') LS.set('theme', null);
     applyPrefs();
-    return io.ok(`${NAMES[k]}: ${label} (this browser)`);
-  }
-  if (!S.token) {
-    applyPrefs();
-    return io.err(`${NAMES[k]}: log in first to change it for everyone (or choose 1 for this browser)`);
+    io.ok(`${NAMES[k]}: ${label} (this browser)`);
+    if (!S.token && scope !== 'local') io.dim('log in to keep it on your account');
+    return;
   }
   try {
-    const r = await api('settings', { method: 'PUT', json: { [k]: v } });
+    const r = await api('settings', { method: 'PUT', json: { [k]: v, scope: scope === 'everyone' ? 'everyone' : 'user' } });
     global = r.settings || {};
+    mine = r.mine || {};
     LS.set('gset', JSON.stringify(global));
-    LS.set('set.' + k, null); // so the new site-wide choice shows here too
+    LS.set('mset', JSON.stringify(mine));
+    LS.set('set.' + k, null); // so the new choice shows here too
     if (k === 'theme') LS.set('theme', null);
     applyPrefs();
-    io.ok(`${NAMES[k]}: ${label} (everyone)`);
+    io.ok(`${NAMES[k]}: ${label} (${scope === 'everyone' ? 'everyone' : S.user || 'your account'})`);
   } catch (e) {
     applyPrefs();
     io.err(`${NAMES[k]}: ${e.message}`);
   }
 }
 
-// Ask where to apply it: 1 = this browser (default), 2 = everyone.
+// Ask where to keep it: 1 = this browser (default), 2 = your account, 3 = everyone (the admin only).
+// A guest has no choice to make: it is just this browser.
 function askScope(k, v, io) {
+  if (!S.token) return save(k, v, 'local', io);
   show(k, v); // preview while you decide
-  io.out([h('span', { class: 'dim' }, 'apply to  '), h('span', { class: 'ok' }, '1'), ' this browser   ', h('span', { class: 'ok' }, '2'), ' everyone' + (S.token ? '' : ' (needs login)')]);
-  TERM.ask('apply to [1]:', async (ans) => {
+  const row = [h('span', { class: 'dim' }, 'keep it on  '), h('span', { class: 'ok' }, '1'), ' this browser   ', h('span', { class: 'ok' }, '2'), ` ${S.user || 'your account'}`];
+  if (admin) row.push('   ', h('span', { class: 'ok' }, '3'), ' everyone');
+  io.out(row);
+  TERM.ask('keep it on [1]:', async (ans) => {
     const a = ans.trim().toLowerCase();
-    if (!a || a === '1' || a.startsWith('t') || a === 'local') return save(k, v, false, io);
-    if (a === '2' || a.startsWith('e') || a === 'global') return save(k, v, true, io);
+    if (!a || a === '1' || a.startsWith('t') || a === 'local') return save(k, v, 'local', io);
+    if (a === '2' || a === 'me' || (S.user && a === S.user.toLowerCase()) || a === 'account') return save(k, v, 'user', io);
+    if (admin && (a === '3' || a.startsWith('e') || a === 'global')) return save(k, v, 'everyone', io);
     applyPrefs();
     io.dim('cancelled');
   }, { secret: false });
@@ -112,11 +133,12 @@ function listChoices(k, io) {
   const cur = pref(k);
   const local = LS.get('set.' + k) || (k === 'theme' ? LS.get('theme') : '');
   io.out([h('span', { class: 'acc' }, NAMES[k] + 's'), h('span', { class: 'dim' }, `  (now: ${labelOf(k, cur)}${local ? ', this browser' : ''})`)]);
+  const w = Math.max(...LISTS[k].map(([, l]) => l.length)) + 2; // descriptions sit just after the longest name
   LISTS[k].forEach(([v, label, desc], i) => {
-    const tags = [v === cur ? 'current' : '', v === global[k] ? 'everyone' : ''].filter(Boolean).join(', ');
-    io.out([h('span', { class: 'ok' }, String(i + 1).padStart(3) + '  '), h('span', { class: v === cur ? 'cmd' : '' }, label.padEnd(20)), h('span', { class: 'dim' }, desc), tags ? h('span', { class: 'cy' }, `  ← ${tags}`) : '']);
+    const tags = [v === cur ? 'current' : '', S.token && v === mine[k] ? S.user || 'account' : '', v === global[k] ? 'everyone' : ''].filter(Boolean).join(', ');
+    io.out([h('span', { class: 'ok' }, String(i + 1).padStart(3) + '  '), h('span', { class: v === cur ? 'cmd' : '' }, label.padEnd(w)), h('span', { class: 'dim' }, desc), tags ? h('span', { class: 'cy' }, `  ← ${tags}`) : '']);
   });
-  if (local) io.dim(`     ${NAMES[k]} reset: forget this browser's choice and follow the site-wide one`);
+  if (local) io.dim(`     ${NAMES[k]} reset: forget this browser's choice and follow ${S.token ? 'your account' : 'the site default'}`);
 }
 
 // `caret` / `font`            list the choices, ask for a number, then ask where to apply it
@@ -126,14 +148,16 @@ function listChoices(k, io) {
 async function runSetting(k, args, io) {
   const flags = args.filter((a) => a.startsWith('-'));
   const arg = args.filter((a) => !a.startsWith('-')).join(' ').trim();
-  const scope = flags.some((f) => /^-(g|-global|-everyone)$/.test(f)) ? 'everyone' : flags.some((f) => /^-(l|-local)$/.test(f)) ? 'local' : null;
+  // -l this browser, -u your account, -g everyone (admin)
+  const scope = flags.some((f) => /^-(g|-global|-everyone)$/.test(f)) ? 'everyone' : flags.some((f) => /^-(u|-user|-account)$/.test(f)) ? 'user' : flags.some((f) => /^-(l|-local)$/.test(f)) ? 'local' : null;
+  if (scope === 'everyone' && !admin) return io.err(`${NAMES[k]}: only the admin can change it for everyone`);
   if (arg === 'reset') {
     LS.set('set.' + k, null);
     if (k === 'theme') LS.set('theme', null);
     applyPrefs();
     return io.ok(`${NAMES[k]}: following the site-wide choice (${labelOf(k, pref(k))})`);
   }
-  const pick = (v) => (scope ? save(k, v, scope === 'everyone', io) : askScope(k, v, io));
+  const pick = (v) => (scope ? save(k, v, scope, io) : askScope(k, v, io));
   if (arg) {
     const n = Number(arg);
     const v = Number.isInteger(n) && LISTS[k][n - 1] ? LISTS[k][n - 1][0] : LISTS[k].find(([x, label]) => x === arg.toLowerCase() || label.toLowerCase() === arg.toLowerCase())?.[0];

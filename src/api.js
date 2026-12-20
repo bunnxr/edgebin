@@ -1,12 +1,12 @@
 // The JSON API (/api/*) used by the browser app, curl and bin/ebin. Pages live in their rooms; the
 // list, search and export come from the directory.
 
-import { cfg, json, err, userOf, userNames, requireAuth, normSlug, parseRef } from './util.js';
+import { cfg, json, err, userOf, userNames, requireAuth, normSlug, parseRef, isAdmin } from './util.js';
 import { roomCall, roomStub, dirCall } from './rooms.js';
 import { readInput, newRandomSlug, writePage, pathOf } from './cli.js';
 import { migrateBatch } from './migrate.js';
 import * as images from './images.js';
-import { cleanSettings } from './settings.js';
+import { cleanSettings, DISPLAY_KEYS } from './settings.js';
 import { relink } from './rename.js';
 import { applyLink, dropLink, listProviders, parseKey, retarget } from './links.js';
 
@@ -173,14 +173,29 @@ export async function api(request, env, ctx, url, route) {
     return json({ site: c.siteName, exported: new Date().toISOString(), pages }, { headers: { 'content-disposition': `attachment; filename="${c.siteName}-export.json"` } });
   }
 
-  // site-wide display settings: anyone can read, logged-in users can change (src/settings.js)
+  // display settings (src/settings.js). Everyone reads the site-wide ones; a logged-in person also gets their own
+  // ("mine") and can change them. Only the admin can change the site-wide default (scope: "everyone").
   if (route === 'settings') {
-    if (m === 'GET') return json(await dirCall(env, 'settings-get'));
+    const admin = isAdmin(env, user);
+    if (m === 'GET') {
+      const out = await dirCall(env, 'settings-get');
+      if (authed) out.mine = (await dirCall(env, 'prefs-get', { user })).prefs;
+      out.admin = admin;
+      return json(out);
+    }
     if (m === 'PUT') {
       requireAuth(authed);
-      const settings = cleanSettings(await request.json().catch(() => ({})));
-      if (!Object.keys(settings).length) return err(400, 'nothing to change (caret, font, todoTz or todoHour)');
-      return json(await dirCall(env, 'settings-set', { settings }));
+      const body = await request.json().catch(() => ({}));
+      const settings = cleanSettings(body);
+      if (!Object.keys(settings).length) return err(400, 'nothing to change (caret, font, theme, todoTz or todoHour)');
+      const own = {}, site = {};
+      for (const [k, v] of Object.entries(settings)) (DISPLAY_KEYS.includes(k) && body.scope !== 'everyone' ? own : site)[k] = v;
+      if (body.scope === 'everyone' && !admin) return err(403, 'only the admin can change these for everyone');
+      const out = Object.keys(site).length ? await dirCall(env, 'settings-set', { settings: site }) : await dirCall(env, 'settings-get');
+      if (Object.keys(own).length) out.mine = (await dirCall(env, 'prefs-set', { user, prefs: own })).prefs;
+      else out.mine = (await dirCall(env, 'prefs-get', { user })).prefs;
+      out.admin = admin;
+      return json(out);
     }
     return err(405, 'method not allowed');
   }

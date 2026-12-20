@@ -30,10 +30,10 @@ built for people who live in a terminal.
 - **Smooth caret and fonts.** The editors draw their own caret that glides and fades like VS Code.
   In the terminal, `caret` lists the styles (smooth line, terminal block, underline, plain line,
   browser's own) and `font` lists the fonts (Inconsolata, Source Code Pro, Ubuntu Mono, Roboto
-  Mono, Open Sans; self-hosted in `public/assets/fonts/`). Type a number, then `1` for *just this
-  browser* or `2` for *everyone* (saved on the server; needs a login). Shortcuts:
-  `caret block -l`, `font inconsolata -g`, `caret reset`. A choice for this browser wins over the
-  site-wide one. The font covers the whole site (header, status bar, terminal, menus), not just the editors.
+  Mono, Open Sans; self-hosted in `public/assets/fonts/`). Type a number, then pick where to keep it: `1` *this browser*, `2` *your account* (saved on the server,
+  follows you to every browser you log in on) or, for the admin only, `3` *everyone* (the site default). A guest has no
+  choice to make: it is just their browser. Shortcuts: `caret block -l` (browser), `font inconsolata -u` (account),
+  `theme oled -g` (everyone, admin), `caret reset`. What applies: this browser's choice, else your account's, else the site default. The font covers the whole site (header, status bar, terminal, menus), not just the editors.
   On phones and tablets the device's own caret is used (it has the drag handles).
 - **Rich paste.** Copy part of a web page (Medium, docs, a blog), Google Docs, Notion or Word and
   paste it into a note: headings, bold / italic / underline / strikethrough, links, nested lists,
@@ -441,7 +441,7 @@ assets/sw.js          the service worker (offline + instant start), served at /s
 src/links.js          custom links for pages (bunnxr.com/xyz) through the shortener Worker
 src/todo.js           to-do pages: the day's cutoff in any time zone, which ticked tasks are due
 assets/js/smoothcaret.js the animated caret (smooth / block / underline / line / browser)
-assets/js/prefs.js    caret / font / theme settings (THEMES list), this browser vs everyone
+assets/js/prefs.js    caret / font / theme settings (THEMES list), this browser / your account / everyone (admin)
 assets/fonts/         self-hosted site fonts + fonts.css
 ```
 

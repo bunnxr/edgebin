@@ -241,17 +241,40 @@ ok(r.json.revisions.length === 2 && r.json.revisions[1].author === 'sanji', 'his
   clearTimeout(room.saveT);
 }
 
-console.log('site-wide settings');
-r = await call('/api/settings');
-ok(r.status === 200 && JSON.stringify(r.json.settings) === '{}', 'settings start empty');
-r = await call('/api/settings', { method: 'PUT', body: { font: 'inconsolata' } });
-ok(r.status === 401, 'guests cannot change site-wide settings');
-r = await call('/api/settings', { method: 'PUT', auth: true, body: { font: 'inconsolata', caret: 'block', evil: 'x' } });
-ok(r.json.settings.font === 'inconsolata' && r.json.settings.caret === 'block' && !('evil' in r.json.settings), 'logged-in users can change them (known keys only)', JSON.stringify(r.json));
-r = await call('/api/settings', { method: 'PUT', auth: true, body: { font: "x'; background:url(evil)" } });
+console.log('display settings: own, and site-wide for the admin');
+env.TOKEN_ALICE = 'alice-token-0123456789';
+const asUser = async (tok, path, method = 'GET', body) => {
+  const ctx = makeCtx();
+  const h = { 'user-agent': 'Mozilla/5.0', ...(tok ? { authorization: 'Bearer ' + tok } : {}), ...(body ? { 'content-type': 'application/json' } : {}) };
+  const res = await worker.fetch(new Request(BASE + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined }), env, ctx);
+  await ctx.flush();
+  return { status: res.status, json: await res.json().catch(() => null) };
+};
+const ALICE = env.TOKEN_ALICE;
+r = await asUser(null, '/api/settings');
+ok(r.status === 200 && JSON.stringify(r.json.settings) === '{}' && r.json.mine === undefined && r.json.admin === false, 'settings start empty; a guest has no personal settings');
+r = await asUser(null, '/api/settings', 'PUT', { font: 'inconsolata' });
+ok(r.status === 401, 'guests cannot save settings anywhere (their browser keeps its own)');
+r = await asUser(ALICE, '/api/settings', 'PUT', { font: 'inconsolata', caret: 'block', theme: 'oled', evil: 'x' });
+ok(r.status === 200 && r.json.mine.font === 'inconsolata' && r.json.mine.theme === 'oled' && !('evil' in r.json.mine) && !('font' in r.json.settings), 'a user saves caret / font / theme to their own account only', JSON.stringify(r.json));
+r = await asUser(ALICE, '/api/settings', 'PUT', { theme: 'light', scope: 'everyone' });
+ok(r.status === 403, 'a user cannot change them for everyone');
+r = await asUser(ALICE, '/api/settings');
+ok(r.json.mine.theme === 'oled' && r.json.admin === false && !('theme' in r.json.settings), 'and the refused change changed nothing');
+r = await asUser(TOKEN, '/api/settings');
+ok(!('font' in (r.json.mine || {})) && r.json.admin === true, "another user does not see Alice's choices; root is the admin");
+r = await asUser(TOKEN, '/api/settings', 'PUT', { theme: 'light', scope: 'everyone' });
+ok(r.status === 200 && r.json.settings.theme === 'light', 'the admin can set the site-wide default');
+r = await asUser(null, '/api/settings');
+ok(r.json.settings.theme === 'light' && r.json.mine === undefined, 'everyone (guests too) reads the site-wide default');
+r = await asUser(ALICE, '/api/settings');
+ok(r.json.mine.theme === 'oled' && r.json.settings.theme === 'light', "a user's own choice stays next to the site default");
+r = await asUser(ALICE, '/api/settings', 'PUT', { theme: null });
+ok(r.status === 200 && !('theme' in r.json.mine) && r.json.mine.font === 'inconsolata', 'null forgets a saved choice');
+r = await asUser(ALICE, '/api/settings', 'PUT', { font: "x'; background:url(evil)" });
 ok(r.status === 400, 'unknown values are refused');
-r = await call('/api/settings');
-ok(r.json.settings.font === 'inconsolata', 'everyone reads the new settings');
+r = await asUser(ALICE, '/api/settings', 'PUT', { todoHour: 5 });
+ok(r.status === 200 && r.json.settings.todoHour === 5, 'the to-do day setting is still shared');
 
 console.log('moving off KV');
 {
