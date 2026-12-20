@@ -12,7 +12,7 @@
   --muted: #c4c4c4;
   --faint: #9a9a9a;
   --accent: #7aa2f7;
-  --link: #8fa9e0;
+  --link: #a9c1f7;
   --green: #9ece6a;
   --yellow: #e0af68;
   --red: #f7768e;
@@ -1347,3 +1347,34 @@ body.kbd-on .blk { scroll-margin-bottom: 150px; } /* a highlighted task scrolls 
 .tree-foot { padding: 8px 10px 10px; border-top: 1px solid var(--line); color: var(--faint); font: 11.5px var(--mono); }
 @media (prefers-reduced-motion: reduce) { .chev::before { transition: none; } }
 .term-out .fl { color: var(--accent); font-weight: 600; }
+
+/* ---------------------------------------------------------------- crisp reading text
+   Inter is a variable font without hinting, so on Windows it looks softer than the hinted monospace in the terminal,
+   and more so when thin. So: regular-to-medium weight (not lighter), no fractional letter-spacing (it stops glyphs
+   snapping to pixels), and links that are solid enough to read. */
+:root:not([data-theme='light']) { --read-weight: 450; }
+.note, .prose { letter-spacing: 0; }
+a { font-weight: 500; text-decoration-color: color-mix(in srgb, var(--link) 75%, transparent); }
+.blk .txt a, .prose a { font-weight: 500; }
+
+/* ---------------------------------------------------------------- settings window on narrow screens (phones, the narrow installed window)
+   The grid's 1fr column and the modal's own column used to grow to fit the longest select text and push the window off
+   the screen. minmax(0, 1fr) lets them shrink; fields may then cut their text short instead. */
+.modal-back { grid-template-columns: minmax(0, 1fr); }
+.modal { min-width: 0; }
+.settings label { grid-template-columns: 90px minmax(0, 1fr); }
+.settings input[type='text'], .settings select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.linkrow { flex-wrap: wrap; }
+.linkrow input { flex: 1 1 140px; }
+@media (max-width: 560px) {
+  .modal-back { padding: 12px 10px; }
+  .modal-head { padding: 10px 8px 10px 14px; }
+  .modal-body { padding: 14px; }
+  .settings { gap: 14px; }
+  .settings label:not(.cb) { grid-template-columns: minmax(0, 1fr); gap: 6px; } /* the label sits above its field */
+  .settings .row { justify-content: stretch; }
+  .settings .row .btn { width: 100%; padding: 10px 14px; }
+  .linkrow { margin-top: -6px; }
+  .linkrow .linkhost { flex: 1 0 100%; }
+  .linkrow .btn { flex: none; }
+}
