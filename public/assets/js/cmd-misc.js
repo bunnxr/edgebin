@@ -233,15 +233,16 @@ cmd('date', { desc: 'print the date', prints: true, run: (_, io) => io.out(new D
 cmd('echo', { usage: '<text>', desc: 'print text', prints: true, run: (a, io) => io.out(a.join(' ')) });
 cmd('exit', { desc: 'close the terminal', run: () => TERM.close() });
 
-// pin: keep a page on top of every other window, like a sticky note. Chrome / Edge give us a small
-// always-on-top window (Document Picture-in-Picture); it shows the page, compact, live-edited as normal.
+// pin: a small sticky-note window for a page. A normal window, so other windows can cover it;
+// with -t it is Chrome's always-on-top window (Document Picture-in-Picture) instead. Both show the page compact and live.
 cmd('pin sticky', {
-  usage: '[page]', desc: 'keep a page on top of other windows (sticky note)', pal: true,
+  usage: '[-t] [page]', desc: 'open a page as a small sticky-note window (-t: keep it on top of other windows)', pal: true,
   async run(args) {
-    const r = resolve(args[0]);
+    const onTop = args.includes('-t');
+    const r = resolve(args.find((a) => a !== '-t'));
     const src = urlFor(r.slug, r.rev) + '?pin';
     const frame = h('iframe', { src, style: 'border:0;width:100%;height:100%;display:block;background:transparent' });
-    if (window.documentPictureInPicture) {
+    if (onTop && window.documentPictureInPicture) {
       try {
         const win = await window.documentPictureInPicture.requestWindow({ width: 340, height: 460 });
         win.document.title = r.slug === 'index' ? S.site : r.slug;

@@ -1141,3 +1141,5 @@ html.pin .top, html.pin .status, html.pin .pagehead .actions { display: none; }
 html.pin #app { padding-bottom: 0; }
 html.pin main { padding: 10px 14px 40px; max-width: none; }
 html.pin .pagehead { margin-top: 4px; }
+html.pin, html.pin * { scrollbar-width: none; }
+html.pin ::-webkit-scrollbar { display: none; }
