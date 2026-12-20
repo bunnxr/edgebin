@@ -1,5 +1,6 @@
 // The service worker: makes the installed app open instantly and work without a connection.
-//   /assets/*   cached the first time they are fetched (their URLs carry the deploy id, so a cached copy is never stale)
+//   /assets/*?v=…  cached the first time they are fetched (their URLs carry the deploy id, so a cached copy is never stale)
+//                  (a file without ?v=, such as an icon, is never kept here: it always comes from the network)
 //   pages       shown from the cache at once and refreshed in the background; with no network, the last copy is used.
 //               Live editing is not affected: the page's own socket reconnects and replays offline edits.
 //   everything else (the API, images, raw text, the live socket) goes straight to the network.
@@ -61,7 +62,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  if (url.pathname.startsWith('/assets/')) return e.respondWith(asset(req));
+  if (url.pathname.startsWith('/assets/') && url.searchParams.has('v')) return e.respondWith(asset(req)); // versioned: safe to keep
   if (req.mode === 'navigate' && !url.searchParams.has('raw') && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/raw/') && !url.pathname.startsWith('/i/')) e.respondWith(page(e));
 });
 

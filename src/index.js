@@ -83,6 +83,8 @@ async function webManifest(env, url) {
   const r = await env.ASSETS.fetch(new Request(new URL('/assets/manifest.webmanifest', url)));
   if (!r.ok) return err(404, 'no manifest');
   const m = await r.json();
+  const v = deployId(env);
+  for (const i of m.icons || []) if (i.src.startsWith('/assets/')) i.src += '?v=' + v; // a new deploy = new icon URLs, so installed apps and the home screen refresh their icon
   const slug = normSlug(url.searchParams.get('p') || '');
   if (slug && slug !== 'index') {
     m.id = '/' + slug; // its own app identity, so it installs separately from the main app and gets its own taskbar icon

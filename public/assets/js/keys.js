@@ -7,7 +7,6 @@ import { closeCtx, ctxEl, openPreview, startEdit } from './popups.js';
 import { uploadFiles } from './images.js';
 import { TERM } from './terminal.js';
 import { CMDS, shortcut } from './registry.js';
-import { openHelp } from './help.js';
 import { PAL } from './palette.js';
 import { openFind } from './findbar.js';
 import { openCapture } from './capture.js';
@@ -57,14 +56,13 @@ document.addEventListener('keydown', (e) => {
     case 'y': copy(location.origin + urlFor(S.slug, S.rev), 'link copied'); break;
     case 'h': TERM.open(); TERM.run('history'); break;
     case 'w': CMDS.wrap.run([]); break;
-    case '?': openHelp(); break;
   }
 });
 
 // Start typing with nothing focused and it goes into the page: on a to-do page into the "Add a task" line,
 // on another note you can edit (logged in) at the end of the note. The key then lands in the field we focus here.
-// The one-key shortcuts below still win on ordinary notes, so e, n, g, r, y, h, w, /, :, ? and the backtick keep working there.
-const SHORTCUT_KEYS = new Set(['e', 'n', 'g', 'r', 'y', 'h', 'w', '/', ':', '?', '`', '~']);
+// The one-key shortcuts below still win on ordinary notes, so e, n, g, r, y, h, w, /, : and the backtick keep working there.
+const SHORTCUT_KEYS = new Set(['e', 'n', 'g', 'r', 'y', 'h', 'w', '/', ':', '`', '~']);
 function autoType(e) {
   if (e.isComposing || e.key.length !== 1 || e.key === ' ' || !S.token || !canEdit() || TERM.isOpen() || ED?.kind !== 'note') return false;
   if (isTodoSlug(S.slug)) {
@@ -119,7 +117,6 @@ shortcut('Everywhere', '`', 'Open or close the terminal');
 shortcut('Everywhere', 'ctrl+`', 'Open or close the terminal (also while typing)');
 shortcut('Everywhere', 'caps lock', 'Press twice quickly to open or close the terminal');
 shortcut('Everywhere', 'esc', 'Close the terminal, the find bar or a pop-up');
-shortcut('Everywhere', '?', 'This help window');
 shortcut('Everywhere', 'ctrl+f', 'Find in this page');
 shortcut('Everywhere', 'ctrl+alt+n', 'Quick capture: add a line to the todo page from anywhere');
 shortcut('Everywhere', 'e', 'Edit this page (jump into the editor)');
