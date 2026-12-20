@@ -24,10 +24,10 @@ export function cfg(env) {
     guestUploadMB: num(env.GUEST_UPLOAD_MB, 12),
     maxPageKB: Math.min(1536, num(env.MAX_PAGE_KB, 1024)), // a room stores values up to 2 MB
     maxRevisions: Math.floor(num(env.MAX_REVISIONS, 25)),
-    // new pages are private (only their creator) unless DEFAULT_VISIBILITY says otherwise
+    // new pages are common (anyone logged in; link-only for guests) unless DEFAULT_VISIBILITY says otherwise
     defaultVisibility: ['public', 'common', 'unlisted', 'private'].includes(env.DEFAULT_VISIBILITY)
       ? normVis(env.DEFAULT_VISIBILITY)
-      : 'private',
+      : 'common',
     // "off" disables syntax highlighting; or point to a self-hosted copy, e.g. /assets/vendor/highlight.min.js
     hljsUrl:
       env.HLJS_URL === 'off'

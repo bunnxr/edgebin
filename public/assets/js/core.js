@@ -15,7 +15,7 @@ export const S = {
   hljsUrl: boot.hljs || '',
   maxUploadMB: boot.maxUploadMB || 25,
   guestUploadMB: boot.guestUploadMB ?? 12,
-  defaultVis: boot.defaultVis || 'private',
+  defaultVis: boot.defaultVis || 'common',
   liveOn: boot.live !== false && 'WebSocket' in window,
   token: LS.get('token', ''),
   user: LS.get('user', ''),

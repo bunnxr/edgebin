@@ -1,11 +1,11 @@
-// Terminal commands for folders: mkdir, rmdir, cd, ls, tree (and folder support in mv and rm).
+// Terminal commands for folders: mkdir, rmdir, cd, ls (and folder support in mv and rm). The tree is in the palette.
 // A folder is a name prefix (see folders.js); `cd` moves the terminal into one and page names then read relative to it.
 import { CACHE, S, ago, api, enc, fmtSize, getPages, h, touchPages } from './core.js';
 import { langLabel } from './lang.js';
 import { go } from './nav.js';
 import { CMDS, cmd } from './registry.js';
 import { pad, pageLink, refStr, resolve } from './cmd-pages.js';
-import { absPath, allPages, baseOf, countPages, cwd, folderAt, forgetFolders, getFolders, loadTree, openTree, parentOf, showPath } from './folders.js';
+import { absPath, allPages, baseOf, countPages, cwd, folderAt, forgetFolders, getFolders, loadTree, parentOf, showPath } from './folders.js';
 
 const folderLink = (path, label = baseOf(path) + '/') => h('span', { class: 'click fl', onclick: () => cdTo(path) }, label);
 function cdTo(path) {
@@ -41,7 +41,7 @@ cmd('rmdir', {
       if (!f) { io.err(`rmdir: ${n}: no such folder`); continue; }
       if (f.folders.size || f.pages.length) { io.err(`rmdir: ${showPath(path)}: not empty (move or delete what is inside first)`); continue; }
       try { await api('folders?path=' + enc(path), { method: 'DELETE' }); io.ok(`removed ${showPath(path)}`); } catch (e) { io.err(`rmdir: ${e.message}`); }
-      if (S.cwd === path || S.cwd.startsWith(path + '/')) S.cwd = parentOf(path);
+      if (cwd() === path || cwd().startsWith(path + '/')) S.cwd = parentOf(path);
     }
     forgetFolders();
   },
@@ -116,30 +116,6 @@ cmd('ls ll', {
 });
 CMDS.ll.run = (args, io) => CMDS.ls.run(['-l', ...args], io);
 
-// tree: the window; tree -t prints it here
-cmd('tree', {
-  usage: '[-t] [folder]', desc: 'pages and folders as a tree (a window; -t prints it in the terminal)', pal: true, prints: true, key: 'ctrl+shift+e',
-  async run(args, io) {
-    if (!args.includes('-t')) return openTree();
-    const arg = args.find((a) => !a.startsWith('-')) || '';
-    const root = await loadTree(true);
-    const start = arg ? folderAt(root, absPath(arg)) : folderAt(root, cwd());
-    if (!start) return io.err(`tree: ${arg}: no such folder`);
-    const total0 = allPages(start).length;
-    io.out([h('span', { class: 'acc' }, showPath(start.path)), h('span', { class: 'dim' }, `   ${total0} page${total0 === 1 ? '' : 's'}`)]);
-    const walk = (n, prefix) => {
-      const kids = [...[...n.folders.values()].map((f) => ({ f })), ...n.pages.map((p) => ({ p }))];
-      kids.forEach((k, i) => {
-        const last = i === kids.length - 1;
-        const branch = prefix + (last ? '└── ' : '├── ');
-        if (k.f) { io.out([h('span', { class: 'dim' }, branch), folderLink(k.f.path, baseOf(k.f.path) + '/'), h('span', { class: 'dim' }, `  ${countPages(k.f)}`)]); walk(k.f, prefix + (last ? '    ' : '│   ')); }
-        else io.out([h('span', { class: 'dim' }, branch), pageLink(k.p.slug, baseOf(k.p.slug))]);
-      });
-    };
-    walk(start, '');
-  },
-});
-
 // mv and rm understand folders: moving one moves every page inside it, rm -r deletes them
 const plainMv = CMDS.mv.run;
 CMDS.mv.run = async (args, io) => {
@@ -162,7 +138,7 @@ CMDS.mv.run = async (args, io) => {
       }
       await api('folders/move', { method: 'POST', json: { from, to } });
       forgetFolders();
-      if (S.cwd === from || S.cwd.startsWith(from + '/')) S.cwd = to + S.cwd.slice(from.length);
+      if (cwd() === from || cwd().startsWith(from + '/')) S.cwd = to + cwd().slice(from.length);
       io.ok(`moved ${showPath(from)} → ${showPath(to)}  (${pages.length} page${pages.length === 1 ? '' : 's'})`);
       if (S.slug === from || S.slug.startsWith(from + '/')) go(to + S.slug.slice(from.length));
       return;
@@ -195,7 +171,7 @@ CMDS.rm.run = ((plainRm) => async (args, io) => {
     collect(f);
     for (const d of dirs) await api('folders?path=' + enc(d), { method: 'DELETE' }).catch(() => {});
     forgetFolders();
-    if (S.cwd === path || S.cwd.startsWith(path + '/')) S.cwd = parentOf(path);
+    if (cwd() === path || cwd().startsWith(path + '/')) S.cwd = parentOf(path);
     io.ok(`removed ${showPath(path)} (${pages.length} page${pages.length === 1 ? '' : 's'})`);
     if (S.slug.startsWith(path + '/')) go('index');
     return;

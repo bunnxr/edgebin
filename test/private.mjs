@@ -145,12 +145,16 @@ ok(r.status === 200, 'pages Claude creates with write_note are visible to the us
 r = await http('alice', '/api/pages/also-from-claude');
 ok(r.status === 200, 'pages Claude creates with edit_note are visible to the user', r.text);
 r = await http('bob', '/api/pages/fresh', { method: 'PUT', body: { content: 'new page' } });
-ok(r.json.meta.v === 'private' && r.json.meta.o === 'bob', 'a new page is private and owned by its creator', r.text);
+ok(r.json.meta.v === 'common' && !r.json.meta.o, 'a new page is common (visible to every user) by default', r.text);
 r = await http('alice', '/api/pages/fresh');
+ok(r.status === 200, 'so other users can open it');
+r = await http('bob', '/api/pages/fresh-private', { method: 'PUT', body: { content: 'mine', visibility: 'private' } });
+ok(r.json.meta.v === 'private' && r.json.meta.o === 'bob', 'a page made private on purpose is owned by its creator', r.text);
+r = await http('alice', '/api/pages/fresh-private');
 ok(r.status === 404, 'and hidden from other users');
 r = await http('bob', '/api/pages', { method: 'POST', body: { content: 'pasted' } });
 r = await http('bob', '/api/pages');
-ok(r.json.pages.filter((p) => p.vis === 'private').length >= 2, 'random-name pages default to private too');
+ok(r.json.pages.filter((p) => p.vis === 'common').length >= 2, 'random-name pages default to common too');
 r = await http('bob', '/api/pages/fresh', { method: 'PUT', body: { visibility: 'nonsense' } });
 ok(r.status === 400 && /public, common or private/.test(r.text), 'bad visibility explains the new names', r.text);
 

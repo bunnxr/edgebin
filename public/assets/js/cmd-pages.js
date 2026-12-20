@@ -96,12 +96,12 @@ cmd('wq x', { desc: 'save a revision and close the terminal', key: '', run: () =
 cmd('q', { usage: '[!]', desc: 'close the terminal', run: () => TERM.close() });
 CMDS['q!'] = { ...CMDS.q, alias: true };
 cmd('rm', {
-  usage: '<page> [-f]', desc: 'delete a page and its history', auth: true, prints: true,
+  usage: '<page> [-f]', desc: 'delete a page and its history (-f, or -rf: without asking)', auth: true, prints: true,
   async run(args, io) {
     const name = args.find((a) => !a.startsWith('-'));
-    if (!name) return io.err('usage: rm <page> [-f]');
+    if (!name) return io.err('usage: rm [-rf] <page>');
     const r = resolve(name);
-    if (!args.includes('-f') && !confirm(`Delete ~/${r.slug} and all its revisions?`)) return io.dim('aborted');
+    if (!args.some((a) => /^-[a-z]*f/.test(a)) && !confirm(`Delete ~/${r.slug} and all its revisions?`)) return io.dim('aborted');
     await api('pages/' + enc(r.slug), { method: 'DELETE' });
     touchPages({ slug: r.slug, deleted: true });
     CACHE.drop(r.slug);
@@ -209,6 +209,16 @@ cmd('grep find', {
     for (const hit of d.hits) {
       io.out([pageLink(hit.slug, hit.slug, hit.line ? '#L' + hit.line : ''), h('span', { class: 'dim' }, hit.line ? `:${hit.line}: ` : ': '), hit.text]);
     }
+  },
+});
+cmd('copy', {
+  usage: '[page]', desc: 'copy the text of this page (or another page) to the clipboard',
+  async run(args, io) {
+    const r = resolve(args[0]);
+    const here = r.slug === S.slug && r.rev === S.rev;
+    const text = here ? (S.page && !S.page.current ? S.page.content : currentText()) : (await api('pages/' + enc(r.slug) + (r.rev != null ? '@' + r.rev : ''))).content;
+    await copy(text, 'content copied');
+    io.ok(`copied ~/${refStr(r)} (${text.length} character${text.length === 1 ? '' : 's'})`);
   },
 });
 cmd('raw', { usage: '[page]', desc: 'open raw text in a new tab', pal: true, run: (args) => { const r = resolve(args[0]); window.open(rawUrl(r.slug, r.rev), '_blank'); } });

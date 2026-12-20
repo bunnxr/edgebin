@@ -1,4 +1,4 @@
-// The ctrl+k command palette (pages, images, commands) and createPage().
+// The ctrl+k command palette (pages as a tree, images, commands) and createPage().
 import { $, S, ago, fmtSize, getPages, h, normSlug, randomSlug, svg, toast } from './core.js';
 import { LIVE, canEdit } from './live.js';
 import { ED, kbd } from './render.js';
@@ -6,6 +6,7 @@ import { go, prefetch } from './nav.js';
 import { getImages, useImage } from './images.js';
 import { TERM } from './terminal.js';
 import { CMDS, cmd, shortcut } from './registry.js';
+import { baseOf, buildTree, countPages, getFolders, openFolders, parentOf, saveOpenFolders, unfoldTo } from './folders.js';
 
 export function fuzzy(q, s) {
   if (!q) return 1;
@@ -33,11 +34,11 @@ export const PAL = (() => {
   let sel = 0;
   const TABS = [['pages', 'Pages', 'page'], ['images', 'Images', 'image'], ['commands', 'Commands', 'cmd'], ['all', 'All', 'all']];
   const HINTS = {
-    pages: 'Press Shift-Enter to create a new page with this exact name.',
+    pages: 'Type to search · → ← fold folders · Shift-Enter creates a page with the name you typed.',
     new: 'Enter creates the page with this name · leave it empty for a random id.',
     images: 'Enter inserts the image into the page (or copies its markdown).',
     commands: 'Enter runs the command · the same commands work in the terminal (`).',
-    all: 'Search pages, images and commands · Shift-Enter creates a page.',
+    all: 'Type to search pages, images and commands · Shift-Enter creates a page.',
   };
   const VERBS = { pages: 'Open', new: 'New', images: 'Insert', commands: 'Run', all: 'Go' };
 
@@ -97,8 +98,13 @@ export const PAL = (() => {
     input.value = q;
     setTab(t);
     input.focus();
-    await getPages(!S.pages);
-    refresh();
+    await Promise.all([getPages(!S.pages), getFolders(true)]);
+    if (tab === 'pages' && !input.value.trim()) {
+      if (S.slug) unfoldTo(S.slug); // the folders above the open page are unfolded, and it is highlighted
+      refresh();
+      const at = items.findIndex((it) => it.tree === 'page' && it.slug === S.slug && S.rev == null);
+      if (at >= 0) { sel = at; mark(); }
+    } else refresh();
   }
   function close() {
     if (!root || root.hidden) return;
@@ -121,6 +127,50 @@ export const PAL = (() => {
       slug: p.slug,
       run: () => go(p.slug),
     }));
+  }
+  // ---- pages as a tree (nothing is listed by recency: folders first, then pages, each by name)
+  function treeRows() {
+    const root = buildTree(S.pages || [], S.folderNames || []);
+    const open = openFolders();
+    const out = [];
+    const walk = (n, depth) => {
+      for (const [name, f] of n.folders) {
+        const isOpen = open.has(f.path);
+        out.push({ tree: 'folder', fold: true, path: f.path, label: name, depth, open: isOpen, count: countPages(f), cwd: f.path === S.cwd, run: () => { isOpen ? open.delete(f.path) : open.add(f.path); saveOpenFolders(); } });
+        if (isOpen) walk(f, depth + 1);
+      }
+      for (const p of n.pages) out.push({ tree: 'page', slug: p.slug, label: baseOf(p.slug), depth, page: p, run: () => go(p.slug) });
+    };
+    walk(root, 0);
+    return out;
+  }
+  // while typing: matching folders (pick one to unfold it in the tree) and matching pages with their folder in front
+  function searchRows(q) {
+    const folders = new Set();
+    const collect = (n) => n.folders.forEach((f) => { folders.add(f.path); collect(f); });
+    collect(buildTree(S.pages || [], S.folderNames || []));
+    const fr = [...folders].map((path) => ({ path, s: fuzzy(q, path) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 6)
+      .map(({ path }) => ({ tree: 'hit-folder', path, label: baseOf(path), dir: parentOf(path), run: () => { unfoldTo(path); openFolders().add(path); saveOpenFolders(); input.value = ''; } }));
+    const pr = (S.pages || []).map((p) => ({ p, s: fuzzy(q, p.slug + ' ' + (p.title || '')) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 100)
+      .map(({ p }) => ({ tree: 'hit', slug: p.slug, label: baseOf(p.slug), dir: parentOf(p.slug), page: p, run: () => go(p.slug) }));
+    return [...fr, ...pr];
+  }
+  const hl = (text, q) => {
+    const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+    return i < 0 ? text : [text.slice(0, i), h('mark', null, text.slice(i, i + q.length)), text.slice(i + q.length)];
+  };
+  function treeEl(it, i, q) {
+    const guides = Array.from({ length: it.depth || 0 }, () => h('span', { class: 'tg' }));
+    const lang = it.page && it.page.lang && it.page.lang !== 'md' ? it.page.lang : '';
+    const kind = it.tree === 'hit-folder' ? 'folder' : it.tree === 'hit' ? 'page' : it.tree;
+    const cls = 'pal-item tr ' + kind + (i === sel ? ' on' : '') + (it.tree === 'page' && it.slug === S.slug && S.rev == null ? ' cur' : '') + (it.cwd ? ' cwd' : '');
+    const body = it.tree === 'folder'
+      ? [...guides, h('span', { class: 'chev' + (it.open ? ' open' : '') }), h('span', { class: 'nm' }, it.label), h('span', { class: 'meta' }, String(it.count))]
+      : it.tree === 'page'
+        ? [...guides, h('span', { class: 'chev none' }), h('span', { class: 'nm' }, it.label), lang ? h('span', { class: 'meta' }, lang) : null]
+        : [h('span', { class: 'chev' + (it.tree === 'hit-folder' ? '' : ' none') }), h('span', { class: 'nm' }, it.dir ? h('span', { class: 'dir' }, it.dir + '/') : null, hl(it.label, q)),
+          h('span', { class: 'meta' }, it.tree === 'hit-folder' ? 'folder' : lang)];
+    return h('li', { class: cls, onmousemove: () => { if (sel !== i) { sel = i; mark(); } }, onclick: () => pick(i) }, ...body);
   }
   function imageItems() {
     if (!S.token) return [{ key: '', label: 'login to browse images', icon: 'image', run: () => { TERM.open(); TERM.run('login'); } }];
@@ -154,8 +204,12 @@ export const PAL = (() => {
       const slug = q ? normSlug(S.cwd ? inFolder(q) : q) : null;
       src = [{ key: '', label: q ? (slug ? `create ~/${slug}` : 'invalid name') : S.cwd ? `create random page in ~/${S.cwd}/` : 'create random page', icon: 'newpage', run: () => createPage(q, { rel: true }) }];
       items = src;
+    } else if (tab === 'pages') {
+      items = q ? searchRows(q) : treeRows();
+    } else if (tab === 'all' && !q) {
+      items = []; // nothing is listed until you type: no "recent" lists
     } else {
-      src = tab === 'pages' ? pageItems() : tab === 'images' ? imageItems() : tab === 'commands' ? cmdItems() : [...pageItems(), ...cmdItems(), ...(S.token ? imageItems() : [])];
+      src = tab === 'images' ? imageItems() : tab === 'commands' ? cmdItems() : [...pageItems(), ...cmdItems(), ...(S.token ? imageItems() : [])];
       items = src
         .map((it) => ({ it, s: fuzzy(q, it.key || it.label) }))
         .filter((x) => x.s > 0)
@@ -165,7 +219,7 @@ export const PAL = (() => {
     }
     sel = Math.min(sel, Math.max(0, items.length - 1));
     list.replaceChildren(
-      ...items.map((it, i) =>
+      ...items.map((it, i) => it.tree ? treeEl(it, i, q) :
         h('li', { class: 'pal-item' + (i === sel ? ' on' : ''), onmousemove: () => { if (sel !== i) { sel = i; mark(); } }, onclick: () => pick(i) },
           it.thumb ? h('img', { src: it.thumb, alt: '', loading: 'lazy' }) : svg(it.icon || 'page'),
           h('span', null, it.label),
@@ -175,7 +229,8 @@ export const PAL = (() => {
     if (!items.length) {
       if (tab === 'choose') return list.append(h('li', { class: 'pal-empty' }, 'no match'));
       list.append(h('li', { class: 'pal-empty' },
-        tab === 'pages' || tab === 'all'
+        tab === 'all' && !q ? 'start typing to search pages, images and commands'
+          : tab === 'pages' || tab === 'all'
           ? (q ? ['no match. Press ', h('kbd', null, 'shift+enter'), ` to create ~/${normSlug(q) || '?'}`] : S.pages ? 'no pages yet' : 'loading…')
           : tab === 'images' ? (S.images ? 'no images yet. Paste one into a page' : 'loading…') : 'no match'));
     }
@@ -189,6 +244,15 @@ export const PAL = (() => {
   function pick(i) {
     const it = items[i];
     if (!it) return;
+    if (it.fold || it.tree === 'hit-folder') { // a folder: fold or unfold it here, and keep the palette open
+      const path = it.path;
+      it.run();
+      refresh();
+      sel = Math.max(0, items.findIndex((x) => x.tree === 'folder' && x.path === path));
+      mark();
+      input.focus();
+      return;
+    }
     picking = true;
     close();
     picking = false;
@@ -198,6 +262,19 @@ export const PAL = (() => {
     if (e.key === 'Escape') { e.preventDefault(); close(); }
     else if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); mark(); }
     else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) { e.preventDefault(); sel = Math.max(0, sel - 1); mark(); }
+    else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && tab === 'pages' && !input.value && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const it = items[sel];
+      if (!it) return;
+      const right = e.key === 'ArrowRight';
+      if (it.tree === 'folder' && right && !it.open) { e.preventDefault(); pick(sel); }
+      else if (it.tree === 'folder' && right) { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); mark(); }
+      else if (it.tree === 'folder' && it.open) { e.preventDefault(); pick(sel); }
+      else if (!right) { // up to the folder this row is in
+        const up = it.tree === 'folder' ? parentOf(it.path) : parentOf(it.slug || '');
+        const at = items.findIndex((x) => x.tree === 'folder' && x.path === up);
+        if (up && at >= 0) { e.preventDefault(); sel = at; mark(); }
+      }
+    }
     else if (e.key === 'Enter' && e.shiftKey && tab !== 'choose') {
       e.preventDefault();
       const q = input.value.trim();

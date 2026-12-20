@@ -168,11 +168,7 @@ export function pageHead() {
   const actions = p && S.burned
     ? h('div', { class: 'actions' }, h('button', { onclick: () => copy(p.content, 'content copied') }, 'copy'))
     : p || S.doc
-    ? h('div', { class: 'actions' },
-        isCode ? h('button', { class: 'pv', onclick: () => openPreview(), title: 'rendered preview (alt+p)' }, 'preview') : null,
-        p ? h('a', { href: rawUrl(), target: '_blank' }, 'raw') : null,
-        h('button', { onclick: () => copy(p && !p.current ? p.content : currentText(), 'content copied') }, 'copy'),
-        p ? h('button', { onclick: () => { TERM.open(); TERM.run('history'); } }, 'history') : null)
+    ? isCode ? h('div', { class: 'actions' }, h('button', { class: 'pv', onclick: () => openPreview(), title: 'rendered preview (alt+p)' }, 'preview')) : null
     : null;
   return h('div', { class: 'pagehead' }, crumbs(S.slug), meta, live ? peersEl() : null, actions);
 }
