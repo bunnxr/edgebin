@@ -96,7 +96,7 @@ export async function api(request, env, ctx, url, route) {
     const slug = normSlug(route.slice(7));
     if (!slug) return err(400, 'invalid page name');
     const body = await request.json().catch(() => ({}));
-    const r = await roomCall(env, slug, 'edit', { edit: { op: 'append', markdown: String(body.markdown || '').slice(0, 20000) }, author: user, as: user });
+    const r = await roomCall(env, slug, 'edit', { edit: { op: body.top ? 'prepend' : 'append', markdown: String(body.markdown || '').slice(0, 20000) }, author: user, as: user });
     return json(r);
   }
 

@@ -63,6 +63,7 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
   }
 
   function toggleImportant(b) {
+    if ((b.n || 0) > 0) return; // a sub-task is never flagged on its own
     flushTimer(b.id);
     b.i = !b.i;
     els.get(b.id)?.classList.toggle('imp', !!b.i);
@@ -207,7 +208,7 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
     el.classList.toggle('imp', !!b.i);
     const flag = h('button', { class: 'flag', type: 'button', tabindex: '-1', title: 'important (moves to the top) · alt+shift+f', 'aria-label': 'important', onclick: () => toggleImportant(byId.get(b.id) || b) });
     flag.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 21V4m0 0h12l-2 4 2 4H5"/></svg>';
-    el.append(flag, subRow(el, b));
+    el.append(subButton(el, b), flag);
   }
 
   // ---- sub-tasks: one level only (a sub-task cannot have sub-tasks of its own)
@@ -239,27 +240,30 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
     changedSoon();
   }
 
-  // the small grey button under the task you are in (shown by CSS while it has the cursor)
+  // the sub-task button in the task's row, next to the flag (both only show on the task you are in)
+  const ICON_ADD = 'M5 4v10a3 3 0 0 0 3 3h9M13 13l4 4-4 4';
+  const ICON_OUT = 'M19 4v10a3 3 0 0 1-3 3H7M11 13l-4 4 4 4';
   function chipFor(b) {
     read(b);
-    if ((b.n || 0) > 0) return ['← Make main task', true];
-    if (isEmpty(b)) { const above = blocks[idx(b.id) - 1]; return above && above.t === 'todo' ? ['→ Make sub-task of the one above', false] : null; }
-    return ['+ Add sub-task', false];
+    if ((b.n || 0) > 0) return ['Make main task (shift+tab)', ICON_OUT];
+    if (isEmpty(b)) { const above = blocks[idx(b.id) - 1]; return above && above.t === 'todo' ? ['Make sub-task of the task above (tab)', ICON_ADD] : null; }
+    return ['Add sub-task (tab)', ICON_ADD];
   }
-  function subRow(el, b) {
-    const btn = h('button', { class: 'subchip', type: 'button', tabindex: '-1' });
-    const row = h('div', { class: 'subrow', hidden: true }, btn);
+  function subButton(el, b) {
+    const btn = h('button', { class: 'subbtn', type: 'button', tabindex: '-1' });
+    btn.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICON_ADD}"/></svg>`;
+    btn.title = btn.ariaLabel = 'Add sub-task (tab)';
     btn.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the cursor (and the phone keyboard) where it is
     btn.addEventListener('click', () => { const x = byId.get(b.id) || b; tab(x, (x.n || 0) > 0); refresh(el); });
-    return row;
+    return btn;
   }
   function refresh(el) {
     const b = byId.get(el?.dataset.id);
-    const row = el?.querySelector(':scope > .subrow');
-    if (!b || !row || b.t !== 'todo') return;
+    const btn = el?.querySelector(':scope > .subbtn');
+    if (!b || !btn || b.t !== 'todo') return;
     const c = chipFor(b);
-    row.hidden = !c;
-    if (c) row.firstChild.textContent = c[0];
+    btn.hidden = !c;
+    if (c) { btn.title = btn.ariaLabel = c[0]; btn.firstChild.firstChild.setAttribute('d', c[1]); }
   }
   list.addEventListener('focusin', (e) => refresh(e.target.closest?.('.blk.t-todo')));
   list.addEventListener('input', (e) => refresh(e.target.closest?.('.blk.t-todo')));

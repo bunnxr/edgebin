@@ -184,14 +184,15 @@ export function mountNote(doc, editable) {
     if (imp) text = text.replace(/^!!\s*/, '');
     if (!text) return;
     const b = { id: DOC.newId(), t: 'todo', c: false, n: 0, x: DOC.escInline(text), ...(imp ? { i: true } : {}) };
+    // new tasks go to the top of the list; important ones stay above them
     const todos = blocks.filter((x) => x.t === 'todo');
     let after = null;
-    if (imp) after = todos.length ? prevId(todos[0].id) : null;
+    if (!todos.length) { let i = blocks.length - 1; while (i >= 0 && blocks[i].t === 'p' && !blocks[i].x) i--; after = i >= 0 ? blocks[i].id : null; }
+    else if (imp) after = prevId(todos[0].id);
     else {
-      const open = todos.filter((x) => !x.c);
-      const ref = open[open.length - 1] || todos[todos.length - 1];
-      if (ref) { const fam = TODO.family(ref); after = fam[fam.length - 1].id; }
-      else { let i = blocks.length - 1; while (i >= 0 && blocks[i].t === 'p' && !blocks[i].x) i--; after = i >= 0 ? blocks[i].id : null; }
+      let ref = null;
+      for (const x of todos) { if ((x.i && !(x.n > 0)) || (ref && x.n > 0)) ref = x; else break; }
+      after = ref ? TODO.family(ref).at(-1).id : prevId(todos[0].id);
     }
     flip(list, () => insertAfter(b, after));
     changedSoon();

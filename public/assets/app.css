@@ -1183,7 +1183,6 @@ html.pin ::-webkit-scrollbar { display: none; }
 }
 .blk .flag svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .blk:hover .flag, .blk .flag:focus-visible { opacity: 1; }
-@media (hover: none) { .blk .flag { opacity: 0.55; width: 34px; height: 34px; } }
 .blk .flag:hover { color: var(--red); }
 .blk.imp .flag { opacity: 1; color: var(--red); }
 .blk.imp .flag svg { fill: currentColor; }
@@ -1244,9 +1243,17 @@ input[type='checkbox'].pop { animation: tickpop 0.32s var(--ease); }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
-/* the small grey button under the task you are typing in: add a sub-task (same as Tab) */
-.blk.t-todo { flex-wrap: wrap; }
-.blk .subrow { display: none; flex: 0 0 100%; order: 99; padding: 1px 0 3px calc(1.15em + 0.55em); }
-.blk.t-todo:focus-within > .subrow:not([hidden]) { display: block; }
-.subchip { font: 12px/1.4 var(--sans); color: var(--faint); background: none; border: 1px solid var(--line2); border-radius: 6px; padding: 1px 9px; cursor: pointer; transition: color 0.15s var(--ease), border-color 0.15s var(--ease); }
-.subchip:hover, .subchip:active { color: var(--fg); border-color: var(--accent); }
+/* the sub-task button and the flag live in the task's row, and only show on the task you are in
+   (on a computer, on the one under the pointer too). A flagged task keeps its red flag showing. */
+.blk .subbtn { flex: none; align-self: flex-start; margin: 0.2em 0 0; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 6px; color: var(--faint); cursor: pointer; opacity: 0; transition: opacity 0.15s var(--ease), color 0.15s var(--ease); }
+.blk .subbtn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.blk:hover .subbtn, .blk:focus-within .subbtn { opacity: 1; }
+.blk .subbtn:hover, .blk .subbtn:active { color: var(--fg-strong); }
+.blk:focus-within .flag { opacity: 1; }
+@media (hover: none) {
+  .blk .subbtn, .blk .flag { display: none; width: 36px; height: 36px; opacity: 1; }
+  .blk:focus-within .subbtn, .blk:focus-within .flag, .blk.imp .flag { display: grid; }
+}
+
+/* a sub-task (indented) has no flag; its one button takes it back out to a main task. (--ind is 0 for main tasks and unset on non-lists.) */
+.blk[style*="--ind"]:not([style*="--ind: 0"]) .flag { display: none !important; }

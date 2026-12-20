@@ -72,13 +72,13 @@ built for people who live in a terminal.
     the page and goes to that page's **task history**: the circular-arrow-with-a-tick button next to *new page* in the header
     (to-do pages only). It lists tasks by the day they were finished, with the time, and each row has **undo** to put it back on
     the page. A renamed (`mv`) to-do page keeps its history.
-  - *Adding.* The **add a task** line at the top (`enter`; start with `!! ` for important), or `ctrl+alt+n` / the `capture` command
-    from any page, or the installed app's *Quick capture* shortcut: one line, straight onto `todo`.
+  - *Adding.* The **add a task** line at the top (`enter`; start with `!! ` for important). New tasks go to the top of the list, below any important ones; or `ctrl+alt+n` / the `capture` command
+    from any page, or the installed app's *Quick capture* shortcut: one line, straight onto the top of `todo`.
   - *Important.* The **flag** button on a task (or `alt+shift+f`): it jumps to the top with a red bar. Stored as `!! ` before the text.
   - *Moving.* Grab a task itself: press and drag with a mouse, or press and hold a moment with a finger, then drag (a plain click
     still edits; a quick swipe still scrolls). The tasks you pass slide out of the way. `alt+up` / `alt+down` move the task you are
     typing in. A task moves together with the indented sub-tasks under it. Phones buzz when a drag starts and on each swap.
-  - *Sub-tasks* (one level only). `Tab` on a task with text opens a new empty sub-task right under it and moves the cursor there; `Tab` on an empty task nests it under the task above; `Shift+Tab` turns a sub-task back into a main task. The small grey button under the task you are typing in does the same (it works on a phone, which has no Tab key). A sub-task cannot have sub-tasks; deeper ones already on a page are flattened when it opens.
+  - *Sub-tasks* (one level only). `Tab` on a task with text opens a new empty sub-task right under it and moves the cursor there; `Tab` on an empty task nests it under the task above; `Shift+Tab` turns a sub-task back into a main task. The sub-task button (a small corner arrow) in the row of the task you are in does the same, and works on a phone, which has no Tab key. The flag and that button only show on the task you are in (and the one under the pointer on a computer); a flagged task keeps its red flag showing. A sub-task cannot have sub-tasks; deeper ones already on a page are flattened when it opens.
   - *Empty tasks go.* Delete all the text of a task, or leave a new one empty and click away, and about 3 seconds later it is removed (typing again keeps it). Holding backspace only empties the task you are in; it does not run on into the one above. Only checklist tasks on to-do pages; other notes behave as before.
   - Code: `src/todo.js` (the clock), `public/assets/js/tasks.js` (history), `todo-tools.js` (flag, moving), `flip.js` (glide animation).
 - **Works offline, and installs as an app.** A service worker (`public/assets/sw.js`, served at `/sw.js`) keeps the app's files and each page you

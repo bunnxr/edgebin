@@ -20,7 +20,7 @@ export function openCapture(page = 'todo') {
     if (!text) return;
     busy = true;
     try {
-      await api('append/' + enc(page), { method: 'POST', json: { markdown: `- [ ] ${imp ? '!! ' : ''}${escInline(text)}` } });
+      await api('append/' + enc(page), { method: 'POST', json: { markdown: `- [ ] ${imp ? '!! ' : ''}${escInline(text)}`, top: true } });
       toast(`added to ~/${page}`);
       close();
     } catch (err) {
