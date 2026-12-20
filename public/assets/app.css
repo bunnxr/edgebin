@@ -1173,13 +1173,14 @@ html.pin ::-webkit-scrollbar { display: none; }
   opacity: 0;
   transition: opacity 0.15s var(--ease), color 0.15s var(--ease);
 }
-.blk .flag svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.blk .flag svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .blk:hover .flag, .blk .flag:focus-visible { opacity: 1; }
 @media (hover: none) { .blk .flag { opacity: 0.55; width: 34px; height: 34px; } }
 .blk .flag:hover { color: var(--red); }
 .blk.imp .flag { opacity: 1; color: var(--red); }
-.blk.imp .flag svg { fill: color-mix(in srgb, var(--red) 35%, transparent); }
-.blk.t-todo.imp { box-shadow: inset 3px 0 0 var(--red); border-radius: 3px; }
+.blk.imp .flag svg { fill: currentColor; }
+/* the red bar sits in the margin, clear of the checkbox */
+.blk.t-todo.imp::before { content: ''; position: absolute; left: -0.75em; top: 0.2em; bottom: 0.2em; width: 3px; border-radius: 2px; background: var(--red); }
 .blk.t-todo.imp:not(.done) .txt { font-weight: 600; }
 .blk.dragging { z-index: 5; background: var(--panel); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35); opacity: 0.96; pointer-events: none; transition: none; }
 .blk.drop-before { box-shadow: 0 -2px 0 var(--accent); }
