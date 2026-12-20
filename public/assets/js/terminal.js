@@ -133,7 +133,7 @@ export const TERM = (() => {
   }
 
   async function onKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; } // stopPropagation: the page-wide esc handler would reopen it
     if (e.key === 'Tab') { e.preventDefault(); if (!pending) complete(); return; }
     if (e.ctrlKey && e.key.toLowerCase() === 'l') { e.preventDefault(); out.replaceChildren(); return; }
     if (e.ctrlKey && e.key.toLowerCase() === 'c') {
