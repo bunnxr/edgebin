@@ -147,10 +147,10 @@ export function mountNote(doc, editable) {
 
   // To-do pages: a line at the top to add a task without hunting for the end of the list, and a hint
   // while the page has no tasks yet. "!! task" adds it as important.
-  const quick = TODO ? h('input', { class: 'qadd', placeholder: 'add a task…  (enter)', enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'sentences', 'aria-label': 'add a task' }) : null;
+  const quick = TODO ? h('input', { class: 'qadd', placeholder: 'Add a task', enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'sentences', 'aria-label': 'add a task' }) : null;
   const hint = TODO ? h('div', { class: 'todo-hint' }, 'A new to-do list. Add a task above, or type ', h('code', null, '[]'), ' in the note for a checklist. The flag marks a task important (it jumps to the top), and you can hold a task and drag it to reorder.') : null;
   if (TODO) {
-    root.prepend(quick, hint);
+    root.prepend(h('div', { class: 'qrow' }, h('span', { class: 'qbox', 'aria-hidden': 'true' }), quick), hint);
     quick.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); quick.blur(); return; }
       if (e.key !== 'Enter' || e.isComposing) return;

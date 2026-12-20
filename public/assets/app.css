@@ -1200,29 +1200,16 @@ body.dragging-task, body.dragging-task * { cursor: grabbing !important; user-sel
 .tasks-imp { color: var(--red); }
 
 /* ---------------------------------------------------------------- to-do pages: quick add, hint, tick, live flashes */
-.qadd {
-  display: block;
-  width: 100%;
-  margin: 2px 0 10px;
-  padding: 9px 12px;
-  font: inherit;
-  color: var(--fg-strong);
-  background: var(--panel2);
-  border: 1px solid var(--line2);
-  border-radius: 8px;
-  outline: none;
-  position: sticky;
-  top: 6px;
-  z-index: 4;
-  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
-}
-.qadd::placeholder { color: var(--muted); }
-.qadd:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+/* the add-a-task entry looks like one more task: an empty box and a line you click and type in */
+.qrow { display: flex; align-items: flex-start; gap: 0.55em; margin: 0.2em 0; }
+.qbox { flex: none; width: 1.15em; height: 1.15em; margin-top: 0.28em; border: 1.5px dashed var(--faint); border-radius: 0.34em; transition: border-color 0.16s ease; }
+.qrow:focus-within .qbox { border-color: var(--accent); border-style: solid; }
+.qadd { flex: 1; min-width: 0; padding: 0; margin: 0; font: inherit; line-height: inherit; color: var(--fg-strong); background: none; border: 0; outline: none; caret-color: var(--fg-strong); }
+.qadd::placeholder { color: var(--faint); }
 .todo-hint { margin: 4px 0 14px; padding: 10px 12px; font: 13px/1.5 var(--sans); color: var(--muted); border: 1px dashed var(--line2); border-radius: 8px; }
 .todo-hint code { font: 12px var(--mono); color: var(--fg); }
-/* ticking: the strike-through and colour fade in; the box pops */
-.blk.t-todo .txt { text-decoration: line-through; text-decoration-color: transparent; transition: color 0.25s var(--ease), text-decoration-color 0.25s var(--ease); }
-.blk.t-todo.done .txt { text-decoration-color: color-mix(in srgb, var(--fg) 55%, transparent); }
+/* ticking: the colour fades and the box pops (the strike-through itself is only on ticked tasks, see .done above) */
+.blk.t-todo .txt { transition: color 0.25s var(--ease); }
 .blk.t-todo { transition: opacity 0.25s var(--ease); }
 .blk.t-todo.done { opacity: 0.82; }
 input[type='checkbox'].pop { animation: tickpop 0.32s var(--ease); }

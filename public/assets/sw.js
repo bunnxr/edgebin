@@ -7,6 +7,8 @@
 const V = '__V__';
 const ASSETS = 'eb-a-' + V;
 const PAGES = 'eb-pages';
+// while developing on this machine the deploy id never changes, so cached files would hide your edits: do nothing there
+const DEV = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const KEEP = 3; // asset caches from this many deploys back are kept, so an older cached page still finds its files
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -54,6 +56,7 @@ async function page(e) {
 }
 
 self.addEventListener('fetch', (e) => {
+  if (DEV) return;
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
