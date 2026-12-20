@@ -774,19 +774,19 @@ input[type='checkbox']:checked {
 .cedin pre.chl { color: var(--c-fg); }
 
 /* ---------------------------------------------------------------- code font
-   All code is Ubuntu Mono, whatever the site font (the "font" command) is set to: the editor, code blocks,
-   the code viewer, line numbers and inline `code`. Ubuntu Mono runs small, so it is set a little larger. */
-:root { --code: 'Ubuntu Mono', ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace; }
+   All code is Source Code Pro, whatever the site font (the "font" command) is set to: the editor, code blocks,
+   the code viewer, line numbers and inline `code`. */
+:root { --code: 'Source Code Pro', ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace; }
 .cedin textarea, .cedin pre.chl, .gutter, .cedin pre.chl code,
 .codeview, .codeview td, pre.codeblock, pre.codeblock code,
 .blk.t-code pre.txt, .blk.t-raw pre.txt,
 .prose code, .blk .txt code,
 [data-font] .cedin textarea, [data-font] .gutter { font-family: var(--code); }
-.cedin textarea, .cedin pre.chl, .gutter, .codeview, pre.codeblock, .blk.t-code pre.txt, .blk.t-raw pre.txt { font-size: 15.5px; line-height: 1.55; }
-.prose code, .blk .txt code { font-size: 0.98em; }
+.cedin textarea, .cedin pre.chl, .gutter, .codeview, pre.codeblock, .blk.t-code pre.txt, .blk.t-raw pre.txt { font-size: 14px; line-height: 1.6; }
+.prose code, .blk .txt code { font-size: 0.9em; }
 .cedin textarea, .cedin pre.chl { font-variant-ligatures: none; }
 @media (pointer: coarse) {
-  .cedin textarea, .cedin pre.chl, .gutter { font-size: 17px; }
+  .cedin textarea, .cedin pre.chl, .gutter { font-size: 16px; }
 }
 
 @media (max-width: 640px) {
