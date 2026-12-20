@@ -211,6 +211,32 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
     el.append(subButton(el, b), flag);
   }
 
+  // ---- ticking: a main task and its sub-tasks go together
+  //   tick (or untick) a main task -> all its sub-tasks follow;  every sub-task ticked -> the main task ticks itself;
+  //   a sub-task unticked -> the main task unticks.  A main task with no sub-tasks is on its own.
+  function setChecked(m, v) {
+    if (!!m.c === v) return;
+    m.c = v;
+    const el = els.get(m.id);
+    el?.classList.toggle('done', v);
+    const cb = el?.querySelector('input[type=checkbox]');
+    if (cb) {
+      cb.checked = v;
+      if (v) { cb.classList.add('pop'); setTimeout(() => cb.classList.remove('pop'), 400); }
+    }
+    sendBlock(m, prevId(m.id));
+  }
+  function syncChecks(b) {
+    if ((b.n || 0) === 0) {
+      for (const sub of family(b).slice(1)) setChecked(sub, !!b.c);
+    } else {
+      let main = null;
+      for (let j = idx(b.id) - 1; j >= 0; j--) { const x = blocks[j]; if (x.t === 'todo' && !(x.n > 0)) { main = x; break; } if (!LISTY.has(x.t)) break; }
+      if (main) setChecked(main, family(main).slice(1).every((s) => s.c));
+    }
+    changedSoon();
+  }
+
   // ---- sub-tasks: one level only (a sub-task cannot have sub-tasks of its own)
   const isEmpty = (b) => !String(b.x || '').trim();
   function setLevel(b, n) {
@@ -268,5 +294,5 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
   list.addEventListener('focusin', (e) => refresh(e.target.closest?.('.blk.t-todo')));
   list.addEventListener('input', (e) => refresh(e.target.closest?.('.blk.t-todo')));
 
-  return { decorate, toggleImportant, moveTo, moveBy, family, tab, refresh };
+  return { decorate, toggleImportant, moveTo, moveBy, family, tab, refresh, syncChecks };
 }

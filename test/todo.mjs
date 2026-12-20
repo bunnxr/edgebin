@@ -49,4 +49,14 @@ t('the cutoff follows the chosen time zone and hour (including daylight saving)'
   assert.equal(lastCutoff(utc('2026-07-20T12:00:00Z'), 'America/New_York', 3), utc('2026-07-20T07:00:00Z')); // summer: UTC-4
   assert.equal(nextCutoff(utc('2026-03-07T12:00:00Z'), 'America/New_York', 3), utc('2026-03-08T07:00:00Z')); // the day clocks go forward
 });
+t('a ticked sub-task waits for its ticked main task, then they go together', () => {
+  const bl = [{ id: 'm', t: 'todo', c: true, x: 'main' }, { id: 's1', t: 'todo', c: true, n: 1, x: 'one' }, { id: 's2', t: 'todo', c: true, n: 1, x: 'two' }, { id: 'o', t: 'todo', c: false, x: 'other' }];
+  const day1 = utc('2026-12-20T10:00:00Z'); // ticked the afternoon before the cutoff
+  const day0 = utc('2026-12-19T10:00:00Z'); // a sub-task ticked the day before
+  const chk = { m: day1, s1: day0, s2: day1 };
+  const afterCut = utc('2026-12-20T22:00:00Z');
+  assert.deepEqual(dueItems(bl, chk, afterCut).map((i) => i.id), ['m', 's1', 's2']); // the main task is due, so all go
+  const chk2 = { m: utc('2026-12-20T23:00:00Z'), s1: day0, s2: day1 }; // the main task was ticked after the cutoff
+  assert.deepEqual(dueItems(bl, chk2, utc('2026-12-20T23:30:00Z')).map((i) => i.id), []); // so its sub-tasks stay with it
+});
 console.log('all todo checks passed');

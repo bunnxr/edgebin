@@ -524,6 +524,7 @@ export function mountNote(doc, editable) {
       el.classList.toggle('done', b.c);
       if (b.c) { e.target.classList.add('pop'); setTimeout(() => e.target.classList.remove('pop'), 400); }
       sendBlock(b, prevId(b.id));
+      if (TODO && b.t === 'todo') TODO.syncChecks(b); // main task <-> its sub-tasks
       changedSoon();
     });
     list.addEventListener('beforeinput', (e) => {

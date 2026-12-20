@@ -56,8 +56,18 @@ export function trackChecked(blocks, chk, now) {
 }
 
 // The ticked items that were ticked before the last cutoff, as history entries.
+// A ticked sub-task waits for its ticked main task: they go to the history together.
 export function dueItems(blocks, chk, now, tz = DEFAULT_TZ, hour = DEFAULT_HOUR) {
   const cut = lastCutoff(now, tz, hour);
-  return blocks.filter((b) => b.t === 'todo' && b.c && (chk[b.id] ?? now) < cut)
-    .map((b) => ({ id: b.id, x: b.x || '', n: b.n || 0, i: !!b.i, done: chk[b.id] ?? cut - 1 }));
+  const due = (b) => b.t === 'todo' && b.c && (chk[b.id] ?? now) < cut;
+  const out = [];
+  let main = null;
+  for (const b of blocks) {
+    if (b.t === 'todo' && !(b.n > 0)) main = b;
+    else if (b.t !== 'todo' && !['li', 'ol'].includes(b.t)) main = null;
+    if (!due(b)) continue;
+    if (b.t === 'todo' && b.n > 0 && main && main.c && !due(main)) continue;
+    out.push({ id: b.id, x: b.x || '', n: b.n || 0, i: !!b.i, done: chk[b.id] ?? cut - 1 });
+  }
+  return out;
 }
