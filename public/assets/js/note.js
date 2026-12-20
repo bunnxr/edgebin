@@ -4,6 +4,7 @@ import { attachMultiSelect } from './note-select.js';
 import * as DOC from '../doc.js';
 import { $, S, canUpload, copy, fmtSize, h, isTodoSlug, toast, uploadCap } from './core.js';
 import { attachTodoTools } from './todo-tools.js';
+import { flip } from './flip.js';
 import { detectLang, hlName, langLabel, loadHljs } from './lang.js';
 import { PLAIN, atEnd, atStart, caretOffset, inlineHtml, insertText, onFirstLine, onLastLine, preText, safeSrc, setCaret, toInline } from './caret.js';
 import { filePick } from './layout.js';
@@ -130,6 +131,7 @@ export function mountNote(doc, editable) {
       else cnt = [];
     }
     root.classList.toggle('blank', blocks.length === 1 && blocks[0].t === 'p' && !blocks[0].x);
+    if (typeof hint !== 'undefined' && hint) hint.hidden = blocks.some((x) => x.t === 'todo');
   }
   function place(el, afterId) {
     const a = afterId ? els.get(afterId) : null;
@@ -140,8 +142,42 @@ export function mountNote(doc, editable) {
 
   // a to-do page you can edit: important flag + drag to reorder (js/todo-tools.js)
   const TODO = editable && isTodoSlug(S.slug)
-    ? attachTodoTools({ list, blocks, els, byId, idx, commit, sendBlock, sendDel, prevId, renumber, changedSoon, place })
+    ? attachTodoTools({ list, blocks, els, byId, idx, flushTimer: (id) => flushTimer(id), sendBlock, sendDel, prevId, renumber, changedSoon, place })
     : null;
+
+  // To-do pages: a line at the top to add a task without hunting for the end of the list, and a hint
+  // while the page has no tasks yet. "!! task" adds it as important.
+  const quick = TODO ? h('input', { class: 'qadd', placeholder: 'add a task…  (enter)', enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'sentences', 'aria-label': 'add a task' }) : null;
+  const hint = TODO ? h('div', { class: 'todo-hint' }, 'A new to-do list. Add a task above, or type ', h('code', null, '[]'), ' in the note for a checklist. The flag marks a task important (it jumps to the top), and you can hold a task and drag it to reorder.') : null;
+  if (TODO) {
+    root.prepend(quick, hint);
+    quick.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); quick.blur(); return; }
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault();
+      quickAdd(quick.value);
+      quick.value = '';
+    });
+  }
+  function quickAdd(raw) {
+    let text = String(raw || '').trim();
+    const imp = /^!!(\s|$)/.test(text);
+    if (imp) text = text.replace(/^!!\s*/, '');
+    if (!text) return;
+    const b = { id: DOC.newId(), t: 'todo', c: false, n: 0, x: DOC.escInline(text), ...(imp ? { i: true } : {}) };
+    const todos = blocks.filter((x) => x.t === 'todo');
+    let after = null;
+    if (imp) after = todos.length ? prevId(todos[0].id) : null;
+    else {
+      const open = todos.filter((x) => !x.c);
+      const ref = open[open.length - 1] || todos[todos.length - 1];
+      if (ref) { const fam = TODO.family(ref); after = fam[fam.length - 1].id; }
+      else { let i = blocks.length - 1; while (i >= 0 && blocks[i].t === 'p' && !blocks[i].x) i--; after = i >= 0 ? blocks[i].id : null; }
+    }
+    flip(list, () => insertAfter(b, after));
+    changedSoon();
+    els.get(b.id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
 
   for (const b of blocks) {
     const el = make(b);
@@ -458,6 +494,7 @@ export function mountNote(doc, editable) {
       flushTimer(b.id);
       b.c = e.target.checked;
       el.classList.toggle('done', b.c);
+      if (b.c) { e.target.classList.add('pop'); setTimeout(() => e.target.classList.remove('pop'), 400); }
       sendBlock(b, prevId(b.id));
       changedSoon();
     });
@@ -477,6 +514,17 @@ export function mountNote(doc, editable) {
       if (!b) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
+      if (TODO && b.t === 'todo' && e.altKey && !mod) {
+        const flag = e.shiftKey && k === 'f';
+        if (flag || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          const off = caretOffset(txtOf(els.get(b.id)));
+          if (flag) TODO.toggleImportant(b);
+          else TODO.moveBy(b, e.key === 'ArrowUp' ? -1 : 1);
+          focusBlock(b.id, off);
+          return;
+        }
+      }
       if (mod && k === 's') { e.preventDefault(); flushAll(); LIVE.save(); return; }
       // ctrl+a on an already-selected line selects the whole note (see note-select.js)
       if (mod && k === 'a' && MS?.selectAllFrom(e.target.closest('.txt'))) { e.preventDefault(); return; }
@@ -782,6 +830,24 @@ export function mountNote(doc, editable) {
 
   // ---- remote edits
   function remote(m) {
+    const structural = m.t === 'bdel' || !byId.has(m.b?.id);
+    if (structural) flip(list, () => remoteApply(m));
+    else remoteApply(m);
+    // a quick coloured flash + name on the line someone else just changed
+    if (m.t === 'bset' && m.cid) {
+      const el = els.get(m.b.id);
+      const who = LIVE.st.peers.find((p) => p.cid === m.cid);
+      if (el && !el.contains(document.activeElement)) {
+        el.style.setProperty('--pc', who?.color || '#9aa0a6');
+        el.dataset.by = who?.name || (m.cid === 'todo' ? 'to-do' : m.cid === 'api' ? 'api' : 'someone');
+        el.classList.remove('rflash');
+        void el.offsetWidth;
+        el.classList.add('rflash');
+        setTimeout(() => el.classList.remove('rflash'), 2200);
+      }
+    }
+  }
+  function remoteApply(m) {
     hist.remote(m);
     if (m.t === 'bdel') {
       const el = els.get(m.id);

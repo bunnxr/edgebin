@@ -183,6 +183,27 @@ export function toast(msg, type = '') {
   setTimeout(() => t.remove(), type === 'err' ? 5000 : 2600);
 }
 
+// Private pages you opened while logged in, kept on this device only so they still open with no connection
+// (read as a fallback when the network fails, never for the instant view). Wiped when you log out.
+export const PRIV = {
+  get(slug) {
+    try { return JSON.parse(LS.get('pdoc:' + slug, 'null')); } catch { return null; }
+  },
+  put(slug, page) {
+    if (!S.token || !page || page.meta?.v !== 'private' || page.meta?.b || (page.content || '').length > 300000) return;
+    LS.set('pdoc:' + slug, JSON.stringify({ page, at: Date.now() }));
+    let idx = [];
+    try { idx = JSON.parse(LS.get('pdocs', '[]')) || []; } catch {}
+    idx = [slug, ...idx.filter((s) => s !== slug)];
+    for (const old of idx.slice(20)) LS.set('pdoc:' + old, null);
+    LS.set('pdocs', JSON.stringify(idx.slice(0, 20)));
+  },
+  clear() {
+    try { for (const s of JSON.parse(LS.get('pdocs', '[]')) || []) LS.set('pdoc:' + s, null); } catch {}
+    LS.set('pdocs', null);
+  },
+};
+
 // Local copy of each page you've opened, so navigating back is instant (the room then sends
 // the live version). Private pages are never cached.
 export const CACHE = {

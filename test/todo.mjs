@@ -42,4 +42,11 @@ t('an important task is written "!! " before its text and reads back the same', 
   assert.equal(b[0].x, 'pay rent');
   assert.equal(serializeNote(b.map(cleanBlock)).trim(), md);
 });
+t('the cutoff follows the chosen time zone and hour (including daylight saving)', () => {
+  assert.equal(lastCutoff(utc('2026-12-20T12:00:00Z'), 'Asia/Tokyo', 4), utc('2026-12-19T19:00:00Z')); // 4 AM JST
+  assert.equal(nextCutoff(utc('2026-12-20T12:00:00Z'), 'Asia/Tokyo', 4), utc('2026-12-20T19:00:00Z'));
+  assert.equal(lastCutoff(utc('2026-12-20T12:00:00Z'), 'America/New_York', 3), utc('2026-12-20T08:00:00Z')); // winter: UTC-5
+  assert.equal(lastCutoff(utc('2026-07-20T12:00:00Z'), 'America/New_York', 3), utc('2026-07-20T07:00:00Z')); // summer: UTC-4
+  assert.equal(nextCutoff(utc('2026-03-07T12:00:00Z'), 'America/New_York', 3), utc('2026-03-08T07:00:00Z')); // the day clocks go forward
+});
 console.log('all todo checks passed');

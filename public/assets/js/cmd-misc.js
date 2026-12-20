@@ -1,5 +1,5 @@
 // Terminal commands for everything else: url, dl, curl, upload, images, set, stat, login, logout, whoami, who, theme, wrap, export, clear, date, echo, exit.
-import { $, LS, S, ago, api, canUpload, copy, enc, fmtDate, fmtSize, h, rawUrl, toast, urlFor } from './core.js';
+import { $, LS, PRIV, S, ago, api, canUpload, copy, enc, fmtDate, fmtSize, h, rawUrl, toast, urlFor } from './core.js';
 import { langLabel } from './lang.js';
 import { filePick, view } from './layout.js';
 import { LIVE, canEdit, currentText, onSaved } from './live.js';
@@ -10,6 +10,9 @@ import { updateStatus } from './status.js';
 import { TERM } from './terminal.js';
 import { cmd } from './registry.js';
 import { pad, resolve } from './cmd-pages.js';
+import { openFind } from './findbar.js';
+import { openCapture } from './capture.js';
+import { zip } from './zip.js';
 
 cmd('url share yank', {
   usage: '[page]', desc: 'copy the link to a page', pal: true, key: 'y',
@@ -112,9 +115,11 @@ export function logoutLocal(msg) {
   S.user = '';
   LS.set('token', null);
   LS.set('user', null);
+  PRIV.clear(); // private pages kept for offline use go with the login
   S.pages = null;
   S.images = null;
   if (msg) toast(msg, 'err');
+  navigator.serviceWorker?.controller?.postMessage('forget-pages'); // saved copies of pages are gone with the login
   updateStatus();
   TERM.setPs1();
 }
@@ -215,19 +220,40 @@ cmd('migrate', {
     io.ok(`done: ${total} page(s) now live in rooms. You can remove the KV binding from wrangler.toml and deploy.`);
   },
 });
-cmd('export', {
-  desc: 'download every page as JSON (backup)', pal: true, auth: true, prints: true,
-  async run(_, io) {
+const EXT = { md: 'md', note: 'md', markdown: 'md', text: 'txt', python: 'py', py: 'py', javascript: 'js', js: 'js', typescript: 'ts', ts: 'ts', bash: 'sh', shell: 'sh', sh: 'sh', yaml: 'yml', yml: 'yml' };
+cmd('export backup', {
+  usage: '[-z]', desc: 'download every page: JSON (backup), or with -z a .zip of one file per page', pal: true, auth: true, prints: true,
+  async run(args, io) {
     const r = await fetch('/api/export', { headers: { authorization: 'Bearer ' + S.token } });
     if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
-    const blob = await r.blob();
-    const a = h('a', { href: URL.createObjectURL(blob), download: `${S.site}-export-${new Date().toISOString().slice(0, 10)}.json` });
+    const day = new Date().toISOString().slice(0, 10);
+    let blob, name;
+    if (args.includes('-z')) {
+      const { pages } = await r.json();
+      const used = new Set();
+      const files = pages.map((p) => {
+        const l = String(p.l || p.meta?.l || 'md').toLowerCase();
+        let n = `${p.slug}.${EXT[l] || (/^[a-z0-9]{1,6}$/.test(l) ? l : 'txt')}`;
+        for (let i = 2; used.has(n); i++) n = n.replace(/(\.\w+)$/, `-${i}$1`);
+        used.add(n);
+        return { name: n, data: p.content || '' };
+      });
+      blob = zip(files);
+      name = `${S.site}-pages-${day}.zip`;
+      io.dim(`${files.length} page(s), one file each`);
+    } else {
+      blob = await r.blob();
+      name = `${S.site}-export-${day}.json`;
+    }
+    const a = h('a', { href: URL.createObjectURL(blob), download: name });
     document.body.append(a);
     a.click();
     a.remove();
     io.ok(`exported ${fmtSize(blob.size)}`);
   },
 });
+cmd('search here', { desc: 'find text in this page (ctrl+f)', pal: true, run: () => openFind() });
+cmd('capture', { usage: '[page]', desc: 'add a line to the todo page (or another page) without leaving this one (ctrl+alt+n)', pal: true, auth: true, run: (args) => openCapture(args[0] || 'todo') });
 cmd('clear cls', { desc: 'clear the terminal', run: () => { const o = document.querySelector('.term-out'); if (o) o.replaceChildren(); } });
 cmd('date', { desc: 'print the date', prints: true, run: (_, io) => io.out(new Date().toString()) });
 cmd('echo', { usage: '<text>', desc: 'print text', prints: true, run: (a, io) => io.out(a.join(' ')) });

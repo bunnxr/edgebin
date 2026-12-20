@@ -1,5 +1,5 @@
 // Navigation: go() between pages, loadPage() over the API, browser back/forward.
-import { CACHE, S, api, copy, enc, parseRef, toast, urlFor } from './core.js';
+import { CACHE, PRIV, S, api, copy, enc, parseRef, toast, urlFor } from './core.js';
 import { LIVE } from './live.js';
 import { applyHash, render, updateHead } from './render.js';
 import { closeOverlays } from './popups.js';
@@ -75,7 +75,7 @@ export async function loadPage({ reveal = false } = {}) {
     } else S.page = { slug: d.slug, content: d.content, meta: d.meta, current: d.current };
     if (S.page.meta.b && !S.token) S.burned = true;
     S.needAuth = S.burnGate = S.notFound = false;
-    if (d.current && !d.meta.b) CACHE.put(slug, { slug, content: d.content, meta: d.meta, current: true });
+    if (d.current && !d.meta.b) { CACHE.put(slug, { slug, content: d.content, meta: d.meta, current: true }); PRIV.put(slug, { slug, content: d.content, meta: d.meta, current: true }); }
   } catch (e) {
     if (S.slug !== slug) return;
     if (e.status === 404) {
@@ -83,6 +83,10 @@ export async function loadPage({ reveal = false } = {}) {
       S.needAuth = false;
       S.burnGate = false;
       CACHE.drop(slug);
+    } else if (e.status == null && rev == null && S.token && PRIV.get(slug)) {
+      // no connection: show the copy of this private page kept on this device
+      S.page = PRIV.get(slug).page;
+      S.needAuth = S.burnGate = S.notFound = false;
     } else toast(e.message, 'err');
   }
 }

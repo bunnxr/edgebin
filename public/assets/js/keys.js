@@ -8,6 +8,8 @@ import { uploadFiles } from './images.js';
 import { TERM } from './terminal.js';
 import { CMDS } from './registry.js';
 import { PAL } from './palette.js';
+import { openFind } from './findbar.js';
+import { openCapture } from './capture.js';
 
 document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
@@ -19,6 +21,8 @@ document.addEventListener('keydown', (e) => {
     PAL.isOpen() ? PAL.close() : PAL.open('pages');
     return;
   }
+  if (mod && !e.altKey && !e.shiftKey && k === 'f') { e.preventDefault(); openFind(); return; } // find in this page
+  if (e.ctrlKey && e.altKey && !e.shiftKey && (k === 'n' || e.code === 'KeyN')) { e.preventDefault(); openCapture(); return; } // quick capture
   if (e.ctrlKey && (e.key === '`' || e.code === 'Backquote')) { e.preventDefault(); TERM.toggle(); return; }
   if (e.altKey && k === 'p' && S.doc?.kind === 'code') { e.preventDefault(); openPreview(); return; }
   if (PAL.isOpen() || document.querySelector('.modal-back')) return;

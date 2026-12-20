@@ -76,11 +76,28 @@ export async function api(request, env, ctx, url, route) {
   }
 
   // a to-do page's list of finished tasks (kept when ticked items leave the page at 3 AM IST)
-  if (route.startsWith('tasks/') && m === 'GET') {
+  if (route.startsWith('tasks/') && !route.endsWith('/restore') && m === 'GET') {
     const slug = normSlug(route.slice(6));
     if (!slug) return err(400, 'invalid page name');
     const r = await roomCall(env, slug, 'tasks', { as: user });
-    return json({ slug, tasks: r.tasks || [] });
+    return json({ slug, tasks: r.tasks || [], tz: r.tz, hour: r.hour });
+  }
+  if (route.startsWith('tasks/') && route.endsWith('/restore') && m === 'POST') {
+    requireAuth(authed);
+    const slug = normSlug(route.slice(6, -8));
+    if (!slug) return err(400, 'invalid page name');
+    const body = await request.json().catch(() => ({}));
+    return json(await roomCall(env, slug, 'untask', { k: String(body.k || ''), as: user }));
+  }
+
+  // add a line to the end of a note (quick capture): { markdown }
+  if (route.startsWith('append/') && m === 'POST') {
+    requireAuth(authed);
+    const slug = normSlug(route.slice(7));
+    if (!slug) return err(400, 'invalid page name');
+    const body = await request.json().catch(() => ({}));
+    const r = await roomCall(env, slug, 'edit', { edit: { op: 'append', markdown: String(body.markdown || '').slice(0, 20000) }, author: user, as: user });
+    return json(r);
   }
 
   if ((route === 'move' || route === 'copy') && m === 'POST') {
@@ -91,9 +108,9 @@ export async function api(request, env, ctx, url, route) {
     if (!from || !to) return err(400, 'need valid "from" and "to" page names');
     if (from === to) return err(400, 'source and destination are the same');
     const move = route === 'move';
-    const { data } = await roomCall(env, from, 'dump', { as: user });
+    const { data, tasks } = await roomCall(env, from, 'dump', { as: user });
     if (!data) return err(404, `no such page: ${from}`);
-    const r = await roomCall(env, to, 'load', { data, keepHistory: move, createOnly: true, as: user });
+    const r = await roomCall(env, to, 'load', { data, keepHistory: move, createOnly: true, tasks: move ? tasks : null, as: user });
     let relinked = 0;
     if (move) {
       await roomCall(env, from, 'delete', { reason: 'moved', to, as: user });
@@ -139,7 +156,7 @@ export async function api(request, env, ctx, url, route) {
     if (m === 'PUT') {
       requireAuth(authed);
       const settings = cleanSettings(await request.json().catch(() => ({})));
-      if (!Object.keys(settings).length) return err(400, 'nothing to change (caret or font)');
+      if (!Object.keys(settings).length) return err(400, 'nothing to change (caret, font, todoTz or todoHour)');
       return json(await dirCall(env, 'settings-set', { settings }));
     }
     return err(405, 'method not allowed');

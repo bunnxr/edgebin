@@ -1092,10 +1092,18 @@ a, button, input, select, .pal-item, .ctxmenu button, .blk input { touch-action:
 
 /* page changes: a crossfade with a 4px rise, instead of the fade on every render */
 main { animation: none; }
-::view-transition-old(root) { animation: vt-out 0.12s var(--ease) both; }
-::view-transition-new(root) { animation: vt-in 0.16s var(--ease) both; }
+/* going to another page: the header and status bar stay put, only the page itself fades and slides */
+.top { view-transition-name: top; }
+.status { view-transition-name: status; }
+main { view-transition-name: main; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-group(top), ::view-transition-group(status) { animation-duration: 0s; }
+::view-transition-old(top), ::view-transition-old(status) { display: none; }
+::view-transition-new(top), ::view-transition-new(status) { animation: none; }
+::view-transition-old(main) { animation: vt-out 0.1s var(--ease) both; }
+::view-transition-new(main) { animation: vt-in 0.2s var(--ease) both; }
 @keyframes vt-out { to { opacity: 0; } }
-@keyframes vt-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(8px); } }
 
 /* everything you can press answers at once */
 button, .btn, .ib, a, .pal-item, .ctxmenu button, .pal-tab, .status .click, .actions a, .actions button, input[type='checkbox'] {
@@ -1126,7 +1134,7 @@ button, .btn, .ib, a, .pal-item, .ctxmenu button, .pal-tab, .status .click, .act
 a { transition-property: color, text-decoration-color; }
 
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  ::view-transition-old(main), ::view-transition-new(main) { animation: none; }
   .pal, .pal-back, .modal-back, .modal, .ctxmenu, .toast, .term:not([hidden]) { animation: none; }
   button, .btn, .ib, a, .pal-item, .ctxmenu button, input[type='checkbox'] { transition-duration: 0.01s; }
 }
@@ -1184,3 +1192,67 @@ html.pin ::-webkit-scrollbar { display: none; }
 .blk.t-todo.imp:not(.done) .txt { font-weight: 600; }
 .blk.dragging { z-index: 5; background: var(--panel); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35); opacity: 0.96; pointer-events: none; transition: none; }
 body.dragging-task, body.dragging-task * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+.tasks-undo { flex: none; font: 11.5px var(--mono); color: var(--muted); background: none; border: 1px solid var(--line2); border-radius: 5px; padding: 1px 8px; cursor: pointer; opacity: 0; transition: opacity 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease); }
+.tasks-it:hover .tasks-undo, .tasks-undo:focus-visible { opacity: 1; }
+@media (hover: none) { .tasks-undo { opacity: 1; } }
+.tasks-undo:hover { color: var(--fg-strong); border-color: var(--accent); }
+.tasks-undo:disabled { opacity: 0.4; cursor: default; }
+.tasks-imp { color: var(--red); }
+
+/* ---------------------------------------------------------------- to-do pages: quick add, hint, tick, live flashes */
+.qadd {
+  display: block;
+  width: 100%;
+  margin: 2px 0 10px;
+  padding: 9px 12px;
+  font: inherit;
+  color: var(--fg-strong);
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  outline: none;
+  position: sticky;
+  top: 6px;
+  z-index: 4;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+.qadd::placeholder { color: var(--muted); }
+.qadd:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.todo-hint { margin: 4px 0 14px; padding: 10px 12px; font: 13px/1.5 var(--sans); color: var(--muted); border: 1px dashed var(--line2); border-radius: 8px; }
+.todo-hint code { font: 12px var(--mono); color: var(--fg); }
+/* ticking: the strike-through and colour fade in; the box pops */
+.blk.t-todo .txt { text-decoration: line-through; text-decoration-color: transparent; transition: color 0.25s var(--ease), text-decoration-color 0.25s var(--ease); }
+.blk.t-todo.done .txt { text-decoration-color: color-mix(in srgb, var(--fg) 55%, transparent); }
+.blk.t-todo { transition: opacity 0.25s var(--ease); }
+.blk.t-todo.done { opacity: 0.82; }
+input[type='checkbox'].pop { animation: tickpop 0.32s var(--ease); }
+@keyframes tickpop { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
+.blk.enter { animation: lineenter 0.22s var(--ease) both; }
+@keyframes lineenter { from { opacity: 0; transform: translateY(-6px); } }
+/* a line someone else just changed: their colour, and their name, fading out */
+.blk.rflash { animation: rflash 2s ease-out; }
+.blk.rflash::after { content: attr(data-by); position: absolute; right: 4px; top: -0.55em; font: 600 10.5px/1 var(--mono); padding: 2px 6px; border-radius: 4px; color: #101010; background: var(--pc); pointer-events: none; animation: rtag 2s ease-out both; }
+@keyframes rflash { 0% { background: color-mix(in srgb, var(--pc) 30%, transparent); } 100% { background: transparent; } }
+@keyframes rtag { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .blk.enter, input[type='checkbox'].pop { animation: none; } .blk.rflash { animation-duration: 0.01s; } }
+
+/* ---------------------------------------------------------------- loading skeleton, find bar, quick capture */
+.skel { padding: 28px 0; display: grid; gap: 14px; }
+.skel i { display: block; height: 14px; border-radius: 7px; background: var(--panel2); animation: skelpulse 1.3s ease-in-out infinite; }
+.skel i:nth-child(2) { animation-delay: 0.12s; } .skel i:nth-child(3) { animation-delay: 0.24s; } .skel i:nth-child(4) { animation-delay: 0.36s; }
+@keyframes skelpulse { 50% { opacity: 0.45; } }
+.findbar { position: fixed; top: 12px; right: 12px; z-index: 60; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 10px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4); animation: vt-in 0.14s var(--ease) both; }
+.findbar input { width: min(220px, 46vw); background: transparent; border: 0; outline: 0; color: var(--fg-strong); font: 14px var(--sans); }
+.findbar .fb-n { font: 12px var(--mono); min-width: 5.5em; text-align: right; padding-right: 4px; }
+.findbar button { width: 26px; height: 26px; display: grid; place-items: center; background: none; border: 0; border-radius: 6px; color: var(--muted); cursor: pointer; font-size: 15px; }
+.findbar button:hover { background: var(--line); color: var(--fg-strong); }
+::highlight(find) { background: rgba(224, 175, 104, 0.35); color: inherit; }
+::highlight(find-cur) { background: #e0af68; color: #111; }
+.cap-in { width: 100%; padding: 11px 12px; font: 16px var(--sans); color: var(--fg-strong); background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; outline: none; }
+.cap-in:focus { border-color: var(--accent); }
+.cap-hint { font: 12px var(--mono); margin-top: 8px; }
+
+/* less motion, when the system asks for it */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

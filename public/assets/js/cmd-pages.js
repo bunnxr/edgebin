@@ -67,7 +67,27 @@ cmd('open cd', {
   },
 });
 cmd('home', { desc: 'go to the main page', pal: true, key: 'g', run: () => go('index') });
-cmd('todo', { desc: 'open the todo page (creates it the first time)', pal: true, run: () => createPage('todo') });
+cmd('todo', {
+  usage: '[tz <zone> | hour <0-23> | time]', desc: 'open the todo page (creates it the first time); or set when its day turns over', pal: true, prints: true,
+  async run(args, io) {
+    if (!args.length) return createPage('todo');
+    const [what, ...rest] = args;
+    if (what === 'time' || what === 'tz' || what === 'hour') {
+      const s = (await api('settings')).settings || {};
+      const tz = s.todoTz || 'Asia/Kolkata';
+      const hour = Number.isInteger(s.todoHour) ? s.todoHour : 3;
+      const val = rest.join(' ');
+      if (what === 'time' || !val) return io.out(`ticked tasks move to the history at ${String(hour).padStart(2, '0')}:00 ${tz}`);
+      if (!S.token) return io.err('login required (run: login)');
+      const body = what === 'tz' ? { todoTz: val } : { todoHour: Number(val) };
+      if (what === 'hour' && !(Number.isInteger(body.todoHour) && body.todoHour >= 0 && body.todoHour < 24)) return io.err('hour is a number from 0 to 23');
+      try { const r = await api('settings', { method: 'PUT', json: body }); io.ok(`ticked tasks now move to the history at ${String(r.settings.todoHour ?? 3).padStart(2, '0')}:00 ${r.settings.todoTz || 'Asia/Kolkata'}`); }
+      catch (e) { io.err(what === 'tz' ? `${e.message} (a zone name like Asia/Kolkata or Europe/London)` : e.message); }
+      return;
+    }
+    io.err('usage: todo | todo time | todo tz Europe/London | todo hour 4');
+  },
+});
 cmd('cat', {
   usage: '[page]', desc: 'print a page', prints: true,
   async run(args, io) {

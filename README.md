@@ -66,8 +66,26 @@ built for people who live in a terminal.
   `history`, `diff`, `restore`, `set`, `detect`, `preview`, `who`, `login` and more. It has tab
   completion and history.
 - **Installs as an app, with sticky notes.** In Edge or Chrome, use *Install bunnxr notes* (address bar, or menu → Apps). It then has its own window and Start-menu entry, plus a **To-do** jump-list shortcut (the page `/todo`). Run `pin` (or `pin todo`, or pick *pin* in the palette) to open a page as a small sticky-note window with no scrollbar and no header, live-edited; park it on the desktop. `pin -t` keeps it on top of other windows instead.
-- **To-do pages.** Any page with `todo` in its name (try the `todo` command, which creates it the first time). A ticked item stays on the page for the rest of the day, so you can keep ticking. At **3:00 AM India time** the ticked items leave the page and go into that page's **task history**: the circular-arrow-with-a-tick button next to *new page* in the header (it only shows on to-do pages). It lists them by the day they were finished, with the time each was ticked. (`src/todo.js`, `public/assets/js/tasks.js`; the history is stored in the page's room.)
-  On those pages each task also has a **flag** button (right). Press the flag to mark a task *important*: it jumps to the top of the list and gets a red bar (flag again to clear; stored as `!! ` before the text). Grab a task itself to move it up or down: press and drag with a mouse, or press and hold a moment with a finger, then drag (the tasks you pass slide out of the way to make room; a plain click still just edits; a quick swipe still scrolls). (`public/assets/js/todo-tools.js`)
+- **To-do pages.** Any page with `todo` in its name (the `todo` command opens it, and creates it the first time).
+  - *The day.* A ticked task stays on the page for the rest of the day, so you can keep ticking. When the day turns over
+    (3:00 AM India time unless you change it: `todo tz Europe/London`, `todo hour 4`, `todo time`), every ticked task leaves
+    the page and goes to that page's **task history**: the circular-arrow-with-a-tick button next to *new page* in the header
+    (to-do pages only). It lists tasks by the day they were finished, with the time, and each row has **undo** to put it back on
+    the page. A renamed (`mv`) to-do page keeps its history.
+  - *Adding.* The **add a task** line at the top (`enter`; start with `!! ` for important), or `ctrl+alt+n` / the `capture` command
+    from any page, or the installed app's *Quick capture* shortcut: one line, straight onto `todo`.
+  - *Important.* The **flag** button on a task (or `alt+shift+f`): it jumps to the top with a red bar. Stored as `!! ` before the text.
+  - *Moving.* Grab a task itself: press and drag with a mouse, or press and hold a moment with a finger, then drag (a plain click
+    still edits; a quick swipe still scrolls). The tasks you pass slide out of the way. `alt+up` / `alt+down` move the task you are
+    typing in. A task moves together with the indented sub-tasks under it. Phones buzz when a drag starts and on each swap.
+  - Code: `src/todo.js` (the clock), `public/assets/js/tasks.js` (history), `todo-tools.js` (flag, moving), `flip.js` (glide animation).
+- **Works offline, and installs as an app.** A service worker (`public/assets/sw.js`, served at `/sw.js`) keeps the app's files and each page you
+  open: the installed app starts instantly and opens without a connection (live edits queue and sync later). Private pages you opened
+  while logged in are also kept on this device for that (wiped when you log out; public pages were already cached). The icon has a
+  maskable version, so Windows / Android don't crop it.
+- **Find in this page** (`ctrl+f`, or the `search` command): highlights every match, `enter` / `shift+enter` step through. `grep` searches all pages.
+- **Live-edit flashes.** A line someone else (or the to-do sweep, or an API call) just changed flashes in their colour with their name.
+- **Download as files.** `export` gives the JSON backup; `export -z` gives a .zip with one file per page.
 - **Pastebin features**: random short ids, syntax highlighting for about 30 languages, raw view,
   download, line links (`#L3-L5`), expiry (10m to 30d), burn after read, public, common or
   private pages, 25 revisions per page with diff and restore, full-text grep and a JSON export.
@@ -237,6 +255,9 @@ the prompt changes to `bunnxr@bunnxr:~#` (or `sanji@…`).
 | `ctrl+space` / `ctrl+k` / `/` | Command palette (Control+Space on a Mac too): pages, images, commands. `Tab` switches tabs; `shift+enter` creates a page |
 | `` ` `` or `ctrl+`` ` | Terminal |
 | `e` / `n` / `g` | Jump into the editor / new page / home |
+| `ctrl+f` | Find in this page |
+| `ctrl+alt+n` | Quick capture: add a line to the `todo` page from anywhere |
+| `alt+up` / `alt+down` / `alt+shift+f` | On a to-do page: move the task you are in / flag it important |
 | `r` / `y` / `h` / `w` | Raw / copy link / history / wrap long lines |
 | `ctrl+s` | Save a revision now (edits also save live) |
 | `alt+p` | Preview a code page (pop-up; `esc` closes) |
@@ -402,6 +423,14 @@ assets/js/registry.js the command registry (cmd())
 assets/js/cmd-pages.js terminal commands for pages (ls, cd, cat, history, diff, grep, …)
 assets/js/cmd-misc.js  other terminal commands (login, whoami, set, stat, export, migrate, …)
 assets/js/keys.js     global keyboard shortcuts, paste/drop anywhere, leave warning
+assets/js/tasks.js    a to-do page's task history pop-up (undo, grouped by day)
+assets/js/todo-tools.js to-do pages: important flag, drag / keyboard moving, sub-tasks
+assets/js/flip.js     the glide animation when lines move
+assets/js/findbar.js  find in this page (ctrl+f)
+assets/js/capture.js  quick capture (ctrl+alt+n, /?capture)
+assets/js/zip.js      the tiny .zip writer behind `export -z`
+assets/sw.js          the service worker (offline + instant start), served at /sw.js by src/index.js
+src/todo.js           to-do pages: the day's cutoff in any time zone, which ticked tasks are due
 assets/js/smoothcaret.js the animated caret (smooth / block / underline / line / browser)
 assets/js/prefs.js    Change Caret / Change Fonts, this browser vs everyone
 assets/fonts/         self-hosted site fonts + fonts.css

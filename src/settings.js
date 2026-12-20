@@ -1,6 +1,8 @@
 // Site-wide display settings ("Change Caret", "Change Fonts" → "Everyone"), kept in the directory.
 // Only known values are accepted; the browser maps them to styles (public/assets/js/prefs.js).
 
+import { validTz } from './todo.js';
+
 export const ALLOWED = {
   caret: ['smooth', 'block', 'underline', 'line', 'native'],
   font: ['default', 'inconsolata', 'source-code-pro', 'ubuntu-mono', 'roboto-mono', 'open-sans'],
@@ -8,6 +10,9 @@ export const ALLOWED = {
 
 export function cleanSettings(input) {
   const out = {};
+  // when the to-do day turns over (src/todo.js): a time zone name and the hour of the day
+  if (typeof input?.todoTz === 'string' && validTz(input.todoTz)) out.todoTz = input.todoTz;
+  if (Number.isInteger(input?.todoHour) && input.todoHour >= 0 && input.todoHour < 24) out.todoHour = input.todoHour;
   for (const [k, vals] of Object.entries(ALLOWED)) if (vals.includes(input?.[k])) out[k] = input[k];
   return out;
 }

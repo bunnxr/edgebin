@@ -1,81 +1,118 @@
-// To-do pages only (any page with "todo" in its name): an "important" flag on each task, and
-// dragging tasks up or down. The note editor (note.js) calls attachTodoTools() with the bits of
-// itself these need, and then asks for a flag button on each checklist line.
-//   * important: the task moves to the top of the list and gets a red bar; press the flag again to clear it
+// To-do pages only (any page with "todo" in its name): an "important" flag on each task, moving
+// tasks up and down, and the other lines sliding out of the way while you do. The note editor
+// (note.js) calls attachTodoTools() with the bits of itself these need.
+//   * important: the task (and its sub-tasks) jump to the top of the list and get a red bar
 //   * drag: grab the task itself. Mouse / pen: press on it and move up or down. Finger: press and hold
 //     for a moment, then move (a quick swipe still scrolls the page). A plain click still just edits.
+//   * keyboard: alt+up / alt+down move the task, alt+shift+f flags it (see note.js)
+// A task moves together with the indented sub-tasks under it.
 import { h } from './core.js';
+import { flip, reducedMotion } from './flip.js';
 
-export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBlock, sendDel, prevId, renumber, changedSoon, place }) {
-  // Move a task so it sits right after afterId (null = the very top).
-  function moveTo(b, afterId) {
-    if (afterId === b.id || prevId(b.id) === (afterId || null)) return false;
-    commit(b.id, true); // anything typed in it goes first
-    blocks.splice(idx(b.id), 1);
-    const a = afterId ? idx(afterId) : -1;
-    blocks.splice(a + 1, 0, b);
-    place(els.get(b.id), afterId || null);
-    sendDel(b.id);
-    sendBlock(b, afterId || null);
-    renumber();
-    changedSoon();
+const LISTY = new Set(['li', 'ol', 'todo']);
+const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch { /* not on every device */ } };
+
+export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, sendBlock, sendDel, prevId, renumber, changedSoon, place }) {
+  // a task and the indented lines right under it
+  function family(b) {
+    const out = [b];
+    for (let j = idx(b.id) + 1; j < blocks.length; j++) {
+      const x = blocks[j];
+      if (LISTY.has(x.t) && (x.n || 0) > (b.n || 0)) out.push(x);
+      else break;
+    }
+    return out;
+  }
+
+  // Move a task (with its sub-tasks) so it sits right after afterId (null = the very top).
+  function moveTo(b, afterId, animate = true) {
+    const fam = family(b);
+    if (fam.some((m) => m.id === afterId) || prevId(b.id) === (afterId || null)) return false;
+    fam.forEach((m) => flushTimer(m.id)); // anything typed goes first
+    const run = () => {
+      for (const m of fam) blocks.splice(idx(m.id), 1);
+      blocks.splice((afterId ? idx(afterId) : -1) + 1, 0, ...fam);
+      let prev = afterId || null;
+      for (const m of fam) { place(els.get(m.id), prev); prev = m.id; }
+      for (const m of fam) sendDel(m.id);
+      prev = afterId || null;
+      for (const m of fam) { sendBlock(m, prev); prev = m.id; }
+      renumber();
+      changedSoon();
+    };
+    animate ? flip(list, run) : run();
     return true;
   }
 
+  // alt+up / alt+down: swap with the neighbour (a neighbour task brings its sub-tasks along)
+  function moveBy(b, dir) {
+    const fam = family(b);
+    const lvl = b.n || 0;
+    if (dir < 0) {
+      let p = blocks[idx(b.id) - 1];
+      while (p && LISTY.has(p.t) && (p.n || 0) > lvl) p = blocks[idx(p.id) - 1];
+      if (!p || (LISTY.has(p.t) && (p.n || 0) < lvl)) return false; // would leave its parent
+      return moveTo(b, prevId(p.id));
+    }
+    const nxt = blocks[idx(fam[fam.length - 1].id) + 1];
+    if (!nxt || (nxt.t === 'p' && !nxt.x && idx(nxt.id) === blocks.length - 1)) return false;
+    if (LISTY.has(nxt.t) && (nxt.n || 0) < lvl) return false;
+    const nf = family(nxt);
+    return moveTo(b, nf[nf.length - 1].id);
+  }
+
   function toggleImportant(b) {
-    commit(b.id, true);
+    flushTimer(b.id);
     b.i = !b.i;
     els.get(b.id)?.classList.toggle('imp', !!b.i);
-    if (b.i) {
-      b.n = 0;
-      els.get(b.id)?.style.setProperty('--ind', 0);
-      const first = blocks.find((x) => x.t === 'todo' && x.id !== b.id);
-      if (!first || !moveTo(b, first ? prevId(first.id) : null)) { sendBlock(b, prevId(b.id)); changedSoon(); }
-    } else { sendBlock(b, prevId(b.id)); changedSoon(); }
+    if (!b.i) { sendBlock(b, prevId(b.id)); changedSoon(); return; }
+    const fam = family(b);
+    const d = b.n || 0;
+    if (d) for (const m of fam) { m.n = Math.max(0, (m.n || 0) - d); els.get(m.id)?.style.setProperty('--ind', m.n); }
+    const first = blocks.find((x) => x.t === 'todo' && !fam.includes(x));
+    if (!(first && moveTo(b, prevId(first.id)))) { for (const m of fam) sendBlock(m, prevId(m.id)); changedSoon(); }
   }
 
   // ---- dragging
-  // While a task is held, the others slide out of its way: each line it passes moves up or down by
-  // the held task's height, leaving a gap where it will land. Positions are measured once, when the
-  // drag starts, so the sliding lines never confuse the maths.
+  // While a task is held, the others slide out of its way: each line it passes moves up or down by the
+  // held task's height, leaving a gap where it will land. Positions are measured once, when the drag
+  // starts, so the sliding lines never confuse the maths.
   let drag = null;
-  const SLIDE_MS = 160;
+  const slideMs = () => (reducedMotion() ? 0 : 160);
   function measure(b) {
     const sy = window.scrollY;
-    const el = els.get(b.id);
-    const r = el.getBoundingClientRect();
-    const others = blocks.filter((x) => x.id !== b.id).map((x) => {
+    const fam = family(b);
+    const mine = new Set(fam);
+    const fels = fam.map((m) => els.get(m.id));
+    const r0 = fels[0].getBoundingClientRect();
+    const r1 = fels[fels.length - 1].getBoundingClientRect();
+    const top = r0.top + sy;
+    const bottom = r1.bottom + sy;
+    const others = blocks.filter((x) => !mine.has(x)).map((x) => {
       const q = els.get(x.id).getBoundingClientRect();
       return { b: x, el: els.get(x.id), top: q.top + sy, bottom: q.bottom + sy, mid: q.top + sy + q.height / 2 };
     });
     const o = others.filter((x) => idx(x.b.id) < idx(b.id)).length; // where it sits now, among the others
     const next = others[o], prev = others[o - 1];
-    const gap = next ? next.top - (r.bottom + sy) : prev ? r.top + sy - prev.bottom : 0;
+    const gap = next ? next.top - bottom : prev ? top - prev.bottom : 0;
     // an empty line kept at the very end of the note is not a place to drop
     const tail = others.length && others[others.length - 1].b.t === 'p' && !others[others.length - 1].b.x;
-    return { top: r.top + sy, height: r.height, others, o, shift: r.height + Math.max(0, gap), max: others.length - (tail ? 1 : 0) };
+    return { fam, els: fels, top, height: bottom - top, others, o, shift: bottom - top + Math.max(0, gap), max: others.length - (tail ? 1 : 0) };
   }
   // k = how many of the other lines the held task now sits below
   function slotFor(center) {
-    const g = drag.geo;
     let k = 0;
-    for (const x of g.others) if (x.mid < center) k++;
-    return Math.min(k, g.max);
+    for (const x of drag.geo.others) if (x.mid < center) k++;
+    return Math.min(k, drag.geo.max);
   }
-  function layout(k, settle = false) {
-    const g = drag.geo;
+  function layout(g, k, ms) {
     g.others.forEach((x, i) => {
       let dy = 0;
       if (k < g.o && i >= k && i < g.o) dy = g.shift; // passed on the way up: moves down
       else if (k > g.o && i >= g.o && i < k) dy = -g.shift; // passed on the way down: moves up
-      x.el.style.transition = `transform ${SLIDE_MS}ms var(--ease, ease)`;
+      x.el.style.transition = `transform ${ms}ms var(--ease, ease)`;
       x.el.style.transform = dy ? `translateY(${dy}px)` : '';
     });
-    // where the held task ends up when let go
-    if (!settle) return 0;
-    if (k < g.o) return g.others[k].top - g.top;
-    if (k > g.o) return g.others[k - 1].bottom - (g.top + g.height);
-    return 0;
   }
   function frame() {
     if (!drag) return;
@@ -83,10 +120,11 @@ export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBloc
     const edge = 70;
     if (y < edge) window.scrollBy(0, -Math.ceil((edge - y) / 5));
     else if (y > innerHeight - edge) window.scrollBy(0, Math.ceil((y - (innerHeight - edge)) / 5));
+    const g = drag.geo;
     const dy = drag.y - drag.y0 + (window.scrollY - drag.s0);
-    els.get(drag.b.id).style.transform = `translateY(${dy}px)`;
-    const k = slotFor(drag.geo.top + drag.geo.height / 2 + dy);
-    if (k !== drag.k) { drag.k = k; layout(k); }
+    for (const e of g.els) e.style.transform = `translateY(${dy}px)`;
+    const k = slotFor(g.top + g.height / 2 + dy);
+    if (k !== drag.k) { drag.k = k; layout(g, k, slideMs()); if (drag.touch) buzz(8); }
     drag.raf = requestAnimationFrame(frame);
   }
   function end(commitIt) {
@@ -95,39 +133,40 @@ export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBloc
     drag = null;
     cancelAnimationFrame(d.raf);
     document.body.classList.remove('dragging-task');
-    const el = els.get(d.b.id);
-    const k = commitIt ? d.k : d.geo.o;
-    drag = d; // layout() reads it
-    const land = layout(k, true);
-    drag = null;
+    const g = d.geo;
+    const k = commitIt ? d.k : g.o;
+    layout(g, k, slideMs());
     // the held task glides into its gap, then the real order changes
-    el.classList.remove('dragging');
-    el.style.transition = `transform ${SLIDE_MS}ms var(--ease, ease)`;
-    el.style.transform = land ? `translateY(${land}px)` : '';
+    let land = 0;
+    if (k < g.o) land = g.others[k].top - g.top;
+    else if (k > g.o) land = g.others[k - 1].bottom - (g.top + g.height);
+    for (const e of g.els) {
+      e.classList.remove('dragging');
+      e.style.transition = `transform ${slideMs()}ms var(--ease, ease)`;
+      e.style.transform = land ? `translateY(${land}px)` : '';
+    }
     setTimeout(() => {
-      for (const x of d.geo.others) { x.el.style.transition = ''; x.el.style.transform = ''; x.el.style.transition = 'none'; }
-      el.style.transition = 'none';
-      el.style.transform = '';
-      if (k !== d.geo.o) {
-        const after = k > 0 ? d.geo.others[k - 1].b.id : null;
-        moveTo(d.b, after);
-      }
-      requestAnimationFrame(() => { for (const x of d.geo.others) x.el.style.transition = ''; el.style.transition = ''; });
-    }, land || k !== d.geo.o ? SLIDE_MS + 20 : 0);
+      const all = [...g.els, ...g.others.map((x) => x.el)];
+      for (const e of all) { e.style.transition = 'none'; e.style.transform = ''; }
+      if (k !== g.o) moveTo(d.b, k > 0 ? g.others[k - 1].b.id : null, false);
+      requestAnimationFrame(() => { for (const e of all) e.style.transition = ''; });
+    }, (land || k !== g.o) ? slideMs() + 20 : 0);
   }
+
   // The drag starts from the task itself, not a handle. It begins when the pointer has moved up or down
   // (mouse), or after a short hold (finger); until then it is an ordinary click / swipe.
   let pend = null;
   const HOLD_MS = 380;
   const clearPend = () => { if (pend) clearTimeout(pend.timer); pend = null; };
-  function begin(b, e) {
+  function begin(b, e, touch) {
     clearPend();
     getSelection().removeAllRanges();
     if (document.activeElement && list.contains(document.activeElement)) document.activeElement.blur();
-    drag = { b, y: e.clientY, y0: e.clientY, s0: window.scrollY, geo: measure(b), k: null };
-    drag.k = drag.geo.o;
-    els.get(b.id).classList.add('dragging');
+    const geo = measure(b);
+    drag = { b, y: e.clientY, y0: e.clientY, s0: window.scrollY, geo, k: geo.o, touch };
+    geo.els.forEach((x) => x.classList.add('dragging'));
     document.body.classList.add('dragging-task'); // no text selection, grabbing cursor
+    if (touch) buzz(14);
     drag.raf = requestAnimationFrame(frame);
   }
   function stopClick() {
@@ -142,8 +181,8 @@ export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBloc
     if (!el || e.target.closest('input, button, a')) return;
     const b = byId.get(el.dataset.id);
     if (!b) return;
-    pend = { b, id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', e };
-    if (pend.touch) pend.timer = setTimeout(() => pend && begin(pend.b, { clientY: pend.y }), HOLD_MS);
+    pend = { b, id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
+    if (pend.touch) pend.timer = setTimeout(() => pend && begin(pend.b, { clientY: pend.y }, true), HOLD_MS);
   });
   document.addEventListener('pointermove', (e) => {
     if (drag) { drag.y = e.clientY; return; }
@@ -151,7 +190,7 @@ export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBloc
     const dx = e.clientX - pend.x;
     const dy = e.clientY - pend.y;
     if (pend.touch) { if (Math.hypot(dx, dy) > 10) clearPend(); return; } // a swipe: let the page scroll
-    if (Math.abs(dy) > 6 && Math.abs(dy) > Math.abs(dx)) begin(pend.b, { clientY: pend.y });
+    if (Math.abs(dy) > 6 && Math.abs(dy) > Math.abs(dx)) begin(pend.b, { clientY: pend.y }, false);
   }, true);
   // while dragging, the note's own drag-to-select-lines must stay out of it
   document.addEventListener('mousemove', (e) => { if (drag) { e.stopImmediatePropagation(); getSelection().removeAllRanges(); } }, true);
@@ -165,10 +204,10 @@ export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBloc
   // the flag button on a checklist line
   function decorate(el, b) {
     el.classList.toggle('imp', !!b.i);
-    const flag = h('button', { class: 'flag', type: 'button', tabindex: '-1', title: 'important (moves to the top)', 'aria-label': 'important', onclick: () => toggleImportant(byId.get(b.id) || b) });
+    const flag = h('button', { class: 'flag', type: 'button', tabindex: '-1', title: 'important (moves to the top) · alt+shift+f', 'aria-label': 'important', onclick: () => toggleImportant(byId.get(b.id) || b) });
     flag.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 21V4m0 0h12l-2 4 2 4H5"/></svg>';
     el.append(flag);
   }
 
-  return { decorate, toggleImportant, moveTo };
+  return { decorate, toggleImportant, moveTo, moveBy, family };
 }

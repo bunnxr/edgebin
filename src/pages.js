@@ -78,6 +78,8 @@ function describe(content) {
     .slice(0, 180);
 }
 
+export const deployId = (env) => (env.CF_VERSION_METADATA?.id || BOOTED).replace(/[^\w-]/g, '').slice(0, 12);
+
 export async function html(env, url, c, state, status, { page: p, request, private: priv } = {}) {
   const shell = await getShell(env, url);
   const ver = (env.CF_VERSION_METADATA?.id || BOOTED).replace(/[^\w-]/g, '').slice(0, 12);
@@ -117,6 +119,7 @@ export async function html(env, url, c, state, status, { page: p, request, priva
   };
   if (etag && cacheable) headers.etag = etag;
   if (!p || p.meta.v !== 'public') headers['x-robots-tag'] = 'noindex';
+  if (p?.meta.b) headers['x-eb-nocache'] = '1'; // the service worker (public/assets/sw.js) must not keep a burn-after-read page
   return new Response(body, { status, headers });
 }
 

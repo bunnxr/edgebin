@@ -1,49 +1,80 @@
 // The task history of a to-do page (any page with "todo" in its name): the ticked items that were
-// taken off the page at 3 AM India time, grouped by the day they were finished. Opened by the
-// history button in the header, which only shows on to-do pages.
-import { S, api, enc, h, isTodoSlug } from './core.js';
+// taken off the page when the day turned over, grouped by the day they were finished. Opened by the
+// history button in the header, which only shows on to-do pages. Each row has an undo button that
+// puts the task back on the page.
+import { S, api, enc, h, toast } from './core.js';
 import { unescInline } from '../doc.js';
 import { modal } from './popups.js';
 
-const IST = 5.5 * 3_600_000; // India is UTC+5:30, all year
-const CUT_H = 3; // the day turns over at 3 AM, so a task ticked at 1 AM still belongs to the day before
+const HOUR = 3_600_000;
 const DAY = 86_400_000;
-const dayIndex = (ms) => Math.floor((ms + IST - CUT_H * 3_600_000) / DAY); // whole days since 1970, on the 3 AM clock
-const dayLabel = (idx, today) => {
-  if (idx === today) return 'Today';
-  if (idx === today - 1) return 'Yesterday';
-  return new Date(idx * DAY).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-};
-const clock = (ms) => new Date(ms + IST).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).toLowerCase();
 const plain = (x) => unescInline(String(x || '').replace(/\*\*|~~|==|\+\+/g, '')).trim() || '(empty)';
+
+// "which day was it?" on the to-do clock: the day turns over at `hour` in the time zone `tz`
+function clockFor(tz, hour) {
+  const fmtDay = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const fmtTime = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+  const idx = (ms) => { const [y, m, d] = fmtDay.format(ms - hour * HOUR).split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY); };
+  return {
+    idx,
+    time: (ms) => fmtTime.format(ms).toLowerCase(),
+    label(i, today) {
+      if (i === today) return 'Today';
+      if (i === today - 1) return 'Yesterday';
+      return new Date(i * DAY).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    },
+  };
+}
 
 export async function openTasks() {
   const body = h('div', { class: 'tasks' }, h('div', { class: 'dim' }, 'loading…'));
   modal(`task history · ${S.slug}`, body, { wide: false });
-  let tasks;
+  let res;
   try {
-    tasks = (await api('tasks/' + enc(S.slug))).tasks;
+    res = await api('tasks/' + enc(S.slug));
   } catch (e) {
     return body.replaceChildren(h('div', { class: 'banner red' }, 'could not load the history: ' + e.message));
   }
-  if (!tasks.length) {
-    return body.replaceChildren(h('div', { class: 'dim' }, 'nothing here yet. Ticked items stay on the page for the rest of the day, then move here at 3 AM IST.'));
+  const { tz = 'Asia/Kolkata', hour = 3 } = res;
+  let tasks = res.tasks;
+  const clock = clockFor(tz, hour);
+  const hh = `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
+
+  function paint() {
+    if (!tasks.length) return body.replaceChildren(h('div', { class: 'dim' }, `nothing here yet. Ticked items stay on the page for the rest of the day, then move here at ${hh} (${tz}).`));
+    const today = clock.idx(Date.now());
+    const days = new Map();
+    for (const t of tasks) {
+      const k = clock.idx(t.done);
+      if (!days.has(k)) days.set(k, []);
+      days.get(k).push(t);
+    }
+    const week = tasks.filter((t) => clock.idx(t.done) > today - 7).length;
+    const kids = [h('div', { class: 'tasks-sum' }, `${tasks.length} done in total · ${week} in the last 7 days`)];
+    for (const [k, list] of days) {
+      list.sort((a, b) => a.done - b.done);
+      kids.push(h('div', { class: 'tasks-day' },
+        h('div', { class: 'tasks-dh' }, h('span', null, clock.label(k, today)), h('span', { class: 'dim' }, `${list.length} done`)),
+        ...list.map((t) => h('div', { class: 'tasks-it', style: t.n ? `padding-left:${t.n * 16}px` : '' },
+          h('span', { class: 'tasks-ck' }, '✓'),
+          h('span', { class: 'tasks-x' }, t.i ? h('span', { class: 'tasks-imp', title: 'was important' }, '⚑ ') : null, plain(t.x)),
+          h('span', { class: 'tasks-at dim' }, clock.time(t.done)),
+          h('button', { class: 'tasks-undo', title: 'put it back on the page', 'aria-label': 'put it back on the page', onclick: (e) => restore(t, e.currentTarget) }, 'undo')))));
+    }
+    kids.push(h('div', { class: 'tasks-note dim' }, `times are ${tz} · ticked items move here at ${hh}`));
+    body.replaceChildren(...kids);
   }
-  const today = dayIndex(Date.now());
-  const days = new Map();
-  for (const t of tasks) {
-    const k = dayIndex(t.done);
-    if (!days.has(k)) days.set(k, []);
-    days.get(k).push(t);
+  async function restore(t, btn) {
+    btn.disabled = true;
+    try {
+      await api('tasks/' + enc(S.slug) + '/restore', { method: 'POST', json: { k: t.k } });
+      tasks = tasks.filter((x) => x.k !== t.k);
+      toast('put back on the page');
+      paint();
+    } catch (e) {
+      btn.disabled = false;
+      toast(e.message, 'err');
+    }
   }
-  const week = tasks.filter((t) => dayIndex(t.done) > today - 7).length;
-  const kids = [h('div', { class: 'tasks-sum' }, `${tasks.length} done in total · ${week} in the last 7 days`)];
-  for (const [k, list] of days) {
-    list.sort((a, b) => a.done - b.done);
-    kids.push(h('div', { class: 'tasks-day' },
-      h('div', { class: 'tasks-dh' }, h('span', null, dayLabel(k, today)), h('span', { class: 'dim' }, `${list.length} done`)),
-      ...list.map((t) => h('div', { class: 'tasks-it', style: t.n ? `padding-left:${t.n * 16}px` : '' }, h('span', { class: 'tasks-ck' }, '✓'), h('span', { class: 'tasks-x' }, plain(t.x)), h('span', { class: 'tasks-at dim' }, clock(t.done))))));
-  }
-  kids.push(h('div', { class: 'tasks-note dim' }, 'times are India time (IST) · ticked items move here at 3 AM'));
-  body.replaceChildren(...kids);
+  paint();
 }

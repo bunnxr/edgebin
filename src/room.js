@@ -12,11 +12,11 @@ import { cfg, canAccess } from './util.js';
 import { doKV } from './dokv.js';
 import { dirCall } from './rooms.js';
 import { legacyDump } from './migrate.js';
-import { serializeNote } from '../public/assets/doc.js';
+import { serializeNote, newId } from '../public/assets/doc.js';
 import { liveMethods, fromPage } from './room-live.js';
 import { applyEdit, diffBlocks } from './edit.js';
 import { imageFiles } from './images.js';
-import { isTodo, trackChecked, dueItems, lastCutoff, nextCutoff, HISTORY_MAX } from './todo.js';
+import { isTodo, trackChecked, dueItems, lastCutoff, nextCutoff, validTz, DEFAULT_TZ, DEFAULT_HOUR, HISTORY_MAX } from './todo.js';
 
 const SAVE_MS = 1000; // a change reaches storage this long after typing
 const DIR_MS = 10_000; // max rate of page-list / search updates while typing
@@ -172,20 +172,30 @@ export class Room {
   }
 
   // ---------------------------------------------------------------- to-do pages (src/todo.js)
-  // Move the ticked items from before the last 3 AM IST into the task history. Safe to call often.
+  // When the to-do day turns over: the time zone and hour from the site settings (cached a minute).
+  async todoTime() {
+    if (this.tt && Date.now() - this.tt.at < 60_000) return this.tt;
+    let s = {};
+    try { s = (await dirCall(this.env, 'settings-get')).settings || {}; } catch {}
+    this.tt = { at: Date.now(), tz: validTz(s.todoTz) ? s.todoTz : DEFAULT_TZ, hour: Number.isInteger(s.todoHour) && s.todoHour >= 0 && s.todoHour < 24 ? s.todoHour : DEFAULT_HOUR };
+    return this.tt;
+  }
+
+  // Move the ticked items from before the last cutoff into the task history. Safe to call often.
   async sweep(d) {
     if (!isTodo(d.slug) || d.kind !== 'note' || !d.exists) return;
     const now = Date.now();
-    const cut = lastCutoff(now);
+    const { tz, hour } = await this.todoTime();
+    const cut = lastCutoff(now, tz, hour);
     this.chk ||= (await this.ctx.storage.get('chk')) || {};
     if (trackChecked(d.blocks, this.chk, now)) await this.ctx.storage.put('chk', this.chk);
-    await this.armAlarm(nextCutoff(now) + 2000);
+    await this.armAlarm(nextCutoff(now, tz, hour) + 2000);
     if (this.sweptAt >= cut) return;
-    const items = dueItems(d.blocks, this.chk, now);
+    const items = dueItems(d.blocks, this.chk, now, tz, hour);
     this.sweptAt = cut;
     if (!items.length) return;
     const hist = (await this.ctx.storage.get('tdone')) || [];
-    hist.push(...items.map(({ x, n, done }) => ({ x, n, done })));
+    hist.push(...items.map(({ x, n, i, done }) => ({ k: newId(6), x, n, ...(i ? { i: true } : {}), done })));
     await this.ctx.storage.put('tdone', hist.slice(-HISTORY_MAX));
     const gone = new Set(items.map((i) => i.id));
     d.blocks = d.blocks.filter((b) => !gone.has(b.id));
@@ -194,12 +204,41 @@ export class Room {
     this.touch('todo');
   }
 
-  // The task history, newest first.
+  // The task history, newest first (with the clock it is grouped by).
   async tasks(slug) {
     const p = await this.readPage(slug);
     if (p && isTodo(slug)) await this.sweep(await this.load(slug));
+    let hist = (await this.ctx.storage.get('tdone')) || [];
+    if (hist.some((t) => !t.k)) { hist = hist.map((t) => (t.k ? t : { ...t, k: newId(6) })); await this.ctx.storage.put('tdone', hist); }
+    const { tz, hour } = await this.todoTime();
+    return { tasks: hist.slice().reverse(), tz, hour };
+  }
+
+  // Put a finished task from the history back on the page, unticked.
+  async untask(slug, { k }) {
     const hist = (await this.ctx.storage.get('tdone')) || [];
-    return { tasks: hist.slice().reverse() };
+    const i = hist.findIndex((t) => t.k === k);
+    if (i < 0) throw fail(404, 'that task is not in the history any more');
+    const d = await this.load(slug);
+    if (d.kind !== 'note' || !d.exists) throw fail(400, 'this page is not a note');
+    const [t] = hist.splice(i, 1);
+    await this.ctx.storage.put('tdone', hist);
+    const b = { id: newId(), t: 'todo', c: false, n: t.n || 0, x: t.x, ...(t.i ? { i: true } : {}) };
+    // flagged tasks go to the top; the rest after the last open task (or the last task, or the end)
+    const todos = d.blocks.filter((x) => x.t === 'todo');
+    let at;
+    if (t.i && todos.length) at = d.blocks.indexOf(todos[0]) - 1;
+    else {
+      const open = todos.filter((x) => !x.c);
+      const ref = open[open.length - 1] || todos[todos.length - 1];
+      at = ref ? d.blocks.indexOf(ref) : d.blocks.length - 1;
+      while (ref && d.blocks[at + 1] && ['li', 'ol', 'todo'].includes(d.blocks[at + 1].t) && (d.blocks[at + 1].n || 0) > (ref.n || 0)) at++;
+      if (!ref) while (at >= 0 && d.blocks[at].t === 'p' && !d.blocks[at].x) at--;
+    }
+    d.blocks.splice(at + 1, 0, b);
+    this.broadcast({ t: 'bset', b, after: at >= 0 ? d.blocks[at].id : null, cid: 'todo' });
+    this.touch('todo');
+    return { ok: true };
   }
 
   // anything typed but not yet saved goes to storage first
@@ -285,6 +324,7 @@ export class Room {
             case '/read': return json({ page: null, denied: true });
             case '/history': return json({ history: null });
             case '/tasks': return json({ tasks: [] });
+            case '/untask': return json({ error: `no such page: ${slug}` }, 404);
             case '/dump': return json({ data: null });
             case '/delete': return json({ existed: false });
             case '/edit': return json({ error: `no such page: ${slug}` }, 404);
@@ -298,8 +338,9 @@ export class Room {
         case '/edit': return json(await this.edit(slug, body));
         case '/history': await this.settle(); return json({ history: await store.history(this.pages, slug) });
         case '/tasks': return json(await this.tasks(slug));
+        case '/untask': return json(await this.untask(slug, body));
         case '/delete': return json(await this.destroy(slug, body.reason || 'deleted', body.to));
-        case '/dump': await this.settle(); await this.readPage(slug); return json({ data: await store.dump(this.pages, slug) });
+        case '/dump': await this.settle(); await this.readPage(slug); return json({ data: await store.dump(this.pages, slug), tasks: (await this.ctx.storage.get('tdone')) || [] });
         case '/load': return json(await this.loadData(slug, body));
         case '/import': return json({ exists: !!(await this.readPage(slug)) });
       }
@@ -385,7 +426,7 @@ export class Room {
   }
 
   // Receive a page from another room (move / copy).
-  async loadData(slug, { data, keepHistory = true, createOnly = true }) {
+  async loadData(slug, { data, keepHistory = true, createOnly = true, tasks = null }) {
     if (!data) throw fail(400, 'nothing to load');
     if (createOnly && (await this.readPage(slug))) throw fail(409, `page "${slug}" already exists`);
     this.endLive('replaced');
@@ -393,6 +434,7 @@ export class Room {
     await store.remove(this.pages, slug);
     const r = await store.load(this.pages, slug, data, { keepHistory });
     await this.ctx.storage.put('kvdone', true);
+    if (Array.isArray(tasks) && tasks.length) await this.ctx.storage.put('tdone', tasks.slice(-HISTORY_MAX)); // a moved to-do page keeps its task history
     this.imgs = null; // this page's images are now whatever arrived
     await this.pushDir(slug, r.meta, data.content, true);
     return { slug, meta: r.meta };

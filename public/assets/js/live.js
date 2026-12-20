@@ -1,6 +1,6 @@
 // Live connection to the page's room (WebSocket): presence, OT for code, block sync for notes, offline replay, saved/gone messages.
 import * as DOC from '../doc.js';
-import { $, CACHE, S, api, enc, guestId, infoFrom, toast, touchPages } from './core.js';
+import { $, CACHE, PRIV, S, api, enc, guestId, infoFrom, toast, touchPages } from './core.js';
 import { status, updateBrand } from './layout.js';
 import { ED, render, showPeers, updateHead } from './render.js';
 import { go } from './nav.js';
@@ -312,6 +312,7 @@ export function changedSoon() {
   clearTimeout(cacheT);
   cacheT = setTimeout(() => {
     if (S.rev != null || !S.page?.meta) return;
+    PRIV.put(S.slug, { slug: S.slug, content: currentText(), meta: { ...S.page.meta, l: S.doc?.lang || S.page.meta.l }, current: true });
     CACHE.put(S.slug, { slug: S.slug, content: currentText(), meta: { ...S.page.meta, l: S.doc?.lang || S.page.meta.l }, current: true });
   }, 1200);
 }

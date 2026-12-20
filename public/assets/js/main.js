@@ -19,6 +19,7 @@ import './palette.js';
 import './cmd-pages.js';
 import './keys.js';
 import { applyPrefs, loadGlobalPrefs } from './prefs.js';
+import { openCapture } from './capture.js';
 
 (async () => {
   applyPrefs(); // caret + font: this browser's choice, else the last known site-wide one
@@ -28,6 +29,9 @@ import { applyPrefs, loadGlobalPrefs } from './prefs.js';
   applyHash(true);
   if (!S.invalid && S.rev == null && !S.page?.meta?.b && !S.burnGate && !(S.needAuth && !S.token)) LIVE.connect(S.slug);
   loadGlobalPrefs();
+  if (/[?&]capture(&|$)/.test(location.search) && S.token) openCapture(); // the installed app's "Quick capture" shortcut
+  // the service worker: instant start and offline use (public/assets/sw.js)
+  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}), { once: true });
   if (S.token) {
     api('whoami').then((w) => {
       if (!w.authed) {

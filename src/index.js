@@ -12,7 +12,7 @@
 // (src/directory.js) keeps the page list and search text; images are in R2.
 
 import { err, text, secure, isCli, HttpError } from './util.js';
-import { page } from './pages.js';
+import { page, deployId } from './pages.js';
 import { api } from './api.js';
 import { mcp } from './mcp.js';
 import { cliCreate, cliPut } from './cli.js';
@@ -53,6 +53,7 @@ async function route(request, env, ctx) {
   if (path.startsWith('/api/')) return api(request, env, ctx, url, path.slice(5));
   if (path.startsWith('/i/')) return readOnly() ? images.serve(request, env, ctx, path.slice(3)) : err(405, 'method not allowed');
   if (path.startsWith('/raw/')) return readOnly() ? page(request, env, url, path.slice(5), 'raw') : err(405, 'method not allowed');
+  if (path === '/sw.js' && readOnly()) return serviceWorker(request, env, url);
   if (path === '/favicon.ico') return Response.redirect(new URL('/assets/favicon.svg', url).toString(), 301);
   if (path === '/robots.txt') return text('User-agent: *\nDisallow: /raw/\nDisallow: /api/\n', 200, { 'cache-control': 'public, max-age=86400' });
 
@@ -62,4 +63,13 @@ async function route(request, env, ctx) {
 
   const ref = path === '/' ? 'index' : path.slice(1);
   return page(request, env, url, ref, isCli(request) || url.searchParams.has('raw') ? 'raw' : 'html');
+}
+
+// The service worker lives at the site root so it can cover every page. Its source is a static asset;
+// the deploy id is put in so each deploy is a new worker (and a new cache).
+async function serviceWorker(request, env, url) {
+  const r = await env.ASSETS.fetch(new Request(new URL('/assets/sw.js', url)));
+  if (!r.ok) return err(404, 'no service worker');
+  const body = (await r.text()).split('__V__').join(deployId(env));
+  return new Response(body, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/' } });
 }

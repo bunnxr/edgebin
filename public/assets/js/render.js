@@ -58,7 +58,7 @@ export function render() {
 
   const doc = S.doc || localDoc();
   if (!doc) {
-    if (S.loading) view.append(h('div', { class: 'loading' }, h('span', { class: 'cursor' })));
+    if (S.loading) view.append(h('div', { class: 'skel', 'aria-label': 'loading' }, h('i', { style: 'width:46%' }), h('i', { style: 'width:92%' }), h('i', { style: 'width:78%' }), h('i', { style: 'width:62%' })));
     else view.append(notFoundEl());
     return updateStatus();
   }
