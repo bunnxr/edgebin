@@ -76,8 +76,8 @@ body {
 ::selection { background: var(--sel); }
 button, input, select, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
-a { color: var(--link); text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--link) 55%, transparent); }
-a:hover { color: var(--accent); text-decoration-style: solid; }
+a { color: var(--link); text-decoration: none; } /* links are only coloured, never underlined */
+a:hover { color: var(--accent); }
 kbd {
   font: 11px/1 var(--mono);
   padding: 2px 5px;
@@ -960,8 +960,6 @@ button, .btn, .ib, .actions a, .pal-item, .ctxmenu button, a { transition: color
 .blk.t-quote, .prose blockquote { border-left: 2px solid var(--line2); padding-left: 16px; color: var(--muted); margin: 0.6em 0; }
 .blk .txt code, .prose code { background: var(--raise); border: 1px solid var(--line); padding: 0.1em 0.4em; border-radius: 4px; color: var(--fg-strong); font-size: 0.86em; }
 .blk .txt mark, .prose mark { background: color-mix(in srgb, var(--yellow) 22%, transparent); padding: 0 2px; border-radius: 2px; }
-a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent); }
-a:hover { text-decoration-color: currentColor; }
 .blk.t-code pre.txt, .blk.t-raw pre.txt, pre.codeblock, .codeview { background: var(--raise); border-radius: 12px; font-weight: 400; }
 pre.codeblock code, .codeview { font-weight: 400; }
 .prose img, .blk.t-img img { border-radius: 12px; }
@@ -1347,15 +1345,6 @@ body.kbd-on .blk { scroll-margin-bottom: 150px; } /* a highlighted task scrolls 
 .tree-foot { padding: 8px 10px 10px; border-top: 1px solid var(--line); color: var(--faint); font: 11.5px var(--mono); }
 @media (prefers-reduced-motion: reduce) { .chev::before { transition: none; } }
 .term-out .fl { color: var(--accent); font-weight: 600; }
-
-/* ---------------------------------------------------------------- crisp reading text
-   Inter is a variable font without hinting, so on Windows it looks softer than the hinted monospace in the terminal,
-   and more so when thin. So: regular-to-medium weight (not lighter), no fractional letter-spacing (it stops glyphs
-   snapping to pixels), and links that are solid enough to read. */
-:root:not([data-theme='light']) { --read-weight: 450; }
-.note, .prose { letter-spacing: 0; }
-a { font-weight: 500; text-decoration-color: color-mix(in srgb, var(--link) 75%, transparent); }
-.blk .txt a, .prose a { font-weight: 500; }
 
 /* ---------------------------------------------------------------- settings window on narrow screens (phones, the narrow installed window)
    The grid's 1fr column and the modal's own column used to grow to fit the longest select text and push the window off
