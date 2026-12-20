@@ -2,3 +2,10 @@ node_modules/
 .wrangler/
 .dev.vars
 .DS_Store
+
+# agent notes (working files, not part of the repo)
+SPEC.md
+AGENTS.md
+CLAUDE.md
+PROGRESS.md
+DECISIONS.md

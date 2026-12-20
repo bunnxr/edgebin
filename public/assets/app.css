@@ -785,11 +785,11 @@ input[type='checkbox']:checked {
 .cedin textarea, .cedin pre.chl, .gutter, .codeview, pre.codeblock, .blk.t-code pre.txt, .blk.t-raw pre.txt { font-size: 14px; line-height: 1.6; }
 .prose code, .blk .txt code { font-size: 0.9em; }
 .cedin textarea, .cedin pre.chl { font-variant-ligatures: none; }
-/* sharp, full-strength text: no thinning smoothing, exact glyph shapes, bold where a token is meant to stand out */
-.cedin pre.chl, .codeview, pre.codeblock, .blk.t-code pre.txt, .blk.t-raw pre.txt, .gutter {
-  -webkit-font-smoothing: auto; text-rendering: geometricPrecision; font-synthesis: weight;
-}
-.codeview .hljs-keyword, pre.codeblock .hljs-keyword, .blk.t-code .hljs-keyword, .codeview .hljs-title.function_, pre.codeblock .hljs-title.function_ { font-weight: 700; }
+/* Code is set in Source Code Pro Medium (500) for strong, bright strokes; keywords and function names are Bold. The font is a
+   variable file, so these are real weights (all the same width, so the typing layer in the editor stays aligned). */
+.cedin textarea, .cedin pre.chl, .gutter, .codeview, pre.codeblock, .blk.t-code pre.txt, .blk.t-raw pre.txt { font-weight: 500; }
+.prose code, .blk .txt code { font-weight: 500; }
+.hljs-keyword, .hljs-selector-tag, .hljs-section, .hljs-title.function_, .hljs-title.class_, .hljs-strong { font-weight: 700; }
 .gutter { opacity: 0.9; }
 @media (pointer: coarse) {
   .cedin textarea, .cedin pre.chl, .gutter { font-size: 16px; }
