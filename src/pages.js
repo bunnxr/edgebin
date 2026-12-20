@@ -41,7 +41,8 @@ export async function page(request, env, url, ref, mode) {
     else headers['x-robots-tag'] = 'noindex';
     if (url.searchParams.has('dl')) {
       const base = slug.split('/').pop();
-      const ext = EXT[p.meta.l] || 'txt';
+      // downloads are .md by default; ?dl=native keeps the page's own extension (.py, .json, …)
+      const ext = url.searchParams.get('dl') === 'native' ? EXT[p.meta.l] || 'txt' : 'md';
       headers['content-disposition'] = `attachment; filename="${ext === 'Dockerfile' ? 'Dockerfile' : `${base}.${ext}`}"`;
     }
     if (!burned && request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });

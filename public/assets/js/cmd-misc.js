@@ -18,7 +18,7 @@ cmd('url share yank', {
   usage: '[page]', desc: 'copy the link to a page', pal: true, key: 'y',
   run: (args) => { const r = resolve(args[0]); copy(location.origin + urlFor(r.slug, r.rev), 'link copied'); },
 });
-cmd('dl download', { usage: '[page]', desc: 'download the page as a file', pal: true, run: (args) => { const r = resolve(args[0]); location.href = rawUrl(r.slug, r.rev) + '?dl'; } });
+cmd('dl download', { usage: '[-n] [page]', desc: 'download the page as a .md file (-n: with its own extension, like .py)', pal: true, run: (args) => { const r = resolve(args.find((a) => a !== '-n')); location.href = rawUrl(r.slug, r.rev) + (args.includes('-n') ? '?dl=native' : '?dl'); } });
 cmd('curl', {
   desc: 'show curl / CLI usage for this site', pal: true, prints: true,
   run(_, io) {
@@ -220,30 +220,28 @@ cmd('migrate', {
     io.ok(`done: ${total} page(s) now live in rooms. You can remove the KV binding from wrangler.toml and deploy.`);
   },
 });
-const EXT = { md: 'md', note: 'md', markdown: 'md', text: 'txt', python: 'py', py: 'py', javascript: 'js', js: 'js', typescript: 'ts', ts: 'ts', bash: 'sh', shell: 'sh', sh: 'sh', yaml: 'yml', yml: 'yml' };
 cmd('export backup', {
-  usage: '[-z]', desc: 'download every page: JSON (backup), or with -z a .zip of one file per page', pal: true, auth: true, prints: true,
+  usage: '[-j]', desc: 'download every page as a .zip of .md files (with -j: one JSON backup instead)', pal: true, auth: true, prints: true,
   async run(args, io) {
     const r = await fetch('/api/export', { headers: { authorization: 'Bearer ' + S.token } });
     if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
     const day = new Date().toISOString().slice(0, 10);
     let blob, name;
-    if (args.includes('-z')) {
+    if (args.includes('-j')) {
+      blob = await r.blob();
+      name = `${S.site}-export-${day}.json`;
+    } else {
       const { pages } = await r.json();
       const used = new Set();
       const files = pages.map((p) => {
-        const l = String(p.l || p.meta?.l || 'md').toLowerCase();
-        let n = `${p.slug}.${EXT[l] || (/^[a-z0-9]{1,6}$/.test(l) ? l : 'txt')}`;
-        for (let i = 2; used.has(n); i++) n = n.replace(/(\.\w+)$/, `-${i}$1`);
+        let n = `${p.slug}.md`; // every page is saved as .md, whatever it holds
+        for (let i = 2; used.has(n); i++) n = `${p.slug}-${i}.md`;
         used.add(n);
         return { name: n, data: p.content || '' };
       });
       blob = zip(files);
       name = `${S.site}-pages-${day}.zip`;
-      io.dim(`${files.length} page(s), one file each`);
-    } else {
-      blob = await r.blob();
-      name = `${S.site}-export-${day}.json`;
+      io.dim(`${files.length} page(s), one .md file each`);
     }
     const a = h('a', { href: URL.createObjectURL(blob), download: name });
     document.body.append(a);

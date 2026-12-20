@@ -89,7 +89,7 @@ built for people who live in a terminal.
 - **Just start typing.** With nothing focused (say, right after the app's window comes to the front), typing or pasting goes straight into the page when you are logged in: on a to-do page into the *Add a task* line (a pasted block of lines becomes one task); on another note at its end (a paste gets the note's normal paste handling). On to-do pages the one-key shortcuts (e, n, g…) are off for this reason; the backtick and caps lock twice still open the terminal. On other notes e, n, g, r, y, h, w, /, : and ? keep their shortcut meaning.
 - **Find in this page** (`ctrl+f`, or the `search` command): highlights every match, `enter` / `shift+enter` step through. `grep` searches all pages.
 - **Live-edit flashes.** A line someone else (or the to-do sweep, or an API call) just changed flashes in their colour with their name.
-- **Download as files.** `export` gives the JSON backup; `export -z` gives a .zip with one file per page.
+- **Download as files.** `export` gives a .zip with one `.md` file per page (every page is saved as `.md`); `export -j` gives the single JSON backup. `dl` downloads the current page as `.md` too (`dl -n` keeps its own extension, like `.py`).
 - **Pastebin features**: random short ids, syntax highlighting for about 30 languages, raw view,
   download, line links (`#L3-L5`), expiry (10m to 30d), burn after read, public, common or
   private pages, 25 revisions per page with diff and restore, full-text grep and a JSON export.
