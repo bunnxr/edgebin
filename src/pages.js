@@ -93,7 +93,7 @@ export async function html(env, url, c, state, status, { page: p, request, priva
   }
 
   // The main page is always titled with the site name; other pages show their own name.
-  const name = p ? p.meta.t || state.slug : state.slug || 'not found';
+  const name = p ? p.meta.t || state.slug.split('/').pop() : state.slug || 'not found'; // just the file name: the folder is in the path line
   const title = state.slug === 'index' ? c.siteName : `${name} · ${c.siteName}`;
   const desc = p && p.meta.v !== 'private' ? describe(p.content) : c.siteName;
   const boot = { site: c.siteName, hljs: c.hljsUrl, maxUploadMB: c.maxUploadMB, guestUploadMB: c.guestUploadMB, defaultVis: c.defaultVisibility, live: true, ...state };

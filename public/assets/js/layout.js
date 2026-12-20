@@ -42,9 +42,10 @@ export const filePick = h('input', { type: 'file', accept: 'image/*', multiple: 
 filePick.addEventListener('change', () => { uploadFiles([...filePick.files]); filePick.value = ''; });
 app.append(top, view, status, h('div', { class: 'toasts' }), filePick);
 
-// The main page always shows the site name; other pages show their own name.
+// The main page always shows the site name; other pages show their own title, or just the file name
+// ("notes/linux" shows "linux": the folder is already in the path line under it).
 export function pageName() {
-  return S.page?.meta?.t || S.slug;
+  return S.page?.meta?.t || S.slug.split('/').pop();
 }
 export function updateBrand() {
   const home = S.slug === 'index' && S.rev == null;
