@@ -1,6 +1,6 @@
 // Pop-ups: modal(), the rendered preview, page settings, and the right-click menu.
 import { status, view } from './layout.js';
-import { $, S, ago, api, enc, h, svg, toast } from './core.js';
+import { $, S, ago, api, copy, enc, h, svg, toast } from './core.js';
 import { langLabel } from './lang.js';
 import { LIVE, canEdit, currentText, onSaved } from './live.js';
 import { ED, banner, kbd, renderCode, renderMd } from './render.js';
@@ -72,10 +72,43 @@ export function openSettings() {
     [['never', 'never expire'], ['10m', '10 minutes'], ['1h', '1 hour'], ['1d', '1 day'], ['1w', '1 week'], ['30d', '30 days']].map(([v, l]) => h('option', { value: v }, l)));
   const burn = h('input', { type: 'checkbox' });
   burn.checked = !!m.b;
+  // A custom link for this page, made by one of your other Workers (the shortener: bunnxr.com/name).
+  // The server says which services are connected; the page remembers "service:name" (meta.k).
+  const curKey = m.k || '';
+  const [curProv, ...curRest] = curKey.split(':');
+  const curName = curKey ? curRest.join(':') : '';
+  const linkSel = h('select', null, h('option', { value: '' }, 'none: the normal address only'));
+  const linkName = h('input', { type: 'text', value: curName, placeholder: S.slug.split('/').pop().replace(/[^a-z0-9_-]/g, '-').replace(/^[^a-z0-9]+/, '') || 'name', spellcheck: 'false', autocomplete: 'off', maxlength: '64', 'aria-label': 'link name' });
+  const linkHost = h('span', { class: 'linkhost' });
+  const linkCopy = h('button', { class: 'btn', type: 'button', onclick: () => copy(linkHost.textContent + linkName.value.trim(), 'link copied') }, 'copy');
+  const linkRow = h('div', { class: 'linkrow', hidden: true }, linkHost, linkName, linkCopy);
+  const linkHint = h('div', { class: 'edhint', hidden: true });
+  let hosts = {};
+  const syncLink = () => {
+    const on = !!linkSel.value;
+    linkRow.hidden = !on;
+    linkHost.textContent = on ? (hosts[linkSel.value] || '') + '/' : '';
+    if (on) { linkHost.textContent = 'https://' + linkHost.textContent; linkCopy.hidden = linkName.value.trim() !== curName || linkSel.value !== curProv; }
+  };
+  linkSel.addEventListener('change', () => { syncLink(); if (linkSel.value) linkName.focus(); });
+  linkName.addEventListener('input', syncLink);
+  api('links').then((r) => {
+    for (const p of r.providers || []) {
+      hosts[p.id] = p.host;
+      linkSel.append(h('option', { value: p.id }, `${p.host}/…  (${p.label})`));
+    }
+    if (!(r.providers || []).length) { linkHint.hidden = false; linkHint.textContent = 'no link service is connected (the SHORTENER binding in wrangler.toml)'; }
+    if (curKey && hosts[curProv]) linkSel.value = curProv;
+    syncLink();
+  }).catch(() => {});
   let dlg;
   const saveBtn = h('button', { class: 'btn primary', onclick: async () => {
     const body = { title: title.value.trim(), visibility: vis.value, burn: burn.checked };
     if (exp.value !== 'keep') body.expires = exp.value;
+    // only when the link changed, so saving other settings never touches the shortener
+    const wantKey = linkSel.value ? `${linkSel.value}:${linkName.value.trim().toLowerCase().replace(/^\/+/, '')}` : '';
+    if (linkSel.value && !linkName.value.trim()) return toast('type a name for the link, like "xyz"', 'err');
+    if (wantKey !== curKey) { body.link = wantKey ? linkName.value.trim() : ''; body.linker = linkSel.value || curProv; }
     try {
       const r = await api('pages/' + enc(S.slug), { method: 'PUT', json: body });
       onSaved({ meta: r.meta });
@@ -88,6 +121,9 @@ export function openSettings() {
     h('label', null, h('span', null, 'visibility'), vis),
     h('label', null, h('span', null, 'expiry'), exp),
     h('label', { class: 'cb' }, burn, h('span', null, 'burn after the first read')),
+    h('label', null, h('span', null, 'custom link'), linkSel),
+    linkRow,
+    linkHint,
     h('div', { class: 'row' }, saveBtn)), { wide: false });
   title.focus();
 }

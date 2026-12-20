@@ -383,14 +383,14 @@ export class Room {
   }
 
   // A write through the HTTP API (curl, restore, settings). Everyone connected gets the result.
-  async write(slug, { input = {}, author = '', createOnly = false }) {
+  async write(slug, { input = {}, author = '', createOnly = false, link }) {
     const d = await this.load(slug);
     await this.settle();
     // a to-do list holds tasks only, however the text arrives (curl, restore, an editor's save)
     if ((input.lang ?? d.lang) === 'todo') input = { ...input, content: serializeNote(toTodoBlocks(parseNote(typeof input.content === 'string' ? input.content : textOf(d)))) };
     const before = textOf(d);
     await this.imgInit(slug);
-    const r = await store.write(this.pages, slug, input, cfg(this.env), { createOnly, author });
+    const r = await store.write(this.pages, slug, input, cfg(this.env), { createOnly, author, link });
     if (!r.unchanged) await this.imgDone(slug, r.meta, r.content);
     if (!r.unchanged) {
       if (r.content === before && r.meta.l === d.lang && d.exists) d.meta = r.meta;

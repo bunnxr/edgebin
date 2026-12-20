@@ -58,11 +58,12 @@ export async function readLatest(env, slug) {
   return { slug, content: cur.value, meta: fixVis(cur.metadata || {}), current: true };
 }
 
-const sameMeta = (a, b) => a.t === b.t && a.l === b.l && a.v === b.v && a.x === b.x && a.b === b.b;
+const sameMeta = (a, b) => a.t === b.t && a.l === b.l && a.v === b.v && a.x === b.x && a.b === b.b && (a.k || '') === (b.k || '');
 
 // opts.author: who made the change. opts.coalesce (ms): live autosaves within this window of the
 // current revision's start update it in place instead of creating a new revision each time.
-export async function write(env, slug, input, c, { createOnly = false, author = '', coalesce = 0 } = {}) {
+// opts.link: the page's custom link ("provider:name", '' = none), set only by src/links.js callers, never from request input
+export async function write(env, slug, input, c, { createOnly = false, author = '', coalesce = 0, link } = {}) {
   if (slug === 'index') input = { ...input, visibility: 'public', expires: 'never', burn: false };
   const cur = await env.KV.getWithMetadata(P + slug);
   const exists = cur.value !== null && alive(cur.metadata);
@@ -99,6 +100,7 @@ export async function write(env, slug, input, c, { createOnly = false, author = 
     b: input.burn !== undefined ? (input.burn && input.burn !== 'off' && input.burn !== 'false' ? 1 : 0) : prev?.b ?? 0,
     a: clip(changed ? author || prev?.a || '' : prev?.a || '', 24),
     ...(owner ? { o: clip(owner, 24) } : {}),
+    ...((link !== undefined ? link : prev?.k) ? { k: clip(link !== undefined ? link : prev.k, 100) } : {}),
     w: !exists || newRev ? now : prev.w || prev.u || now,
   };
 
@@ -141,6 +143,7 @@ export const pageInfo = (slug, m = {}) => ({
   size: m.s || 0,
   expires: m.x || 0,
   burn: !!m.b,
+  link: m.k || '',
   author: m.a || '',
   owner: m.v === 'private' ? m.o || m.a || '' : '',
 });
@@ -180,7 +183,7 @@ export async function dump(env, slug) {
 export async function load(env, slug, d, { keepHistory = true } = {}) {
   const now = Date.now();
   const m = { ...d.meta };
-  if (!keepHistory) Object.assign(m, { r: 1, c: now, u: now, w: now, b: 0 });
+  if (!keepHistory) { Object.assign(m, { r: 1, c: now, u: now, w: now, b: 0 }); delete m.k; } // a copy does not share the original's custom link
   if (slug === 'index') Object.assign(m, { v: 'public', x: 0, b: 0 });
   const exp = m.x ? { expiration: Math.floor(m.x / 1000) } : {};
   await env.KV.put(P + slug, d.content, { metadata: m, ...exp });

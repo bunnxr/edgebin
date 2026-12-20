@@ -1248,3 +1248,8 @@ body.kbd-on .blk { scroll-margin-bottom: 150px; } /* a highlighted task scrolls 
 /* swiping a task sideways: right = sub-task of the one above, left = a main task again */
 .blk.swiping { transition: none !important; cursor: grabbing; }
 .blk.swipe-ready { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 6px; }
+
+/* the custom-link row in a page's settings */
+.linkrow { display: flex; align-items: center; gap: 6px; margin: -4px 0 4px; }
+.linkrow .linkhost { flex: none; font: 12.5px var(--mono); color: var(--muted); }
+.linkrow input { flex: 1; min-width: 0; font-family: var(--mono); }

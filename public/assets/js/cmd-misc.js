@@ -98,6 +98,7 @@ cmd('stat info', {
     row('page', '~/' + r.slug);
     row('title', m.t || '-');
     row('lang', langLabel(S.doc && here ? S.doc.lang : m.l));
+    if (m.k) row('link', m.k.replace(':', ' → '));
     row('vis', m.v, m.v === 'public' ? 'ok' : m.v === 'private' ? 'err' : 'warn');
     row('rev', m.r + (m.latest ? ` of ${m.latest}` : ''));
     row('size', `${fmtSize(m.s || 0)} · ${d.content.split('\n').length} lines`);

@@ -7,6 +7,7 @@ import { userOf, normSlug, err, json } from './util.js';
 import { roomCall, dirCall } from './rooms.js';
 import { writePage } from './cli.js';
 import { relink } from './rename.js';
+import { dropLink, retarget } from './links.js';
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -141,7 +142,7 @@ const handlers = {
     return `${slug}: ${r.summary}`;
   },
 
-  async move_note(env, user, a) {
+  async move_note(env, user, a, origin) {
     const from = slugOf(a.from);
     const to = slugOf(a.to);
     if (from === to) throw bad('source and destination are the same');
@@ -150,18 +151,21 @@ const handlers = {
     await roomCall(env, to, 'load', { data, keepHistory: true, createOnly: true, as: user });
     await roomCall(env, from, 'delete', { reason: 'moved', to, as: user });
     const n = await relink(env, from, to, user).catch(() => 0);
+    if (data.meta?.k) await retarget(env, data.meta.k, origin + '/' + to, data.meta.t, to);
     return `moved ${from} → ${to}${n ? `; fixed links in ${n} other page${n === 1 ? '' : 's'}` : ''}`;
   },
 
   async delete_note(env, user, a) {
     const slug = slugOf(a.path);
+    const { page: cur } = await roomCall(env, slug, 'read', { guest: false, as: user });
     const { existed } = await roomCall(env, slug, 'delete', { reason: 'deleted', as: user });
     if (!existed) throw bad(`no such page: ${slug}`);
+    if (cur?.meta?.k) await dropLink(env, cur.meta.k);
     return `deleted ${slug}`;
   },
 };
 
-async function rpc(env, user, msg) {
+async function rpc(env, user, msg, origin) {
   const id = msg.id;
   const reply = (result) => ({ jsonrpc: '2.0', id, result });
   const fault = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
@@ -185,7 +189,7 @@ async function rpc(env, user, msg) {
       const fn = handlers[name];
       if (!fn) return fault(-32602, `unknown tool: ${name}`);
       try {
-        const text = await fn(env, user, msg.params?.arguments || {});
+        const text = await fn(env, user, msg.params?.arguments || {}, origin);
         return reply({ content: [{ type: 'text', text }] });
       } catch (e) {
         // tool failures are results the model can read and fix, not protocol errors
@@ -217,7 +221,7 @@ export async function mcp(request, env) {
       out.push({ jsonrpc: '2.0', id: m?.id ?? null, error: { code: -32600, message: 'invalid request' } });
       continue;
     }
-    const r = await rpc(env, user, m);
+    const r = await rpc(env, user, m, new URL(request.url).origin);
     if (r) out.push(r);
   }
   if (!out.length) return new Response(null, { status: 202 });

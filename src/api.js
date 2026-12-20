@@ -8,6 +8,7 @@ import { migrateBatch } from './migrate.js';
 import * as images from './images.js';
 import { cleanSettings } from './settings.js';
 import { relink } from './rename.js';
+import { applyLink, dropLink, listProviders, parseKey, retarget } from './links.js';
 
 export async function api(request, env, ctx, url, route) {
   const c = cfg(env);
@@ -56,15 +57,34 @@ export async function api(request, env, ctx, url, route) {
       requireAuth(authed);
       if (rev != null) return err(400, 'cannot write to an old revision');
       const input = await readInput(request, url);
-      const r = await writePage(env, slug, input, { createOnly: !!input.createOnly, author: user });
+      const opts = { createOnly: !!input.createOnly, author: user };
+      // a custom link (bunnxr.com/xyz): { link: "xyz", linker: "shortener" }, or link: "" to remove it. Made first, so a
+      // taken name stops the whole save; the page keeps the result in its metadata (never taken from the request).
+      if (input.link !== undefined) {
+        const { page: cur } = await roomCall(env, slug, 'read', { guest: false, as: user });
+        if (!cur) return err(400, 'save the page first, then give it a custom link');
+        const name = String(input.link || '').trim().toLowerCase().replace(/^\/+/, '');
+        opts.link = await applyLink(env, { cur: cur.meta.k, want: name ? { provider: String(input.linker || 'shortener'), name } : null, target: url.origin + pathOf(slug), title: cur.meta.t, slug });
+      }
+      delete input.link;
+      delete input.linker;
+      const r = await writePage(env, slug, input, opts);
       return json({ slug, url: url.origin + pathOf(slug), meta: r.meta, unchanged: !!r.unchanged, created: !!r.created });
     }
     if (m === 'DELETE') {
       requireAuth(authed);
+      const { page: cur } = await roomCall(env, slug, 'read', { guest: false, as: user });
       const { existed } = await roomCall(env, slug, 'delete', { reason: 'deleted', as: user });
+      if (existed && cur?.meta?.k) await dropLink(env, cur.meta.k); // its custom link goes with it
       return existed ? json({ deleted: slug }) : err(404, `no such page: ${slug}`);
     }
     return err(405, 'method not allowed');
+  }
+
+  // which services can give a page a custom link (shown in a page's settings)
+  if (route === 'links' && m === 'GET') {
+    requireAuth(authed);
+    return json({ providers: listProviders(env) });
   }
 
   if (route.startsWith('history/') && m === 'GET') {
@@ -115,6 +135,7 @@ export async function api(request, env, ctx, url, route) {
     if (move) {
       await roomCall(env, from, 'delete', { reason: 'moved', to, as: user });
       relinked = await relink(env, from, to, user).catch(() => 0);
+      if (data.meta?.k) await retarget(env, data.meta.k, url.origin + pathOf(to), data.meta.t, to); // its custom link follows it
     }
     return json({ slug: to, meta: r.meta, url: url.origin + pathOf(to), relinked });
   }
