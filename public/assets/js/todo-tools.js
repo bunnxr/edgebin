@@ -35,24 +35,47 @@ export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBloc
   }
 
   // ---- dragging
+  // While a task is held, the others slide out of its way: each line it passes moves up or down by
+  // the held task's height, leaving a gap where it will land. Positions are measured once, when the
+  // drag starts, so the sliding lines never confuse the maths.
   let drag = null;
-  function slotFor(y) {
-    // the line the dragged task goes before: the first other line whose middle is below the pointer
-    const others = blocks.filter((x) => x.id !== drag.b.id);
-    for (const x of others) {
-      const r = els.get(x.id).getBoundingClientRect();
-      if (y < r.top + r.height / 2) return { before: x, after: prevIdSkipping(x) };
-    }
-    let last = others[others.length - 1];
-    if (last && last.t === 'p' && !last.x && others.length > 1) last = others[others.length - 2]; // the empty line kept at the end
-    return { before: null, after: last ? last.id : null };
+  const SLIDE_MS = 160;
+  function measure(b) {
+    const sy = window.scrollY;
+    const el = els.get(b.id);
+    const r = el.getBoundingClientRect();
+    const others = blocks.filter((x) => x.id !== b.id).map((x) => {
+      const q = els.get(x.id).getBoundingClientRect();
+      return { b: x, el: els.get(x.id), top: q.top + sy, bottom: q.bottom + sy, mid: q.top + sy + q.height / 2 };
+    });
+    const o = others.filter((x) => idx(x.b.id) < idx(b.id)).length; // where it sits now, among the others
+    const next = others[o], prev = others[o - 1];
+    const gap = next ? next.top - (r.bottom + sy) : prev ? r.top + sy - prev.bottom : 0;
+    // an empty line kept at the very end of the note is not a place to drop
+    const tail = others.length && others[others.length - 1].b.t === 'p' && !others[others.length - 1].b.x;
+    return { top: r.top + sy, height: r.height, others, o, shift: r.height + Math.max(0, gap), max: others.length - (tail ? 1 : 0) };
   }
-  const prevIdSkipping = (x) => { let i = idx(x.id) - 1; if (blocks[i]?.id === drag.b.id) i--; return i >= 0 ? blocks[i].id : null; };
-  function mark(slot) {
-    list.querySelectorAll('.drop-before,.drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after'));
-    if (!slot) return;
-    if (slot.before) els.get(slot.before.id)?.classList.add('drop-before');
-    else if (slot.after) els.get(slot.after)?.classList.add('drop-after');
+  // k = how many of the other lines the held task now sits below
+  function slotFor(center) {
+    const g = drag.geo;
+    let k = 0;
+    for (const x of g.others) if (x.mid < center) k++;
+    return Math.min(k, g.max);
+  }
+  function layout(k, settle = false) {
+    const g = drag.geo;
+    g.others.forEach((x, i) => {
+      let dy = 0;
+      if (k < g.o && i >= k && i < g.o) dy = g.shift; // passed on the way up: moves down
+      else if (k > g.o && i >= g.o && i < k) dy = -g.shift; // passed on the way down: moves up
+      x.el.style.transition = `transform ${SLIDE_MS}ms var(--ease, ease)`;
+      x.el.style.transform = dy ? `translateY(${dy}px)` : '';
+    });
+    // where the held task ends up when let go
+    if (!settle) return 0;
+    if (k < g.o) return g.others[k].top - g.top;
+    if (k > g.o) return g.others[k - 1].bottom - (g.top + g.height);
+    return 0;
   }
   function frame() {
     if (!drag) return;
@@ -60,10 +83,10 @@ export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBloc
     const edge = 70;
     if (y < edge) window.scrollBy(0, -Math.ceil((edge - y) / 5));
     else if (y > innerHeight - edge) window.scrollBy(0, Math.ceil((y - (innerHeight - edge)) / 5));
-    const el = els.get(drag.b.id);
-    el.style.transform = `translateY(${drag.y - drag.y0 + (window.scrollY - drag.s0)}px)`;
-    drag.slot = slotFor(drag.y);
-    mark(drag.slot);
+    const dy = drag.y - drag.y0 + (window.scrollY - drag.s0);
+    els.get(drag.b.id).style.transform = `translateY(${dy}px)`;
+    const k = slotFor(drag.geo.top + drag.geo.height / 2 + dy);
+    if (k !== drag.k) { drag.k = k; layout(k); }
     drag.raf = requestAnimationFrame(frame);
   }
   function end(commitIt) {
@@ -71,11 +94,26 @@ export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBloc
     const d = drag;
     drag = null;
     cancelAnimationFrame(d.raf);
-    mark(null);
-    const el = els.get(d.b.id);
-    if (el) { el.style.transform = ''; el.classList.remove('dragging'); }
     document.body.classList.remove('dragging-task');
-    if (commitIt && d.slot) moveTo(d.b, d.slot.after);
+    const el = els.get(d.b.id);
+    const k = commitIt ? d.k : d.geo.o;
+    drag = d; // layout() reads it
+    const land = layout(k, true);
+    drag = null;
+    // the held task glides into its gap, then the real order changes
+    el.classList.remove('dragging');
+    el.style.transition = `transform ${SLIDE_MS}ms var(--ease, ease)`;
+    el.style.transform = land ? `translateY(${land}px)` : '';
+    setTimeout(() => {
+      for (const x of d.geo.others) { x.el.style.transition = ''; x.el.style.transform = ''; x.el.style.transition = 'none'; }
+      el.style.transition = 'none';
+      el.style.transform = '';
+      if (k !== d.geo.o) {
+        const after = k > 0 ? d.geo.others[k - 1].b.id : null;
+        moveTo(d.b, after);
+      }
+      requestAnimationFrame(() => { for (const x of d.geo.others) x.el.style.transition = ''; el.style.transition = ''; });
+    }, land || k !== d.geo.o ? SLIDE_MS + 20 : 0);
   }
   // The drag starts from the task itself, not a handle. It begins when the pointer has moved up or down
   // (mouse), or after a short hold (finger); until then it is an ordinary click / swipe.
@@ -86,7 +124,8 @@ export function attachTodoTools({ list, blocks, els, byId, idx, commit, sendBloc
     clearPend();
     getSelection().removeAllRanges();
     if (document.activeElement && list.contains(document.activeElement)) document.activeElement.blur();
-    drag = { b, y: e.clientY, y0: e.clientY, s0: window.scrollY, slot: null };
+    drag = { b, y: e.clientY, y0: e.clientY, s0: window.scrollY, geo: measure(b), k: null };
+    drag.k = drag.geo.o;
     els.get(b.id).classList.add('dragging');
     document.body.classList.add('dragging-task'); // no text selection, grabbing cursor
     drag.raf = requestAnimationFrame(frame);

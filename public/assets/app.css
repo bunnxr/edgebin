@@ -1183,6 +1183,4 @@ html.pin ::-webkit-scrollbar { display: none; }
 .blk.t-todo.imp::before { content: ''; position: absolute; left: -0.75em; top: 0.2em; bottom: 0.2em; width: 3px; border-radius: 2px; background: var(--red); }
 .blk.t-todo.imp:not(.done) .txt { font-weight: 600; }
 .blk.dragging { z-index: 5; background: var(--panel); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35); opacity: 0.96; pointer-events: none; transition: none; }
-.blk.drop-before { box-shadow: 0 -2px 0 var(--accent); }
-.blk.drop-after { box-shadow: 0 2px 0 var(--accent); }
 body.dragging-task, body.dragging-task * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
