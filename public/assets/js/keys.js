@@ -1,5 +1,5 @@
 // Global keyboard shortcuts, paste/drop anywhere, and the unsaved-edits warning on leaving.
-import { S, canUpload, copy, h, rawUrl, urlFor } from './core.js';
+import { S, canUpload, copy, h, isTodoSlug, rawUrl, urlFor } from './core.js';
 import { LIVE, canEdit } from './live.js';
 import { ED } from './render.js';
 import { go } from './nav.js';
@@ -43,6 +43,7 @@ document.addEventListener('keydown', (e) => {
   // escape closes the terminal when it is open (inside a note only if nothing there used the key)
   if (e.key === 'Escape' && TERM.isOpen() && !mod && !e.altKey && (!typing || (a.isContentEditable && !e.defaultPrevented))) { e.preventDefault(); TERM.close(); return; }
   if (typing || mod || e.altKey) return;
+  if (autoType(e)) return;
   if (a && a.closest?.('.blk.t-img, .blk.t-hr')) return;
   switch (e.key) {
     case '`': case '~': e.preventDefault(); TERM.toggle(); break;
@@ -59,13 +60,46 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// Start typing with nothing focused and it goes into the page: on a to-do page into the "Add a task" line,
+// on another note you can edit (logged in) at the end of the note. The key then lands in the field we focus here.
+// The one-key shortcuts below still win on ordinary notes, so e, n, g, r, y, h, w, /, :, ? and the backtick keep working there.
+const SHORTCUT_KEYS = new Set(['e', 'n', 'g', 'r', 'y', 'h', 'w', '/', ':', '?', '`', '~']);
+function autoType(e) {
+  if (e.isComposing || e.key.length !== 1 || e.key === ' ' || !S.token || !canEdit() || TERM.isOpen() || ED?.kind !== 'note') return false;
+  if (isTodoSlug(S.slug)) {
+    if (e.key === '`' || e.key === '~') return false; // the terminal key
+    const q = document.querySelector('.qadd');
+    if (!q) return false;
+    q.focus();
+    return true;
+  }
+  if (SHORTCUT_KEYS.has(e.key)) return false;
+  ED.focus();
+  return true;
+}
+
 // paste an image anywhere outside an editor -> into the page (if you can edit it), else upload
 // and copy the link: an instant image host
 document.addEventListener('paste', (e) => {
   const a = document.activeElement;
   if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)) return;
   const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
-  if (files.length && canUpload()) { e.preventDefault(); uploadFiles(files); }
+  if (files.length && canUpload()) { e.preventDefault(); uploadFiles(files); return; }
+  // text pasted with nothing focused: into the page (see autoType above)
+  const text = (e.clipboardData?.getData('text/plain') || '').replace(/\r\n?/g, '\n');
+  if (!text.trim() || !S.token || !canEdit() || TERM.isOpen() || document.querySelector('.modal-back') || PAL.isOpen() || ED?.kind !== 'note') return;
+  if (isTodoSlug(S.slug)) {
+    const q = document.querySelector('.qadd');
+    if (!q) return;
+    e.preventDefault();
+    q.focus();
+    document.execCommand('insertText', false, text.replace(/\s*\n\s*/g, ' ').trim()); // one line: it is a single task
+  } else {
+    e.preventDefault();
+    ED.focus();
+    // hand the same paste to the note's own paste handling (blocks, links, rich text)
+    document.activeElement?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: e.clipboardData, bubbles: true, cancelable: true }));
+  }
 });
 document.addEventListener('dragover', (e) => { if (canUpload() && e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
 document.addEventListener('drop', (e) => {
