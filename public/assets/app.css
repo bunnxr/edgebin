@@ -1257,3 +1257,13 @@ input[type='checkbox'].pop { animation: tickpop 0.32s var(--ease); }
 
 /* a sub-task (indented) has no flag; its one button takes it back out to a main task. (--ind is 0 for main tasks and unset on non-lists.) */
 .blk[style*="--ind"]:not([style*="--ind: 0"]) .flag { display: none !important; }
+
+/* the cross at the right end of a task's row: delete it (same visibility rules as the flag) */
+.blk .del { flex: none; align-self: flex-start; margin: 0.2em 0 0; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 6px; color: var(--faint); cursor: pointer; opacity: 0; transition: opacity 0.15s var(--ease), color 0.15s var(--ease); }
+.blk .del svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.blk:hover .del, .blk:focus-within .del { opacity: 1; }
+.blk .del:hover, .blk .del:active { color: var(--red); }
+@media (hover: none) {
+  .blk .del { display: none; width: 36px; height: 36px; opacity: 1; }
+  .blk:focus-within .del { display: grid; }
+}

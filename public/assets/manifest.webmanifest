@@ -5,6 +5,7 @@
   "id": "/",
   "start_url": "/?source=pwa",
   "scope": "/",
+  "launch_handler": { "client_mode": ["focus-existing", "auto"] },
   "display": "standalone",
   "background_color": "#242424",
   "theme_color": "#242424",

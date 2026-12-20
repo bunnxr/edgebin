@@ -74,6 +74,7 @@ built for people who live in a terminal.
     the page. A renamed (`mv`) to-do page keeps its history.
   - *Adding.* The **add a task** line at the top (`enter`; start with `!! ` for important). New tasks go to the top of the list, below any important ones; or `ctrl+alt+n` / the `capture` command
     from any page, or the installed app's *Quick capture* shortcut: one line, straight onto the top of `todo`.
+  - *Delete.* The cross at the right end of a task's row deletes it (a main task takes its sub-tasks with it); `ctrl+z` brings it back. Shown like the flag: only on the task you are in.
   - *Important.* The **flag** button on a task (or `alt+shift+f`): it jumps to the top with a red bar. Stored as `!! ` before the text.
   - *Moving.* Grab a task itself: press and drag with a mouse, or press and hold a moment with a finger, then drag (a plain click
     still edits; a quick swipe still scrolls). The tasks you pass slide out of the way. `alt+up` / `alt+down` move the task you are
@@ -84,7 +85,7 @@ built for people who live in a terminal.
 - **Works offline, and installs as an app.** A service worker (`public/assets/sw.js`, served at `/sw.js`) keeps the app's files and each page you
   open: the installed app starts instantly and opens without a connection (live edits queue and sync later). Private pages you opened
   while logged in are also kept on this device for that (wiped when you log out; public pages were already cached). The icon has a
-  maskable version, so Windows / Android don't crop it. The install file is made per page (`/manifest.webmanifest?p=<page>`, `src/index.js`): *Add to Home Screen* on `/todo` opens `/todo`, named "todo", not the front page. Each page installs as its own app, so `/todo` can sit on the taskbar next to the main one (in Edge: open `/todo` → menu → Apps → Install this site as an app, then pin it). On `localhost` the service worker does nothing, so edits show at once while developing.
+  maskable version, so Windows / Android don't crop it. The install file is made per page (`/manifest.webmanifest?p=<page>`, `src/index.js`): *Add to Home Screen* on `/todo` opens `/todo`, named "todo", not the front page. Launching an installed app again (a taskbar click, a Windows hotkey on its shortcut) focuses its open window instead of opening a second one (`launch_handler` in the manifest). Each page installs as its own app, so `/todo` can sit on the taskbar next to the main one (in Edge: open `/todo` → menu → Apps → Install this site as an app, then pin it). On `localhost` the service worker does nothing, so edits show at once while developing.
 - **Find in this page** (`ctrl+f`, or the `search` command): highlights every match, `enter` / `shift+enter` step through. `grep` searches all pages.
 - **Live-edit flashes.** A line someone else (or the to-do sweep, or an API call) just changed flashes in their colour with their name.
 - **Download as files.** `export` gives the JSON backup; `export -z` gives a .zip with one file per page.

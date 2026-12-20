@@ -13,7 +13,7 @@ import { newId } from '../doc.js';
 const LISTY = new Set(['li', 'ol', 'todo']);
 const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch { /* not on every device */ } };
 
-export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, sendBlock, sendDel, prevId, renumber, changedSoon, place, read, insertAfter, focusBlock }) {
+export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, sendBlock, sendDel, prevId, renumber, changedSoon, place, read, insertAfter, focusBlock, removeBlock }) {
   // a task and the indented lines right under it
   function family(b) {
     const out = [b];
@@ -208,8 +208,18 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
     el.classList.toggle('imp', !!b.i);
     const flag = h('button', { class: 'flag', type: 'button', tabindex: '-1', title: 'important (moves to the top) · alt+shift+f', 'aria-label': 'important', onclick: () => toggleImportant(byId.get(b.id) || b) });
     flag.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 21V4m0 0h12l-2 4 2 4H5"/></svg>';
-    el.append(subButton(el, b), flag);
+    const del = h('button', { class: 'del', type: 'button', tabindex: '-1', title: 'delete this task (ctrl+z brings it back)', 'aria-label': 'delete this task', onclick: () => deleteTask(byId.get(b.id) || b) });
+    del.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    el.append(subButton(el, b), flag, del);
   }
+
+  // the cross: delete a task, and with a main task its sub-tasks too
+  function deleteTask(b) {
+    const gone = (b.n || 0) === 0 ? family(b) : [b];
+    gone.forEach((m) => cancelFlush(m.id));
+    flip(list, () => { for (const m of gone) removeBlock(m.id); });
+  }
+  const cancelFlush = (id) => flushTimer(id);
 
   // ---- ticking: a main task and its sub-tasks go together
   //   tick (or untick) a main task -> all its sub-tasks follow;  every sub-task ticked -> the main task ticks itself;

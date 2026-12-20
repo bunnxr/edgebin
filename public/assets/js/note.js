@@ -142,7 +142,7 @@ export function mountNote(doc, editable) {
 
   // a to-do page you can edit: important flag + drag to reorder (js/todo-tools.js)
   const TODO = editable && isTodoSlug(S.slug)
-    ? attachTodoTools({ list, blocks, els, byId, idx, flushTimer: (id) => flushTimer(id), read, insertAfter, focusBlock, sendBlock, sendDel, prevId, renumber, changedSoon, place })
+    ? attachTodoTools({ list, blocks, els, byId, idx, flushTimer: (id) => flushTimer(id), read, insertAfter, focusBlock, removeBlock, sendBlock, sendDel, prevId, renumber, changedSoon, place })
     : null;
 
   // To-do pages: a line at the top to add a task without hunting for the end of the list, and a hint
