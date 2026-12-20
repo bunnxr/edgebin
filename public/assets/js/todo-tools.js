@@ -204,6 +204,92 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
   document.addEventListener('pointerup', () => release(true), true);
   document.addEventListener('pointercancel', () => release(false), true);
 
+  // ---- keyboard: with no cursor in a task, the arrow keys move a highlight from task to task (instead of
+  // scrolling the page). From there:  right = cursor at the end of the task, left = at the start, enter = edit,
+  // space = tick, delete = delete, tab / shift+tab = sub-task, alt+up / alt+down = move it, alt+shift+f = flag,
+  // esc = let go. Esc inside a task comes back to the highlight, so you can go round without the mouse.
+  let sel = null;
+  let hintEl = null;
+  const tasks = () => blocks.filter((x) => x.t === 'todo');
+  function showHint() {
+    if (!hintEl) {
+      hintEl = h('div', { class: 'kbd-hint', 'aria-hidden': 'true' });
+      hintEl.innerHTML = '<kbd>↑</kbd><kbd>↓</kbd> select <i>·</i> <kbd>space</kbd> tick <i>·</i> <kbd>enter</kbd> or <kbd>→</kbd> edit <i>·</i> <kbd>←</kbd> start <i>·</i> <kbd>del</kbd> delete <i>·</i> <kbd>tab</kbd> sub-task <i>·</i> <kbd>alt</kbd>+<kbd>↑↓</kbd> move <i>·</i> <kbd>esc</kbd> done';
+    }
+    if (!hintEl.isConnected) document.body.append(hintEl);
+    document.body.classList.add('kbd-on');
+  }
+  function clearSel() {
+    if (sel) els.get(sel)?.classList.remove('kbd-sel');
+    sel = null;
+    hintEl?.remove();
+    document.body.classList.remove('kbd-on');
+  }
+  function select(id) {
+    const el = els.get(id);
+    if (!el || !byId.get(id)) return clearSel();
+    if (sel && sel !== id) els.get(sel)?.classList.remove('kbd-sel');
+    sel = id;
+    el.classList.add('kbd-sel');
+    const a = document.activeElement;
+    if (a && a !== document.body && a.blur) a.blur();
+    getSelection().removeAllRanges();
+    el.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    showHint();
+  }
+  const editing = (a) => a && a !== document.body && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || !list.isConnected) return;
+    if (editing(document.activeElement) || document.querySelector('.modal-back, .pal-back, .findbar')) return;
+    const ts = tasks();
+    if (!ts.length) return;
+    const k = e.key;
+    const cur = sel && byId.get(sel) && byId.get(sel).t === 'todo' ? byId.get(sel) : null;
+    const go = (b) => { e.preventDefault(); select(b.id); };
+    if ((k === 'ArrowDown' || k === 'ArrowUp') && !e.shiftKey && !e.altKey) {
+      if (!cur) return go(k === 'ArrowDown' ? ts[0] : ts[ts.length - 1]);
+      const i = ts.indexOf(cur);
+      if (k === 'ArrowDown') return go(ts[Math.min(i + 1, ts.length - 1)]);
+      if (i === 0) { e.preventDefault(); clearSel(); document.querySelector('.qadd')?.focus(); return; } // up from the first task: the "Add a task" line
+      return go(ts[i - 1]);
+    }
+    if (k === 'Home' || k === 'End') return go(k === 'Home' ? ts[0] : ts[ts.length - 1]);
+    if (!cur) return;
+    const onButton = e.target?.closest?.('button, a');
+    if (k === 'Escape') { e.preventDefault(); return clearSel(); }
+    if (k === 'ArrowRight' || k === 'ArrowLeft' || (k === 'Enter' && !onButton)) {
+      e.preventDefault();
+      const id = cur.id;
+      clearSel();
+      focusBlock(id, k === 'ArrowLeft' ? 'start' : 'end');
+      return;
+    }
+    if (k === ' ' && !onButton) { e.preventDefault(); els.get(cur.id)?.querySelector('input[type=checkbox]')?.click(); return; }
+    if (k === 'Delete' || k === 'Backspace') {
+      e.preventDefault();
+      const i = ts.indexOf(cur);
+      deleteTask(cur);
+      const left = tasks();
+      if (left.length) select(left[Math.min(i, left.length - 1)].id); else clearSel();
+      return;
+    }
+    if (k === 'Tab') {
+      e.preventDefault();
+      tab(cur, e.shiftKey);
+      if (editing(document.activeElement)) clearSel(); // a new sub-task took the cursor
+      return;
+    }
+    if (e.altKey && (k === 'ArrowUp' || k === 'ArrowDown')) {
+      e.preventDefault();
+      moveBy(cur, k === 'ArrowUp' ? -1 : 1);
+      setTimeout(() => els.get(cur.id)?.scrollIntoView({ block: 'nearest' }), 260);
+      return;
+    }
+    if (e.altKey && e.shiftKey && k.toLowerCase() === 'f') { e.preventDefault(); toggleImportant(cur); }
+  });
+  document.addEventListener('focusin', (e) => { if (sel && editing(e.target)) clearSel(); }); // a cursor anywhere ends the highlight
+  document.addEventListener('pointerdown', (e) => { if (sel && !e.target.closest?.('.kbd-hint')) clearSel(); }, true);
+
   // the flag button on a checklist line
   function decorate(el, b) {
     el.classList.toggle('imp', !!b.i);
@@ -305,7 +391,7 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
   list.addEventListener('focusin', (e) => refresh(e.target.closest?.('.blk.t-todo')));
   list.addEventListener('input', (e) => refresh(e.target.closest?.('.blk.t-todo')));
 
-  return { decorate, toggleImportant, moveTo, moveBy, family, tab, refresh, syncChecks };
+  return { decorate, toggleImportant, moveTo, moveBy, family, tab, refresh, syncChecks, select, selectFirst: () => { const t = tasks()[0]; if (t) select(t.id); } };
 }
 
 shortcut('To-do pages', 'tab', 'On a task with text: add a sub-task under it. On an empty task: nest it under the task above');
@@ -316,3 +402,11 @@ shortcut('To-do pages', 'enter', 'In the "Add a task" line: add the task at the 
 shortcut('To-do pages', 'press and drag', 'Move a task: press on it and drag up or down (mouse)');
 shortcut('To-do pages', 'press and hold', 'On a phone: hold a task for a moment, then drag');
 shortcut('To-do pages', 'backspace', 'Empty a task and it goes a few seconds later (holding it stays on that task)');
+
+shortcut('To-do pages', 'up / down', 'With no cursor in a task: highlight the previous / next task (the page does not scroll). From the first task, up goes to "Add a task"; in "Add a task", down goes to the first task');
+shortcut('To-do pages', 'right / enter', 'On a highlighted task: put the cursor at the end of it');
+shortcut('To-do pages', 'left', 'On a highlighted task: put the cursor at the start of it');
+shortcut('To-do pages', 'esc', 'In a task: back to the highlight. On a highlighted task: let go');
+shortcut('To-do pages', 'space', 'On a highlighted task: tick or untick it');
+shortcut('To-do pages', 'delete', 'On a highlighted task: delete it (ctrl+z brings it back)');
+shortcut('To-do pages', 'home / end', 'Highlight the first / last task');

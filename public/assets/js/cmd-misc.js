@@ -15,7 +15,7 @@ import { openCapture } from './capture.js';
 import { zip } from './zip.js';
 
 cmd('url share yank', {
-  usage: '[page]', desc: 'copy the link to a page', pal: true, key: 'y',
+  usage: '[page]', desc: 'copy the link to a page', pal: true,
   run: (args) => { const r = resolve(args[0]); copy(location.origin + urlFor(r.slug, r.rev), 'link copied'); },
 });
 cmd('dl download', { usage: '[-n] [page]', desc: 'download the page as a .md file (-n: with its own extension, like .py)', pal: true, run: (args) => { const r = resolve(args.find((a) => a !== '-n')); location.href = rawUrl(r.slug, r.rev) + (args.includes('-n') ? '?dl=native' : '?dl'); } });
@@ -194,7 +194,7 @@ cmd('theme', {
   },
 });
 cmd('wrap', {
-  desc: 'toggle line wrap for code', pal: true, key: 'w',
+  desc: 'toggle line wrap for code', pal: true,
   run() {
     S.wrap = !S.wrap;
     LS.set('wrap', S.wrap ? '1' : '0');

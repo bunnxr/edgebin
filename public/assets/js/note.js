@@ -153,6 +153,7 @@ export function mountNote(doc, editable) {
     root.prepend(h('div', { class: 'qrow' }, h('span', { class: 'qbox', 'aria-hidden': 'true' }), quick), hint);
     quick.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); quick.blur(); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); TODO.selectFirst(); return; } // on to the tasks
       if (e.key !== 'Enter' || e.isComposing) return;
       e.preventDefault();
       quickAdd(quick.value);
@@ -543,6 +544,7 @@ export function mountNote(doc, editable) {
       if (!b) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
+      if (TODO && b.t === 'todo' && e.key === 'Escape' && !mod && !e.altKey && !TERM.isOpen()) { e.preventDefault(); TODO.select(b.id); return; } // back to the highlight
       if (TODO && b.t === 'todo' && e.altKey && !mod) {
         const flag = e.shiftKey && k === 'f';
         if (flag || e.key === 'ArrowUp' || e.key === 'ArrowDown') {

@@ -5,6 +5,7 @@
 import { S, api, enc, h, toast } from './core.js';
 import { unescInline } from '../doc.js';
 import { modal } from './popups.js';
+import { shortcut } from './registry.js';
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -77,4 +78,20 @@ export async function openTasks() {
     }
   }
   paint();
+
+  // keyboard: up / down move along the rows, enter (or u) puts the chosen task back on the page
+  let cur = -1;
+  const rowsNow = () => [...body.querySelectorAll('.tasks-it')];
+  const mark = () => rowsNow().forEach((r, i) => { r.classList.toggle('kbd-sel', i === cur); if (i === cur) r.scrollIntoView({ block: 'nearest' }); });
+  const onKey = (e) => {
+    if (!body.isConnected) return document.removeEventListener('keydown', onKey, true);
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const rows = rowsNow();
+    if (!rows.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cur = Math.max(0, Math.min(rows.length - 1, cur + (e.key === 'ArrowDown' ? 1 : -1))); mark(); }
+    else if ((e.key === 'Enter' || e.key.toLowerCase() === 'u') && cur >= 0) { e.preventDefault(); rows[cur].querySelector('.tasks-undo')?.click(); setTimeout(() => { cur = Math.min(cur, rowsNow().length - 1); mark(); }, 300); }
+  };
+  document.addEventListener('keydown', onKey, true);
 }
+
+shortcut('To-do pages', 'up / down', 'In the task history window: choose a task, then enter (or u) to put it back');

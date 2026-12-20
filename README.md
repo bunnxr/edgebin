@@ -79,6 +79,7 @@ built for people who live in a terminal.
   - *Moving.* Grab a task itself: press and drag with a mouse, or press and hold a moment with a finger, then drag (a plain click
     still edits; a quick swipe still scrolls). The tasks you pass slide out of the way. `alt+up` / `alt+down` move the task you are
     typing in. A task moves together with the indented sub-tasks under it. Phones buzz when a drag starts and on each swap.
+  - *Keyboard.* With no cursor in a task, **up / down** highlight the previous / next task instead of scrolling the page (from the first task, up goes to *Add a task*; in *Add a task*, down goes to the first task). On the highlighted task: **right** or **enter** puts the cursor at the end of it, **left** at the start, **space** ticks it, **delete** deletes it, **tab** / **shift+tab** make a sub-task, **alt+up / alt+down** move it, **alt+shift+f** flags it, **home / end** jump to the first / last, **esc** lets go. **Esc** inside a task comes back to the highlight, so you can go round without the mouse. A small hint of these keys shows while a task is highlighted. In the history window, up / down choose a task and enter (or u) puts it back.
   - *Sub-tasks* (one level only). `Tab` on a task with text opens a new empty sub-task right under it and moves the cursor there; `Tab` on an empty task nests it under the task above; `Shift+Tab` turns a sub-task back into a main task. The sub-task button (a small corner arrow) in the row of the task you are in does the same, and works on a phone, which has no Tab key. The flag and that button only show on the task you are in (and the one under the pointer on a computer); a flagged task keeps its red flag showing. A sub-task cannot have sub-tasks; deeper ones already on a page are flattened when it opens.
   - *Empty tasks go.* Delete all the text of a task, or leave a new one empty and click away, and about 3 seconds later it is removed (typing again keeps it). Holding backspace only empties the task you are in; it does not run on into the one above. Only checklist tasks on to-do pages; other notes behave as before.
   - Code: `src/todo.js` (the clock), `public/assets/js/tasks.js` (history), `todo-tools.js` (flag, moving), `flip.js` (glide animation).
@@ -86,7 +87,7 @@ built for people who live in a terminal.
   open: the installed app starts instantly and opens without a connection (live edits queue and sync later). Private pages you opened
   while logged in are also kept on this device for that (wiped when you log out; public pages were already cached). The icon has a
   maskable version, so Windows / Android don't crop it. The install file is made per page (`/manifest.webmanifest?p=<page>`, `src/index.js`): *Add to Home Screen* on `/todo` opens `/todo`, named "todo", not the front page. Launching an installed app again (a taskbar click, a Windows hotkey on its shortcut) focuses its open window instead of opening a second one (`launch_handler` in the manifest). Each page installs as its own app, so `/todo` can sit on the taskbar next to the main one (in Edge: open `/todo` → menu → Apps → Install this site as an app, then pin it). On `localhost` the service worker does nothing, so edits show at once while developing.
-- **Just start typing.** With nothing focused (say, right after the app's window comes to the front), typing or pasting goes straight into the page when you are logged in: on a to-do page into the *Add a task* line (a pasted block of lines becomes one task); on another note at its end (a paste gets the note's normal paste handling). On to-do pages the one-key shortcuts (e, n, g…) are off for this reason; the backtick and caps lock twice still open the terminal. On other notes e, n, g, r, y, h, w, / and : keep their shortcut meaning.
+- **Just start typing.** With nothing focused (say, right after the app's window comes to the front), typing or pasting goes straight into the page when you are logged in: on a to-do page into the *Add a task* line (a pasted block of lines becomes one task); on another note at its end (a paste gets the note's normal paste handling). There are no bare-letter shortcuts, so every letter is writing; only the backtick (terminal, along with caps lock twice) is taken. Raw, copy link, history, wrap and the rest are in the palette (`ctrl+k`) and the terminal; `ctrl+n` starts a new page.
 - **Help window.** `help` in the terminal opens a window listing every keyboard shortcut, grouped, and every terminal command, with a filter box. The shortcuts come from a list in `registry.js`: when you add a key, register it next to its code with `shortcut('Group', 'ctrl+x', 'what it does')` and it appears there. Commands appear on their own. `help -t` prints the short list in the terminal instead.
 - **Find in this page** (`ctrl+f`, or the `search` command): highlights every match, `enter` / `shift+enter` step through. `grep` searches all pages.
 - **Live-edit flashes.** A line someone else (or the to-do sweep, or an API call) just changed flashes in their colour with their name.
@@ -257,13 +258,12 @@ the prompt changes to `bunnxr@bunnxr:~#` (or `sanji@…`).
 
 | Key | Action |
 |---|---|
-| `ctrl+space` / `ctrl+k` / `/` | Command palette (Control+Space on a Mac too): pages, images, commands. `Tab` switches tabs; `shift+enter` creates a page |
+| `ctrl+space` / `ctrl+k` | Command palette (Control+Space on a Mac too): pages, images, commands. `Tab` switches tabs; `shift+enter` creates a page |
 | `` ` ``, `ctrl+`` ` or `caps lock` twice | Terminal (`esc` closes it) |
-| `e` / `n` / `g` | Jump into the editor / new page / home |
+| `ctrl+n` / `cmd+n` | New page (the installed app gets the key; a browser tab may keep it for a new window: use `ctrl+k` there) |
 | `ctrl+f` | Find in this page |
 | `ctrl+alt+n` | Quick capture: add a line to the `todo` page from anywhere |
 | `alt+up` / `alt+down` / `alt+shift+f` | On a to-do page: move the task you are in / flag it important |
-| `r` / `y` / `h` / `w` | Raw / copy link / history / wrap long lines |
 | `ctrl+s` | Save a revision now (edits also save live) |
 | `alt+p` | Preview a code page (pop-up; `esc` closes) |
 | notes: `enter` · `tab` · `backspace` | New item / indent / at the start of a line: merge or end the list |

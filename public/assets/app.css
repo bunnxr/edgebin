@@ -1280,3 +1280,14 @@ input[type='checkbox'].pop { animation: tickpop 0.32s var(--ease); }
 .help-or, .help-plus { color: var(--faint); font: 11px var(--mono); }
 .help-desc { color: var(--fg); font-size: 14px; line-height: 1.45; }
 @media (max-width: 560px) { .help-row { grid-template-columns: 1fr; gap: 2px; } }
+
+/* keyboard: the highlighted task, the hint that comes with it, and a visible focus ring on buttons */
+.blk.kbd-sel { background: color-mix(in srgb, var(--accent) 15%, transparent); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 65%, transparent); border-radius: 6px; }
+.kbd-hint { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 30; max-width: calc(100vw - 24px); padding: 7px 12px; font: 12px/1.7 var(--sans); color: var(--muted); background: var(--panel2); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); text-align: center; pointer-events: none; animation: vt-in 0.14s var(--ease) both; }
+.kbd-hint kbd { margin: 0 2px; }
+.kbd-hint i { font-style: normal; color: var(--faint); margin: 0 3px; }
+@media (hover: none) { .kbd-hint { display: none; } }
+:where(button, a, summary, [role='button']):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.kbd-on #app { padding-bottom: 150px; } /* room under the last task for the key hint */
+.tasks-it.kbd-sel { padding-left: 6px; padding-right: 6px; margin: 0 -6px; }
+body.kbd-on .blk { scroll-margin-bottom: 150px; } /* a highlighted task scrolls into view above the hint, not under it */

@@ -29,6 +29,7 @@ document.addEventListener('keydown', (e) => {
     PAL.isOpen() ? PAL.close() : PAL.open('pages');
     return;
   }
+  if (mod && !e.altKey && !e.shiftKey && k === 'n') { e.preventDefault(); PAL.open('new'); return; } // new page (a browser tab may keep ctrl+n for itself; the installed app lets it through)
   if (mod && !e.altKey && !e.shiftKey && k === 'f') { e.preventDefault(); openFind(); return; } // find in this page
   if (e.ctrlKey && e.altKey && !e.shiftKey && (k === 'n' || e.code === 'KeyN')) { e.preventDefault(); openCapture(); return; } // quick capture
   if (e.ctrlKey && (e.key === '`' || e.code === 'Backquote')) { e.preventDefault(); TERM.toggle(); return; }
@@ -45,24 +46,14 @@ document.addEventListener('keydown', (e) => {
   if (typing || mod || e.altKey) return;
   if (autoType(e)) return;
   if (a && a.closest?.('.blk.t-img, .blk.t-hr')) return;
-  switch (e.key) {
-    case '`': case '~': e.preventDefault(); TERM.toggle(); break;
-    case ':': e.preventDefault(); TERM.open(); break;
-    case '/': e.preventDefault(); PAL.open('pages'); break;
-    case 'e': e.preventDefault(); startEdit(); break;
-    case 'n': e.preventDefault(); PAL.open('new'); break;
-    case 'g': e.preventDefault(); go('index'); break;
-    case 'r': if (S.page) window.open(rawUrl(), '_blank'); break;
-    case 'y': copy(location.origin + urlFor(S.slug, S.rev), 'link copied'); break;
-    case 'h': TERM.open(); TERM.run('history'); break;
-    case 'w': CMDS.wrap.run([]); break;
-  }
+  // no bare-letter shortcuts: any other key is the start of writing (see autoType below). Shortcuts use ctrl / cmd / alt.
+  if (e.key === '`' || e.key === '~') { e.preventDefault(); TERM.toggle(); }
 });
 
 // Start typing with nothing focused and it goes into the page: on a to-do page into the "Add a task" line,
 // on another note you can edit (logged in) at the end of the note. The key then lands in the field we focus here.
-// The one-key shortcuts below still win on ordinary notes, so e, n, g, r, y, h, w, /, : and the backtick keep working there.
-const SHORTCUT_KEYS = new Set(['e', 'n', 'g', 'r', 'y', 'h', 'w', '/', ':', '`', '~']);
+// The backtick still opens the terminal; every other key is writing.
+const SHORTCUT_KEYS = new Set(['`', '~']); // only the terminal key; every other key is writing
 function autoType(e) {
   if (e.isComposing || e.key.length !== 1 || e.key === ' ' || !S.token || !canEdit() || TERM.isOpen() || ED?.kind !== 'note') return false;
   if (isTodoSlug(S.slug)) {
@@ -112,22 +103,15 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 shortcut('Everywhere', 'ctrl+space / ctrl+k', 'Command palette: open pages, images, commands');
-shortcut('Everywhere', '/', 'Search pages (when you are not typing)');
 shortcut('Everywhere', '`', 'Open or close the terminal');
 shortcut('Everywhere', 'ctrl+`', 'Open or close the terminal (also while typing)');
 shortcut('Everywhere', 'caps lock', 'Press twice quickly to open or close the terminal');
 shortcut('Everywhere', 'esc', 'Close the terminal, the find bar or a pop-up');
+shortcut('Everywhere', 'ctrl+n / cmd+n', 'New page');
 shortcut('Everywhere', 'ctrl+f', 'Find in this page');
 shortcut('Everywhere', 'ctrl+alt+n', 'Quick capture: add a line to the todo page from anywhere');
-shortcut('Everywhere', 'e', 'Edit this page (jump into the editor)');
-shortcut('Everywhere', 'n', 'New page');
-shortcut('Everywhere', 'g', 'Go to the main page');
-shortcut('Everywhere', 'r', 'Open the raw text in a new tab');
-shortcut('Everywhere', 'y', 'Copy the link to this page');
-shortcut('Everywhere', 'h', 'Show this page\'s history (in the terminal)');
-shortcut('Everywhere', 'w', 'Wrap long lines (code pages)');
 shortcut('Everywhere', 'ctrl+s', 'Save a revision now (changes already save live)');
 shortcut('Everywhere', 'ctrl+z / ctrl+y', 'Undo / redo your own edits (ctrl+shift+z also redoes)');
 shortcut('Everywhere', 'alt+p', 'Preview a code page: markdown, HTML, CSV, JSON, SVG');
 shortcut('Everywhere', 'ctrl+shift+v', 'Paste as plain text');
-shortcut('Everywhere', 'start typing', 'With nothing focused: on a to-do page the text goes into "Add a task"; on a note, at its end (e, n, g… stay shortcuts on notes)');
+shortcut('Everywhere', 'start typing', 'With nothing focused, any key (or a paste) is writing: on a to-do page it goes into "Add a task"; on a note, at its end. Only the backtick is taken, for the terminal');

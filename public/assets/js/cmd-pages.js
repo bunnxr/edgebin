@@ -33,7 +33,7 @@ cmd('help ?', {
       io.out([h('span', { class: 'ok' }, pad(c.name, 9)), h('span', { class: 'cy' }, pad(c.usage || '', 22)), h('span', { class: 'dim' }, c.desc + (aliases.length ? `  (${aliases.join(', ')})` : ''))]);
     }
     io.out('');
-    io.out([h('span', { class: 'acc' }, 'keys'), h('span', { class: 'dim' }, '  ctrl+space or ctrl+k palette · ` or caps lock twice: terminal · e edit · n new · / search · g home · r raw · y copy link · h history · w wrap · type help for the full list')]);
+    io.out([h('span', { class: 'acc' }, 'keys'), h('span', { class: 'dim' }, '  ctrl+space or ctrl+k palette · ` or caps lock twice: terminal · ctrl+n new page · ctrl+f find · type help for the full list')]);
     io.out(h('span', { class: 'dim' }, '      notes: enter new item · "- " list · "[] " checklist · "# " heading · ``` code · right-click selected text to format'));
     io.out(h('span', { class: 'dim' }, '      everything saves live · ctrl+s saves a revision · alt+p preview (code) · paste or drop images'));
   },
@@ -68,7 +68,7 @@ cmd('open cd', {
     await go(refStr(resolve(args[0] || '~')));
   },
 });
-cmd('home', { desc: 'go to the main page', pal: true, key: 'g', run: () => go('index') });
+cmd('home', { desc: 'go to the main page', pal: true, run: () => go('index') });
 cmd('todo', {
   usage: '[tz <zone> | hour <0-23> | time]', desc: 'open the todo page (creates it the first time); or set when its day turns over', pal: true, prints: true,
   async run(args, io) {
@@ -101,9 +101,9 @@ cmd('cat', {
     if (lines.length > 3000) io.dim(`… ${lines.length - 3000} more lines (use raw)`);
   },
 });
-cmd('new touch', { usage: '[name]', desc: 'create a page (random id if no name)', pal: true, key: 'n', run: (args) => createPage(args.join('-')) });
+cmd('new touch', { usage: '[name]', desc: 'create a page (random id if no name)', pal: true, key: 'ctrl+n', run: (args) => createPage(args.join('-')) });
 cmd('edit vi vim nano', {
-  usage: '[page]', desc: 'edit the current or a named page', pal: true, key: 'e',
+  usage: '[page]', desc: 'edit the current or a named page', pal: true,
   async run(args) {
     if (args[0]) {
       const r = resolve(args[0]);
@@ -150,7 +150,7 @@ cmd('rename', {
 cmd('mv', { usage: '[from] <to>', desc: 'rename a page (keeps history)', auth: true, prints: true, run: (a, io) => moveOrCopy('move', a, io) });
 cmd('cp', { usage: '[from] <to>', desc: 'duplicate a page', auth: true, prints: true, run: (a, io) => moveOrCopy('copy', a, io) });
 cmd('history log', {
-  usage: '[page]', desc: 'list revisions', pal: true, key: 'h', prints: true,
+  usage: '[page]', desc: 'list revisions', pal: true, prints: true,
   async run(args, io) {
     const r = resolve(args[0]);
     const d = await api('history/' + enc(r.slug));
@@ -233,7 +233,7 @@ cmd('grep find', {
     }
   },
 });
-cmd('raw', { usage: '[page]', desc: 'open raw text in a new tab', pal: true, key: 'r', run: (args) => { const r = resolve(args[0]); window.open(rawUrl(r.slug, r.rev), '_blank'); } });
+cmd('raw', { usage: '[page]', desc: 'open raw text in a new tab', pal: true, run: (args) => { const r = resolve(args[0]); window.open(rawUrl(r.slug, r.rev), '_blank'); } });
 cmd('preview', { desc: 'open the rendered preview of a code page', pal: true, key: 'alt+p', run: () => openPreview() });
 cmd('detect', {
   desc: 'detect the language of this page and switch to it', pal: true, prints: true,
