@@ -1,7 +1,7 @@
 // The page skeleton: header (brand + icons), main view, status bar, file picker. updateBrand() sets the title.
 import { $, S, h, isTodoPage, svg } from './core.js';
 import { go } from './nav.js';
-import { startEdit } from './popups.js';
+import { openSettings } from './popups.js';
 import { uploadFiles } from './images.js';
 import { TERM } from './terminal.js';
 import { PAL } from './palette.js';
@@ -18,13 +18,14 @@ export const userBtn = dockBtn('user', 'Account', '', () => { TERM.open(); TERM.
 // the task history button: only on to-do pages (updateBrand shows and hides it)
 const tasksBtn = dockBtn('tasks', 'Task history', '', () => openTasks());
 tasksBtn.style.display = 'none';
+// the settings of the page that is open (visibility, expiry, title…): only where there is a saved page you may change
+const settingsBtn = dockBtn('settings', 'Page settings', '', () => openSettings());
+settingsBtn.style.display = 'none';
 const dock = h('nav', { class: 'icons' },
-  dockBtn('home', 'Home', 'g', () => go('index')),
   dockBtn('search', 'Open page', 'ctrl+k', () => PAL.open('pages')),
-  dockBtn('newpage', 'New page', 'n', () => PAL.open('new')),
   tasksBtn,
   dockBtn('term', 'Terminal', '`', () => TERM.toggle()),
-  dockBtn('edit', 'Edit', 'e', () => startEdit()),
+  settingsBtn,
   h('span', { class: 'dock-sep', 'aria-hidden': 'true' }),
   userBtn,
 );
@@ -50,5 +51,6 @@ export function updateBrand() {
   brand.textContent = home ? S.site : pageName() + (S.rev != null ? '@' + S.rev : '');
   brand.title = home ? 'home' : `~/${S.slug} · ${S.site}`;
   tasksBtn.style.display = isTodoPage() && S.rev == null ? '' : 'none';
+  settingsBtn.style.display = S.token && S.page?.current && S.slug !== 'index' && S.rev == null ? '' : 'none';
   document.title = home ? S.site : `${pageName()} · ${S.site}`;
 }
