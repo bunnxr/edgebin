@@ -151,7 +151,7 @@ const handlers = {
     await roomCall(env, to, 'load', { data, keepHistory: true, createOnly: true, as: user });
     await roomCall(env, from, 'delete', { reason: 'moved', to, as: user });
     const n = await relink(env, from, to, user).catch(() => 0);
-    if (data.meta?.k) await retarget(env, data.meta.k, origin + '/' + to, data.meta.t, to);
+    if (data.meta?.k) await retarget(env, data.meta.k, origin + (data.meta.km === 'raw' ? '/raw/' : '/') + to, data.meta.t, to, data.meta.km === 'raw');
     return `moved ${from} → ${to}${n ? `; fixed links in ${n} other page${n === 1 ? '' : 's'}` : ''}`;
   },
 

@@ -24,7 +24,7 @@ const fakeShortener = {
       const b = await req.json();
       if (!SLUG.test(b.slug)) return j({ error: 'Back-half: letters, numbers, - and _ only' }, 400);
       if (store.has(b.slug)) return j({ error: 'That back-half is already taken' }, 409);
-      store.set(b.slug, { target: b.target, title: b.title });
+      store.set(b.slug, { target: b.target, title: b.title, proxy: !!b.proxy });
       return j({ ok: true });
     }
     if (u.pathname === '/_api/edit' && req.method === 'POST') {
@@ -34,7 +34,7 @@ const fakeShortener = {
       const to = b.newSlug ?? b.slug;
       if (to !== b.slug && store.has(to)) return j({ error: 'That back-half is already taken' }, 409);
       store.delete(b.slug);
-      store.set(to, { target: b.target ?? cur.target, title: b.title ?? cur.title });
+      store.set(to, { target: b.target ?? cur.target, title: b.title ?? cur.title, proxy: b.proxy !== undefined ? !!b.proxy : cur.proxy });
       return j({ ok: true });
     }
     if (u.pathname === '/_api/delete' && req.method === 'DELETE') { store.delete(u.searchParams.get('slug')); return j({ ok: true }); }
@@ -116,5 +116,51 @@ await put('p3', { link: 'p3link' });
 store.delete('p3link');
 r = await put('p3', { link: 'p3link' });
 ok(r.status === 200 && store.has('p3link'), 'if the shortener lost the record, saving makes it again');
+// ---- a raw link: the short address serves the page's text, public to read, private to edit
+const guest = async (path, method = 'GET', body, ua = 'curl/8') => {
+  const ctx = makeCtx();
+  const res = await worker.fetch(new Request(BASE + path, { method, headers: { 'user-agent': ua }, body }), env, ctx);
+  await ctx.flush();
+  return { status: res.status, text: await res.text() };
+};
+await put('script', { content: 'echo hi\n', visibility: 'private', lang: 'bash' });
+let g = await guest('/raw/script');
+ok(g.status === 404, 'a private page is not readable by guests at first');
+r = await put('script', { link: 'run', linkRaw: true });
+ok(r.status === 200 && r.json.meta.k === 'shortener:run' && r.json.meta.km === 'raw', 'a page gets a raw link', JSON.stringify(r.json));
+ok(store.get('run')?.target === BASE + '/raw/script' && store.get('run').proxy === true, 'the shortener serves it from the short address (target is the raw text, proxy on)', JSON.stringify(store.get('run')));
+g = await guest('/raw/script');
+ok(g.status === 200 && g.text === 'echo hi\n', 'guests can read the raw text of a private page that has a raw link');
+g = await guest('/script', 'GET', undefined, 'Mozilla/5.0');
+ok(g.status === 404 || g.status === 200 && !g.text.includes('echo hi'), 'but the page itself stays private', g.status + ' ' + g.text.slice(0, 80));
+g = await guest('/api/pages/script');
+ok(g.status === 404, 'and so does the API');
+g = await guest('/script', 'PUT', 'rm -rf /');
+ok(g.status === 401 || g.status === 403, 'a guest cannot edit it', String(g.status));
+g = await guest('/api/pages/script', 'PUT', JSON.stringify({ content: 'x', km: 'raw', link: 'evil', linkRaw: true }));
+ok(g.status === 401, 'nor through the API', String(g.status));
+g = await guest('/raw/script@1');
+ok(g.status === 404, 'old revisions stay private');
+ok((await meta('script')).km === 'raw', 'the page remembers the raw mode');
+r = await put('script', { title: 'run script' });
+ok((await meta('script')).km === 'raw' && store.has('run'), 'other settings keep it');
+r = await call('/api/move', { method: 'POST', body: { from: 'script', to: 'scripts/run' } });
+ok(r.status === 200 && store.get('run').target === BASE + '/raw/scripts/run' && store.get('run').proxy === true, 'moving keeps it raw and points at the new address', JSON.stringify(store.get('run')));
+r = await call('/api/copy', { method: 'POST', body: { from: 'scripts/run', to: 'scripts/copy' } });
+ok(!(await meta('scripts/copy')).km && !(await meta('scripts/copy')).k, 'a copy is not served');
+g = await guest('/raw/scripts/copy');
+ok(g.status === 404, 'and stays private');
+r = await put('scripts/run', { link: 'run', linkRaw: false });
+ok(r.status === 200 && !r.json.meta.km && store.get('run').proxy === false && store.get('run').target === BASE + '/scripts/run', 'switching the same name back to a normal link');
+g = await guest('/raw/scripts/run');
+ok(g.status === 404, 'a private page is closed again');
+await put('scripts/run', { link: 'run', linkRaw: true });
+r = await put('scripts/run', { link: '' });
+ok(!store.has('run') && (await guest('/raw/scripts/run')).status === 404, 'removing the link closes it');
+await put('burner', { content: 'secret', visibility: 'private', burn: true });
+r = await put('burner', { link: 'burn1', linkRaw: true });
+g = await guest('/raw/burner');
+ok(g.status === 404, 'a burn-after-read page is never served to guests');
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log('all link checks passed');

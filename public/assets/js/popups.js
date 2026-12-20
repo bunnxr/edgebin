@@ -77,6 +77,8 @@ export function openSettings() {
   const curKey = m.k || '';
   const [curProv, ...curRest] = curKey.split(':');
   const curName = curKey ? curRest.join(':') : '';
+  const curRaw = !!curKey && m.km === 'raw';
+  const curSel = curKey ? curProv + (curRaw ? '|raw' : '') : '';
   const linkSel = h('select', null, h('option', { value: '' }, 'none: the normal address only'));
   const linkName = h('input', { type: 'text', value: curName, placeholder: S.slug.split('/').pop().replace(/[^a-z0-9_-]/g, '-').replace(/^[^a-z0-9]+/, '') || 'name', spellcheck: 'false', autocomplete: 'off', maxlength: '64', 'aria-label': 'link name' });
   const linkHost = h('span', { class: 'linkhost' });
@@ -87,28 +89,31 @@ export function openSettings() {
   const syncLink = () => {
     const on = !!linkSel.value;
     linkRow.hidden = !on;
-    linkHost.textContent = on ? (hosts[linkSel.value] || '') + '/' : '';
-    if (on) { linkHost.textContent = 'https://' + linkHost.textContent; linkCopy.hidden = linkName.value.trim() !== curName || linkSel.value !== curProv; }
+    linkHost.textContent = on ? (hosts[linkSel.value.split('|')[0]] || '') + '/' : '';
+    if (on) { linkHost.textContent = 'https://' + linkHost.textContent; linkCopy.hidden = linkName.value.trim() !== curName || linkSel.value !== curSel; }
+    linkHint.hidden = !linkSel.value.endsWith('|raw');
+    if (!linkHint.hidden) linkHint.textContent = 'serves this page\'s raw text from that address: public to read, and only you can edit it';
   };
   linkSel.addEventListener('change', () => { syncLink(); if (linkSel.value) linkName.focus(); });
   linkName.addEventListener('input', syncLink);
   api('links').then((r) => {
     for (const p of r.providers || []) {
       hosts[p.id] = p.host;
-      linkSel.append(h('option', { value: p.id }, `${p.host}/…  (${p.label})`));
+      linkSel.append(h('option', { value: p.id }, `${p.host}/…  (${p.label}, opens the page)`), h('option', { value: p.id + '|raw' }, `${p.host}/…  (${p.label}, serves the raw file)`));
     }
-    if (!(r.providers || []).length) { linkHint.hidden = false; linkHint.textContent = 'no link service is connected (the SHORTENER binding in wrangler.toml)'; }
-    if (curKey && hosts[curProv]) linkSel.value = curProv;
+    if (curKey && hosts[curProv]) linkSel.value = curSel;
     syncLink();
+    if (!(r.providers || []).length) { linkHint.hidden = false; linkHint.textContent = 'no link service is connected (the SHORTENER binding in wrangler.toml)'; }
   }).catch(() => {});
   let dlg;
   const saveBtn = h('button', { class: 'btn primary', onclick: async () => {
     const body = { title: title.value.trim(), visibility: vis.value, burn: burn.checked };
     if (exp.value !== 'keep') body.expires = exp.value;
     // only when the link changed, so saving other settings never touches the shortener
-    const wantKey = linkSel.value ? `${linkSel.value}:${linkName.value.trim().toLowerCase().replace(/^\/+/, '')}` : '';
+    const wantProv = linkSel.value.split('|')[0], wantRaw = linkSel.value.endsWith('|raw');
+    const wantKey = linkSel.value ? `${wantProv}:${linkName.value.trim().toLowerCase().replace(/^\/+/, '')}` : '';
     if (linkSel.value && !linkName.value.trim()) return toast('type a name for the link, like "xyz"', 'err');
-    if (wantKey !== curKey) { body.link = wantKey ? linkName.value.trim() : ''; body.linker = linkSel.value || curProv; }
+    if (wantKey !== curKey || (wantKey && wantRaw !== curRaw)) { body.link = wantKey ? linkName.value.trim() : ''; body.linker = wantProv || curProv; body.linkRaw = wantRaw; }
     try {
       const r = await api('pages/' + enc(S.slug), { method: 'PUT', json: body });
       onSaved({ meta: r.meta });

@@ -64,10 +64,12 @@ export async function api(request, env, ctx, url, route) {
         const { page: cur } = await roomCall(env, slug, 'read', { guest: false, as: user });
         if (!cur) return err(400, 'save the page first, then give it a custom link');
         const name = String(input.link || '').trim().toLowerCase().replace(/^\/+/, '');
-        opts.link = await applyLink(env, { cur: cur.meta.k, want: name ? { provider: String(input.linker || 'shortener'), name } : null, target: url.origin + pathOf(slug), title: cur.meta.t, slug });
+        opts.linkRaw = !!name && (input.linkRaw === true || input.linkRaw === 'true');
+        opts.link = await applyLink(env, { cur: cur.meta.k, want: name ? { provider: String(input.linker || 'shortener'), name, raw: input.linkRaw === true || input.linkRaw === 'true' } : null, target: url.origin + (input.linkRaw === true || input.linkRaw === 'true' ? '/raw/' + slug : pathOf(slug)), title: cur.meta.t, slug });
       }
       delete input.link;
       delete input.linker;
+      delete input.linkRaw;
       const r = await writePage(env, slug, input, opts);
       return json({ slug, url: url.origin + pathOf(slug), meta: r.meta, unchanged: !!r.unchanged, created: !!r.created });
     }
@@ -135,7 +137,7 @@ export async function api(request, env, ctx, url, route) {
     if (move) {
       await roomCall(env, from, 'delete', { reason: 'moved', to, as: user });
       relinked = await relink(env, from, to, user).catch(() => 0);
-      if (data.meta?.k) await retarget(env, data.meta.k, url.origin + pathOf(to), data.meta.t, to); // its custom link follows it
+      if (data.meta?.k) await retarget(env, data.meta.k, url.origin + (data.meta.km === 'raw' ? '/raw/' + to : pathOf(to)), data.meta.t, to, data.meta.km === 'raw'); // its custom link follows it
     }
     return json({ slug: to, meta: r.meta, url: url.origin + pathOf(to), relinked });
   }

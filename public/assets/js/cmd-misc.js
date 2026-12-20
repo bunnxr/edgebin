@@ -15,8 +15,31 @@ import { openCapture } from './capture.js';
 import { runExport } from './export.js';
 
 cmd('url share yank', {
-  usage: '[page]', desc: 'copy the link to a page', pal: true,
-  run: (args) => { const r = resolve(args[0]); copy(location.origin + urlFor(r.slug, r.rev), 'link copied'); },
+  usage: '[-raw] [page]', desc: 'copy the link to a page (-raw: serve its raw text publicly at bunnxr.com/<name>)', pal: true, prints: true,
+  async run(args, io) {
+    const raw = args.includes('-raw');
+    const r = resolve(args.find((a) => a !== '-raw'));
+    if (!raw) { copy(location.origin + urlFor(r.slug, r.rev), 'link copied'); return; }
+    if (!S.token) return io.err('url -raw: log in first');
+    if (r.rev != null) return io.err('url -raw: pick the current version of the page, not an old revision');
+    if (r.slug !== S.slug) return io.err('url -raw: open the page first, then run it');
+    if (!S.page) return io.err('url -raw: save the page first');
+    let prov;
+    try { prov = (await api('links')).providers?.[0]; } catch (e) { return io.err('url -raw: ' + e.message); }
+    if (!prov) return io.err('url -raw: no link service is connected (the SHORTENER binding in wrangler.toml)');
+    io.dim('the raw text of this page will be public to read at that address. Editing stays private to you.');
+    TERM.ask(`where do you want to serve the raw file? ${prov.host}/`, async (name) => {
+      name = name.trim().toLowerCase().replace(/^\/+/, '').replace(new RegExp('^' + prov.host.replace(/\./g, '\\.') + '/'), '');
+      if (!name) return TERM.print('aborted', 'dim');
+      try {
+        const res = await api('pages/' + enc(S.slug), { method: 'PUT', json: { link: name, linker: prov.id, linkRaw: true } });
+        onSaved({ meta: res.meta });
+        const addr = `https://${prov.host}/${name}`;
+        copy(addr, 'link copied');
+        TERM.print(`serving the raw file at ${addr}  (copied)`, 'ok');
+      } catch (e) { TERM.print('url -raw: ' + e.message, 'err'); }
+    }, { secret: false });
+  },
 });
 cmd('dl download', { usage: '[-n] [page]', desc: 'download the page as a .md file (-n: with its own extension, like .py)', pal: true, run: (args) => { const r = resolve(args.find((a) => a !== '-n')); location.href = rawUrl(r.slug, r.rev) + (args.includes('-n') ? '?dl=native' : '?dl'); } });
 cmd('curl', {
@@ -98,7 +121,7 @@ cmd('stat info', {
     row('page', '~/' + r.slug);
     row('title', m.t || '-');
     row('lang', langLabel(S.doc && here ? S.doc.lang : m.l));
-    if (m.k) row('link', m.k.replace(':', ' → '));
+    if (m.k) row('link', m.k.replace(':', ' → ') + (m.km === 'raw' ? ' (raw file)' : ''));
     row('vis', m.v, m.v === 'public' ? 'ok' : m.v === 'private' ? 'err' : 'warn');
     row('rev', m.r + (m.latest ? ` of ${m.latest}` : ''));
     row('size', `${fmtSize(m.s || 0)} · ${d.content.split('\n').length} lines`);

@@ -17,7 +17,7 @@ export async function page(request, env, url, ref, mode) {
   // Burn-after-read in the browser: the HTML never carries the content. The app asks the reader to
   // confirm, then fetches via the API (owners send their token, so they never burn it). This also
   // stops chat link-preview bots from destroying the paste. Raw/curl reads burn it for guests.
-  const { page: p, burned, denied } = await roomCall(env, slug, 'read', { rev, guest: !authed && mode === 'raw', as: user });
+  const { page: p, burned, denied } = await roomCall(env, slug, 'read', { rev, guest: !authed && mode === 'raw', as: user, rawPublic: mode === 'raw' && rev == null });
 
   // someone else's private page looks like no page at all; a guest is asked to log in
   if (denied && !authed) {
@@ -39,6 +39,7 @@ export async function page(request, env, url, ref, mode) {
     };
     if (p.meta.v === 'public') headers['access-control-allow-origin'] = '*';
     else headers['x-robots-tag'] = 'noindex';
+    if (p.meta.v === 'private' && p.meta.km === 'raw') headers['cache-control'] = 'public, max-age=0, must-revalidate'; // served publicly on purpose
     if (url.searchParams.has('dl')) {
       const base = slug.split('/').pop();
       // downloads are .md by default; ?dl=native keeps the page's own extension (.py, .json, …)

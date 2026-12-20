@@ -319,7 +319,9 @@ export class Room {
       if (url.pathname !== '/import') {
         await this.settle();
         const cur = await this.readPage(slug);
-        if (cur && !canAccess(cur.meta, body.as || '', this.env)) {
+        // a page whose custom link serves the raw file is public to read as raw text (never to edit)
+        const rawPublic = url.pathname === '/read' && body.rawPublic && cur?.meta.km === 'raw' && cur?.meta.k && !cur.meta.b;
+        if (cur && !rawPublic && !canAccess(cur.meta, body.as || '', this.env)) {
           switch (url.pathname) {
             case '/read': return json({ page: null, denied: true });
             case '/history': return json({ history: null });
@@ -383,14 +385,14 @@ export class Room {
   }
 
   // A write through the HTTP API (curl, restore, settings). Everyone connected gets the result.
-  async write(slug, { input = {}, author = '', createOnly = false, link }) {
+  async write(slug, { input = {}, author = '', createOnly = false, link, linkRaw }) {
     const d = await this.load(slug);
     await this.settle();
     // a to-do list holds tasks only, however the text arrives (curl, restore, an editor's save)
     if ((input.lang ?? d.lang) === 'todo') input = { ...input, content: serializeNote(toTodoBlocks(parseNote(typeof input.content === 'string' ? input.content : textOf(d)))) };
     const before = textOf(d);
     await this.imgInit(slug);
-    const r = await store.write(this.pages, slug, input, cfg(this.env), { createOnly, author, link });
+    const r = await store.write(this.pages, slug, input, cfg(this.env), { createOnly, author, link, linkRaw });
     if (!r.unchanged) await this.imgDone(slug, r.meta, r.content);
     if (!r.unchanged) {
       if (r.content === before && r.meta.l === d.lang && d.exists) d.meta = r.meta;

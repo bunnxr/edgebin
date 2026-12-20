@@ -7,7 +7,8 @@
 // (SHORTENER in wrangler.toml), the same way the shortener talks to r2-files. Nothing here needs the shortener
 // to change, and nothing else in edgebin knows how the shortener works.
 //
-// A page remembers its link in its metadata as "provider:name" (meta.k), e.g. "shortener:xyz".
+// A page remembers its link in its metadata as "provider:name" (meta.k), e.g. "shortener:xyz". With meta.km = 'raw' the
+// link serves the page's raw text itself (public, read-only; the page stays editable only by its owner) instead of redirecting.
 //
 // To use another Worker for links, add an entry to PROVIDERS below (id, label, host, available, add / rename /
 // retarget / remove) and it shows up in every page's settings.
@@ -44,9 +45,10 @@ const shortener = {
     return d;
   },
   post: (env, path, body) => shortener.call(env, path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
-  add: (env, name, target, title) => shortener.post(env, 'add', { slug: name, target, title }),
-  rename: (env, from, to, target, title) => shortener.post(env, 'edit', { slug: from, newSlug: to, target, title }),
-  retarget: (env, name, target, title) => shortener.post(env, 'edit', { slug: name, target, title }),
+  // proxy: the shortener fetches the target and serves it from the short address (the raw file) instead of redirecting
+  add: (env, name, target, title, proxy) => shortener.post(env, 'add', { slug: name, target, title, proxy: !!proxy }),
+  rename: (env, from, to, target, title, proxy) => shortener.post(env, 'edit', { slug: from, newSlug: to, target, title, proxy: !!proxy }),
+  retarget: (env, name, target, title, proxy) => shortener.post(env, 'edit', { slug: name, target, title, proxy: !!proxy }),
   remove: (env, name) => shortener.call(env, `delete?slug=${encodeURIComponent(name)}`, { method: 'DELETE' }),
 };
 
@@ -80,24 +82,24 @@ export async function applyLink(env, { cur, want, target, title, slug }) {
   const t = titleOf(title, slug);
   if (old && old.provider === want.provider) {
     try {
-      if (old.name === want.name) await p.retarget(env, want.name, target, t);
-      else await p.rename(env, old.name, want.name, target, t);
+      if (old.name === want.name) await p.retarget(env, want.name, target, t, want.raw);
+      else await p.rename(env, old.name, want.name, target, t, want.raw);
     } catch (e) {
       if (e.status !== 404) throw e;
-      await p.add(env, want.name, target, t); // the old record was deleted behind our back: make it again
+      await p.add(env, want.name, target, t, want.raw); // the old record was deleted behind our back: make it again
     }
   } else {
-    await p.add(env, want.name, target, t);
+    await p.add(env, want.name, target, t, want.raw);
     if (old && PROVIDERS[old.provider]?.available(env)) await PROVIDERS[old.provider].remove(env, old.name).catch(() => {});
   }
   return keyOf(want.provider, want.name);
 }
 
 // the page was moved: the same link now points at the new address
-export async function retarget(env, cur, target, title, slug) {
+export async function retarget(env, cur, target, title, slug, raw = false) {
   const old = parseKey(cur);
   if (!old || !PROVIDERS[old.provider]?.available(env)) return;
-  await PROVIDERS[old.provider].retarget(env, old.name, target, titleOf(title, slug)).catch((e) => console.error('link retarget', e));
+  await PROVIDERS[old.provider].retarget(env, old.name, target, titleOf(title, slug), raw).catch((e) => console.error('link retarget', e));
 }
 // the page was deleted: its link goes too
 export async function dropLink(env, cur) {
