@@ -731,18 +731,63 @@ input[type='checkbox']:checked {
 .toast.err { border-left-color: var(--red); }
 @keyframes tin { from { transform: translateY(6px); opacity: 0; } }
 
-/* ---------------------------------------------------------------- highlight.js tokens */
-.hljs-comment, .hljs-quote { color: var(--faint); font-style: italic; }
-.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-section { color: var(--purple); }
-.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute, .hljs-meta .hljs-string { color: var(--green); }
-.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-link { color: var(--orange); }
-.hljs-title, .hljs-title.function_, .hljs-function .hljs-title { color: var(--accent); }
-.hljs-title.class_, .hljs-type, .hljs-built_in, .hljs-class .hljs-title { color: var(--cyan); }
-.hljs-attr, .hljs-variable, .hljs-template-variable, .hljs-name, .hljs-selector-id, .hljs-selector-class { color: var(--yellow); }
-.hljs-meta, .hljs-params { color: var(--fg); }
-.hljs-deletion { color: var(--red); }
+/* ---------------------------------------------------------------- code colours (highlight.js tokens)
+   One palette for every kind of code: dark and light each have their own, tuned for the page background. */
+:root, [data-theme='dark'] {
+  --c-fg: #e6e9f2; --c-comment: #7f8aa6; --c-punct: #a3acc8; --c-op: #89ddff;
+  --c-kw: #c792ea; --c-str: #a5d86e; --c-num: #ff9e64; --c-fn: #82aaff; --c-type: #2ac3de;
+  --c-prop: #73daca; --c-tag: #ff757f; --c-var: #f0c987; --c-builtin: #7dcfff; --c-meta: #e0af68;
+  --c-regex: #b4f9f8; --c-esc: #ffb86c; --c-add: #9ece6a; --c-del: #f7768e; --c-const: #ff9e64;
+}
+[data-theme='light'] {
+  --c-fg: #24292f; --c-comment: #6a737d; --c-punct: #57606a; --c-op: #0b6e99;
+  --c-kw: #8250df; --c-str: #1a7f37; --c-num: #b35900; --c-fn: #2457c5; --c-type: #0b7285;
+  --c-prop: #0f766e; --c-tag: #c4314b; --c-var: #8a5a00; --c-builtin: #0a69a8; --c-meta: #9a6700;
+  --c-regex: #0a6a5a; --c-esc: #b35900; --c-add: #1a7f37; --c-del: #c4314b; --c-const: #b35900;
+}
+.hljs { color: var(--c-fg); }
+.hljs-comment, .hljs-quote { color: var(--c-comment); font-style: italic; }
+.hljs-doctag { color: var(--c-kw); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-template-tag, .hljs-section, .hljs-meta .hljs-keyword { color: var(--c-kw); }
+.hljs-literal, .hljs-variable.constant_, .hljs-variable.language_ { color: var(--c-const); }
+.hljs-variable.language_ { font-style: italic; }
+.hljs-string, .hljs-meta .hljs-string, .hljs-template-variable, .hljs-addition { color: var(--c-str); }
+.hljs-addition { color: var(--c-add); }
+.hljs-regexp { color: var(--c-regex); }
+.hljs-char.escape_, .hljs-subst { color: var(--c-esc); }
+.hljs-subst { color: var(--c-fg); }
+.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-formula { color: var(--c-num); }
+.hljs-link { color: var(--c-fn); text-decoration: underline; }
+.hljs-title, .hljs-title.function_, .hljs-function .hljs-title { color: var(--c-fn); }
+.hljs-title.class_, .hljs-class .hljs-title, .hljs-type, .hljs-title.class_.inherited__ { color: var(--c-type); }
+.hljs-built_in { color: var(--c-builtin); }
+.hljs-attr, .hljs-attribute, .hljs-property, .hljs-selector-attr, .hljs-selector-pseudo { color: var(--c-prop); }
+.hljs-name, .hljs-tag, .hljs-selector-id, .hljs-selector-class { color: var(--c-tag); }
+.hljs-tag .hljs-attr { color: var(--c-prop); }
+.hljs-variable, .hljs-params { color: var(--c-var); }
+.hljs-operator { color: var(--c-op); }
+.hljs-punctuation { color: var(--c-punct); }
+.hljs-meta { color: var(--c-meta); }
+.hljs-deletion { color: var(--c-del); }
 .hljs-emphasis { font-style: italic; }
 .hljs-strong { font-weight: 700; }
+.cedin pre.chl { color: var(--c-fg); }
+
+/* ---------------------------------------------------------------- code font
+   All code is Ubuntu Mono, whatever the site font (the "font" command) is set to: the editor, code blocks,
+   the code viewer, line numbers and inline `code`. Ubuntu Mono runs small, so it is set a little larger. */
+:root { --code: 'Ubuntu Mono', ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace; }
+.cedin textarea, .cedin pre.chl, .gutter, .cedin pre.chl code,
+.codeview, .codeview td, pre.codeblock, pre.codeblock code,
+.blk.t-code pre.txt, .blk.t-raw pre.txt,
+.prose code, .blk .txt code,
+[data-font] .cedin textarea, [data-font] .gutter { font-family: var(--code); }
+.cedin textarea, .cedin pre.chl, .gutter, .codeview, pre.codeblock, .blk.t-code pre.txt, .blk.t-raw pre.txt { font-size: 15.5px; line-height: 1.55; }
+.prose code, .blk .txt code { font-size: 0.98em; }
+.cedin textarea, .cedin pre.chl { font-variant-ligatures: none; }
+@media (pointer: coarse) {
+  .cedin textarea, .cedin pre.chl, .gutter { font-size: 17px; }
+}
 
 @media (max-width: 640px) {
   .top, main { padding-left: 14px; padding-right: 14px; }
