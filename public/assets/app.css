@@ -1243,3 +1243,10 @@ input[type='checkbox'].pop { animation: tickpop 0.32s var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* the small grey button under the task you are typing in: add a sub-task (same as Tab) */
+.blk.t-todo { flex-wrap: wrap; }
+.blk .subrow { display: none; flex: 0 0 100%; order: 99; padding: 1px 0 3px calc(1.15em + 0.55em); }
+.blk.t-todo:focus-within > .subrow:not([hidden]) { display: block; }
+.subchip { font: 12px/1.4 var(--sans); color: var(--faint); background: none; border: 1px solid var(--line2); border-radius: 6px; padding: 1px 9px; cursor: pointer; transition: color 0.15s var(--ease), border-color 0.15s var(--ease); }
+.subchip:hover, .subchip:active { color: var(--fg); border-color: var(--accent); }

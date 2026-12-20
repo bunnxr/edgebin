@@ -142,7 +142,7 @@ export function mountNote(doc, editable) {
 
   // a to-do page you can edit: important flag + drag to reorder (js/todo-tools.js)
   const TODO = editable && isTodoSlug(S.slug)
-    ? attachTodoTools({ list, blocks, els, byId, idx, flushTimer: (id) => flushTimer(id), sendBlock, sendDel, prevId, renumber, changedSoon, place })
+    ? attachTodoTools({ list, blocks, els, byId, idx, flushTimer: (id) => flushTimer(id), read, insertAfter, focusBlock, sendBlock, sendDel, prevId, renumber, changedSoon, place })
     : null;
 
   // To-do pages: a line at the top to add a task without hunting for the end of the list, and a hint
@@ -219,6 +219,7 @@ export function mountNote(doc, editable) {
   ensureTail();
   renumber();
   if (TODO) for (const b of blocks.filter((x) => x.t === 'todo' && !String(x.x || '').trim())) removeBlock(b.id);
+  if (TODO) for (const b of blocks) if (b.t === 'todo' && (b.n || 0) > 1) { b.n = 1; els.get(b.id)?.style.setProperty('--ind', 1); sendBlock(b, prevId(b.id)); } // one level of sub-tasks only
 
   // ---- local edits -> room
   function read(b) {
@@ -580,7 +581,8 @@ export function mountNote(doc, editable) {
       if (e.key === 'Delete' && atEnd(txt)) { e.preventDefault(); onDelete(b); return; }
       if (e.key === 'Tab') {
         e.preventDefault();
-        if (LISTY.has(b.t)) indent(b, e.shiftKey ? -1 : 1);
+        if (TODO && b.t === 'todo') TODO.tab(b, e.shiftKey);
+        else if (LISTY.has(b.t)) indent(b, e.shiftKey ? -1 : 1);
         else if (!e.shiftKey) document.execCommand('insertText', false, '  ');
         return;
       }

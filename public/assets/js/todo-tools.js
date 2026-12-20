@@ -8,11 +8,12 @@
 // A task moves together with the indented sub-tasks under it.
 import { h } from './core.js';
 import { flip, reducedMotion } from './flip.js';
+import { newId } from '../doc.js';
 
 const LISTY = new Set(['li', 'ol', 'todo']);
 const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch { /* not on every device */ } };
 
-export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, sendBlock, sendDel, prevId, renumber, changedSoon, place }) {
+export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, sendBlock, sendDel, prevId, renumber, changedSoon, place, read, insertAfter, focusBlock }) {
   // a task and the indented lines right under it
   function family(b) {
     const out = [b];
@@ -206,8 +207,62 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
     el.classList.toggle('imp', !!b.i);
     const flag = h('button', { class: 'flag', type: 'button', tabindex: '-1', title: 'important (moves to the top) · alt+shift+f', 'aria-label': 'important', onclick: () => toggleImportant(byId.get(b.id) || b) });
     flag.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 21V4m0 0h12l-2 4 2 4H5"/></svg>';
-    el.append(flag);
+    el.append(flag, subRow(el, b));
   }
 
-  return { decorate, toggleImportant, moveTo, moveBy, family };
+  // ---- sub-tasks: one level only (a sub-task cannot have sub-tasks of its own)
+  const isEmpty = (b) => !String(b.x || '').trim();
+  function setLevel(b, n) {
+    flushTimer(b.id);
+    b.n = n;
+    els.get(b.id)?.style.setProperty('--ind', n);
+    sendBlock(b, prevId(b.id));
+    renumber();
+    changedSoon();
+  }
+  // Tab:  a task with text gets a new empty sub-task right under it (and the cursor goes there);
+  //       an empty task is nested under the task above.   Shift+Tab: a sub-task goes back to a main task.
+  function tab(b, back = false) {
+    read(b);
+    const n = b.n || 0;
+    if (back) { if (n > 0) setLevel(b, 0); return; }
+    if (n > 0) return; // already a sub-task: no deeper
+    if (isEmpty(b)) {
+      const above = blocks[idx(b.id) - 1];
+      if (above && above.t === 'todo') setLevel(b, 1);
+      return;
+    }
+    const fam = family(b);
+    const nb = { id: newId(), t: 'todo', c: false, n: 1, x: '' };
+    flip(list, () => insertAfter(nb, fam[fam.length - 1].id));
+    focusBlock(nb.id, 0);
+    changedSoon();
+  }
+
+  // the small grey button under the task you are in (shown by CSS while it has the cursor)
+  function chipFor(b) {
+    read(b);
+    if ((b.n || 0) > 0) return ['← Make main task', true];
+    if (isEmpty(b)) { const above = blocks[idx(b.id) - 1]; return above && above.t === 'todo' ? ['→ Make sub-task of the one above', false] : null; }
+    return ['+ Add sub-task', false];
+  }
+  function subRow(el, b) {
+    const btn = h('button', { class: 'subchip', type: 'button', tabindex: '-1' });
+    const row = h('div', { class: 'subrow', hidden: true }, btn);
+    btn.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the cursor (and the phone keyboard) where it is
+    btn.addEventListener('click', () => { const x = byId.get(b.id) || b; tab(x, (x.n || 0) > 0); refresh(el); });
+    return row;
+  }
+  function refresh(el) {
+    const b = byId.get(el?.dataset.id);
+    const row = el?.querySelector(':scope > .subrow');
+    if (!b || !row || b.t !== 'todo') return;
+    const c = chipFor(b);
+    row.hidden = !c;
+    if (c) row.firstChild.textContent = c[0];
+  }
+  list.addEventListener('focusin', (e) => refresh(e.target.closest?.('.blk.t-todo')));
+  list.addEventListener('input', (e) => refresh(e.target.closest?.('.blk.t-todo')));
+
+  return { decorate, toggleImportant, moveTo, moveBy, family, tab, refresh };
 }
