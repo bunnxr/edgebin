@@ -73,6 +73,8 @@ export function svg(name) {
   return s;
 }
 
+// to-do pages: any page with "todo" in its name (history, important flag, drag to reorder)
+export const isTodoSlug = (slug) => /todo/i.test(slug || '');
 export const enc = (slug) => slug.split('/').map(encodeURIComponent).join('/');
 export const isMd = (l) => !l || l === 'md' || l === 'markdown' || l === 'note';
 export const fmtSize = (n) => (n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB');

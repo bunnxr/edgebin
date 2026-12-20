@@ -2,7 +2,8 @@
 import { moveCaret } from './smoothcaret.js';
 import { attachMultiSelect } from './note-select.js';
 import * as DOC from '../doc.js';
-import { $, canUpload, copy, fmtSize, h, toast, uploadCap } from './core.js';
+import { $, S, canUpload, copy, fmtSize, h, isTodoSlug, toast, uploadCap } from './core.js';
+import { attachTodoTools } from './todo-tools.js';
 import { detectLang, hlName, langLabel, loadHljs } from './lang.js';
 import { PLAIN, atEnd, atStart, caretOffset, inlineHtml, insertText, onFirstLine, onLastLine, preText, safeSrc, setCaret, toInline } from './caret.js';
 import { filePick } from './layout.js';
@@ -65,6 +66,8 @@ export function mountNote(doc, editable) {
         cb.checked = !!b.c;
         cb.disabled = !editable;
         el.append(cb, textEl(b));
+        if (TODO) TODO.decorate(el, b);
+        else if (b.i) el.classList.add('imp');
         break;
       }
       case 'li': el.append(h('span', { class: 'bul', 'aria-hidden': 'true' }), textEl(b)); break;
@@ -134,6 +137,11 @@ export function mountNote(doc, editable) {
     else if (afterId === null || afterId === undefined) list.prepend(el);
     else list.append(el);
   }
+
+  // a to-do page you can edit: important flag + drag to reorder (js/todo-tools.js)
+  const TODO = editable && isTodoSlug(S.slug)
+    ? attachTodoTools({ list, blocks, els, byId, idx, commit, sendBlock, sendDel, prevId, renumber, changedSoon, place })
+    : null;
 
   for (const b of blocks) {
     const el = make(b);
@@ -829,6 +837,7 @@ export function mountNote(doc, editable) {
       t.classList.toggle('is-empty', !t.textContent);
       setCaret(t, off);
       el.classList.toggle('done', !!cur.c);
+      el.classList.toggle('imp', !!cur.i);
       const cb = el.querySelector('input[type=checkbox]');
       if (cb) cb.checked = !!cur.c;
       el.style.setProperty('--ind', cur.n || 0);

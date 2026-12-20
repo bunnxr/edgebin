@@ -1,5 +1,6 @@
 // To-do pages: the 3 AM IST cutoff and which ticked items are due (src/todo.js).
 import assert from 'node:assert/strict';
+import { parseNote, serializeNote, cleanBlock } from '../public/assets/doc.js';
 import { isTodo, lastCutoff, nextCutoff, trackChecked, dueItems } from '../src/todo.js';
 
 const t = (name, fn) => { fn(); console.log('  ✓ ' + name); };
@@ -33,5 +34,12 @@ t('ticked items stay for the rest of the day, then are due after 3 AM IST', () =
   assert.deepEqual(due.map((i) => i.id), ['a']); // d was ticked after the cutoff, so it stays
   assert.equal(due[0].done, ticked);
   assert.equal(due[0].x, 'one');
+});
+t('an important task is written "!! " before its text and reads back the same', () => {
+  const md = '- [ ] !! pay rent\n- [x] plain\n- [ ] !!not a flag';
+  const b = parseNote(md);
+  assert.deepEqual(b.map((x) => !!x.i), [true, false, false]);
+  assert.equal(b[0].x, 'pay rent');
+  assert.equal(serializeNote(b.map(cleanBlock)).trim(), md);
 });
 console.log('all todo checks passed');

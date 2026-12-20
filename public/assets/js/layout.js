@@ -1,11 +1,11 @@
 // The page skeleton: header (brand + icons), main view, status bar, file picker. updateBrand() sets the title.
-import { $, S, h, svg } from './core.js';
+import { $, S, h, isTodoSlug, svg } from './core.js';
 import { go } from './nav.js';
 import { startEdit } from './popups.js';
 import { uploadFiles } from './images.js';
 import { TERM } from './terminal.js';
 import { PAL } from './palette.js';
-import { isTodoSlug, openTasks } from './tasks.js';
+import { openTasks } from './tasks.js';
 
 export const app = $('#app');
 export const view = h('main', { id: 'view' });

@@ -1,11 +1,9 @@
 // The task history of a to-do page (any page with "todo" in its name): the ticked items that were
 // taken off the page at 3 AM India time, grouped by the day they were finished. Opened by the
 // history button in the header, which only shows on to-do pages.
-import { S, api, enc, h } from './core.js';
+import { S, api, enc, h, isTodoSlug } from './core.js';
 import { unescInline } from '../doc.js';
 import { modal } from './popups.js';
-
-export const isTodoSlug = (slug) => /todo/i.test(slug || '');
 
 const IST = 5.5 * 3_600_000; // India is UTC+5:30, all year
 const CUT_H = 3; // the day turns over at 3 AM, so a task ticked at 1 AM still belongs to the day before

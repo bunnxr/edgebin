@@ -17,6 +17,7 @@ export const MODULES = [
   'js/code.js',
   'js/popups.js',
   'js/tasks.js',
+  'js/todo-tools.js',
   'js/images.js',
   'js/status.js',
   'js/terminal.js',

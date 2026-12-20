@@ -5,7 +5,7 @@
 // A note block:  { id, t, x?, c?, n?, l?, s?, a? }
 //   t  p | h1 | h2 | h3 | quote | li | ol | todo | code | img | hr | raw
 //   x  inline markdown (text blocks), source (code / raw)
-//   c  checked (todo) · n indent 0-6 (li / ol / todo) · l language (code) · s src / a alt (img)
+//   c  checked (todo) · i important (todo, written "!! " before the text) · n indent 0-6 (li / ol / todo) · l language (code) · s src / a alt (img)
 
 export const isNoteLang = (l) => !l || l === 'md' || l === 'note';
 
@@ -30,7 +30,7 @@ export function cleanBlock(b) {
     o.s = String(b.s ?? '').slice(0, 2048);
     o.a = String(b.a ?? '').slice(0, 300);
   } else if (t !== 'hr') o.x = String(b.x ?? '').slice(0, 400000);
-  if (t === 'todo') o.c = !!b.c;
+  if (t === 'todo') { o.c = !!b.c; if (b.i) o.i = true; }
   if (LISTY.has(t)) o.n = Math.max(0, Math.min(6, Number(b.n) | 0));
   if (t === 'code') o.l = String(b.l ?? '').replace(/[^\w+#.-]/g, '').slice(0, 24);
   return o;
@@ -108,7 +108,7 @@ export function parseNote(md) {
     }
     if (RE.hr.test(line)) { push({ t: 'hr' }); i++; continue; }
     if ((m = line.match(RE.img))) { push({ t: 'img', a: m[1], s: m[2] }); i++; continue; }
-    if ((m = line.match(RE.todo))) { push({ t: 'todo', n: indentOf(m[1]), c: m[2] !== ' ', x: m[3] || '' }); i++; continue; }
+    if ((m = line.match(RE.todo))) { { const imp = /^!!(\s|$)/.test(m[3] || ''); push({ t: 'todo', n: indentOf(m[1]), c: m[2] !== ' ', ...(imp ? { i: true } : {}), x: imp ? (m[3] || '').replace(/^!!\s?/, '') : m[3] || '' }); } i++; continue; }
     if ((m = line.match(RE.li))) { push({ t: 'li', n: indentOf(m[1]), x: m[2] }); i++; continue; }
     if ((m = line.match(RE.ol))) { push({ t: 'ol', n: indentOf(m[1]), x: m[2] }); i++; continue; }
     if ((m = line.match(RE.quote))) { push({ t: 'quote', x: m[1] }); i++; continue; }
@@ -140,7 +140,7 @@ function blockMd(b, num) {
     case 'quote': return '> ' + oneLine(b.x);
     case 'li': return pre + '- ' + oneLine(b.x);
     case 'ol': return pre + num + '. ' + oneLine(b.x);
-    case 'todo': return pre + '- [' + (b.c ? 'x' : ' ') + '] ' + oneLine(b.x);
+    case 'todo': return pre + '- [' + (b.c ? 'x' : ' ') + '] ' + (b.i ? '!! ' : '') + oneLine(b.x);
     case 'code': {
       const x = String(b.x ?? '');
       const runs = x.match(/`{3,}/g) || [];
