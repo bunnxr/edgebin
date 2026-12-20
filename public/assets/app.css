@@ -1134,3 +1134,10 @@ a { transition-property: color, text-decoration-color; }
 /* the accent bar before the site name */
 .brand::before { content: ''; flex: none; width: 4px; height: 20px; border-radius: 1px; background: var(--accent); }
 @media (max-width: 640px) { .brand::before { height: 18px; } }
+
+/* ---------------------------------------------------------------- pinned window (see the `pin` command)
+   The page is shown inside a small always-on-top window: no header, no status bar, tight padding. */
+html.pin .top, html.pin .status, html.pin .pagehead .actions { display: none; }
+html.pin #app { padding-bottom: 0; }
+html.pin main { padding: 10px 14px 40px; max-width: none; }
+html.pin .pagehead { margin-top: 4px; }

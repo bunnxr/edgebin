@@ -232,3 +232,26 @@ cmd('clear cls', { desc: 'clear the terminal', run: () => { const o = document.q
 cmd('date', { desc: 'print the date', prints: true, run: (_, io) => io.out(new Date().toString()) });
 cmd('echo', { usage: '<text>', desc: 'print text', prints: true, run: (a, io) => io.out(a.join(' ')) });
 cmd('exit', { desc: 'close the terminal', run: () => TERM.close() });
+
+// pin: keep a page on top of every other window, like a sticky note. Chrome / Edge give us a small
+// always-on-top window (Document Picture-in-Picture); it shows the page, compact, live-edited as normal.
+cmd('pin sticky', {
+  usage: '[page]', desc: 'keep a page on top of other windows (sticky note)', pal: true,
+  async run(args) {
+    const r = resolve(args[0]);
+    const src = urlFor(r.slug, r.rev) + '?pin';
+    const frame = h('iframe', { src, style: 'border:0;width:100%;height:100%;display:block;background:transparent' });
+    if (window.documentPictureInPicture) {
+      try {
+        const win = await window.documentPictureInPicture.requestWindow({ width: 340, height: 460 });
+        win.document.title = r.slug === 'index' ? S.site : r.slug;
+        win.document.body.style.cssText = 'margin:0;height:100vh;overflow:hidden';
+        win.document.body.append(frame);
+        return;
+      } catch (e) { /* fall through to a plain pop-up */ }
+    }
+    const w = window.open(src, 'eb-pin', 'popup,width=340,height=460');
+    if (!w) TERM.print('pin: pop-ups are blocked, or this browser has no always-on-top window (use Chrome or Edge)', 'err');
+    else w.name = 'eb-pin';
+  },
+});

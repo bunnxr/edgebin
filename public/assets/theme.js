@@ -1,1 +1,2 @@
+try{var d=document.documentElement;if(window.name==="eb-pin"||/[?&]pin(&|$)/.test(location.search))d.classList.add("pin")}catch(e){}
 try{var d=document.documentElement,L=localStorage,t=L.getItem('eb.theme'),g={};if(t)d.dataset.theme=t;try{g=JSON.parse(L.getItem('eb.gset')||'{}')||{}}catch(e){}var f=L.getItem('eb.set.font')||g.font;if(f&&f!=="default")d.dataset.font=f;var w=L.getItem("eb.set.width");if(w)d.style.setProperty("--page-w",w==="full"?"100%":w+"px")}catch(e){}

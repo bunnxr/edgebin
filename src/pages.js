@@ -111,8 +111,8 @@ export async function html(env, url, c, state, status, { page: p, request, priva
   if (map) scriptSrc += ` 'sha256-${await sha256b64(map[1])}'`;
   const headers = {
     'content-type': 'text/html; charset=utf-8',
-    'content-security-policy': `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' ${url.origin.replace(/^http/, 'ws')}; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
-    'x-frame-options': 'DENY',
+    'content-security-policy': `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' ${url.origin.replace(/^http/, 'ws')}; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'`,
+    'x-frame-options': 'SAMEORIGIN',
     'cache-control': priv || !cacheable ? 'no-store' : cacheControl(p, false),
   };
   if (etag && cacheable) headers.etag = etag;

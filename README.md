@@ -65,6 +65,7 @@ built for people who live in a terminal.
 - **A real terminal** (press `` ` ``) with `ls`, `cd`, `cat`, `edit`, `mv`, `cp`, `rm`, `grep`,
   `history`, `diff`, `restore`, `set`, `detect`, `preview`, `who`, `login` and more. It has tab
   completion and history.
+- **Installs as an app, with sticky notes.** In Edge or Chrome, use *Install bunnxr notes* (address bar, or menu → Apps). It then has its own window and Start-menu entry, plus a **To-do** jump-list shortcut (the page `/todo`). Run `pin` (or `pin todo`, or pick *pin* in the palette) to keep a page on top of every other window in a small compact window; it stays live-edited.
 - **Pastebin features**: random short ids, syntax highlighting for about 30 languages, raw view,
   download, line links (`#L3-L5`), expiry (10m to 30d), burn after read, public, common or
   private pages, 25 revisions per page with diff and restore, full-text grep and a JSON export.
