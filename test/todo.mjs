@@ -1,0 +1,37 @@
+// To-do pages: the 3 AM IST cutoff and which ticked items are due (src/todo.js).
+import assert from 'node:assert/strict';
+import { isTodo, lastCutoff, nextCutoff, trackChecked, dueItems } from '../src/todo.js';
+
+const t = (name, fn) => { fn(); console.log('  ✓ ' + name); };
+const utc = (s) => Date.parse(s);
+console.log('todo');
+
+t('pages with todo in the name are to-do pages', () => {
+  assert.ok(isTodo('todo') && isTodo('notes/Todo-work') && isTodo('my-todos'));
+  assert.ok(!isTodo('index') && !isTodo('notes/linux'));
+});
+t('the day turns over at 3:00 AM IST = 21:30 UTC', () => {
+  assert.equal(lastCutoff(utc('2026-12-20T21:31:00Z')), utc('2026-12-20T21:30:00Z')); // 3:01 AM IST on the 21st
+  assert.equal(lastCutoff(utc('2026-12-20T21:29:00Z')), utc('2026-12-19T21:30:00Z')); // 2:59 AM IST on the 21st
+  assert.equal(nextCutoff(utc('2026-12-20T10:00:00Z')), utc('2026-12-20T21:30:00Z'));
+});
+const blocks = [{ id: 'a', t: 'todo', c: true, x: 'one' }, { id: 'b', t: 'todo', c: false, x: 'two' }, { id: 'c', t: 'p', x: 'note' }, { id: 'd', t: 'todo', c: true, x: 'three', n: 1 }];
+t('a tick is timed when first seen, and forgotten when unticked', () => {
+  const chk = {};
+  assert.ok(trackChecked(blocks, chk, 1000));
+  assert.deepEqual(chk, { a: 1000, d: 1000 });
+  assert.ok(!trackChecked(blocks, chk, 2000)); // unchanged
+  assert.equal(chk.a, 1000);
+  trackChecked([{ ...blocks[0], c: false }, blocks[3]], chk, 3000);
+  assert.deepEqual(Object.keys(chk), ['d']);
+});
+t('ticked items stay for the rest of the day, then are due after 3 AM IST', () => {
+  const ticked = utc('2026-12-20T15:00:00Z'); // 8:30 PM IST
+  const chk = { a: ticked, d: utc('2026-12-20T22:00:00Z') }; // d: 3:30 AM IST next day
+  assert.deepEqual(dueItems(blocks, chk, utc('2026-12-20T21:00:00Z')), []); // 2:30 AM IST: still today
+  const due = dueItems(blocks, chk, utc('2026-12-20T21:40:00Z')); // 3:10 AM IST
+  assert.deepEqual(due.map((i) => i.id), ['a']); // d was ticked after the cutoff, so it stays
+  assert.equal(due[0].done, ticked);
+  assert.equal(due[0].x, 'one');
+});
+console.log('all todo checks passed');

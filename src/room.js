@@ -16,6 +16,7 @@ import { serializeNote } from '../public/assets/doc.js';
 import { liveMethods, fromPage } from './room-live.js';
 import { applyEdit, diffBlocks } from './edit.js';
 import { imageFiles } from './images.js';
+import { isTodo, trackChecked, dueItems, lastCutoff, nextCutoff, HISTORY_MAX } from './todo.js';
 
 const SAVE_MS = 1000; // a change reaches storage this long after typing
 const DIR_MS = 10_000; // max rate of page-list / search updates while typing
@@ -101,6 +102,7 @@ export class Room {
           await this.ctx.storage.put('doc', d); // block ids must survive hibernation
         }
         this.doc = d;
+        await this.sweep(d).catch((e) => console.error('todo sweep', e));
         return d;
       } finally {
         this.loading = null;
@@ -131,6 +133,10 @@ export class Room {
     const d = this.doc;
     if (!d) return null;
     const run = (async () => {
+      if (isTodo(d.slug) && d.kind === 'note') {
+        this.chk ||= (await this.ctx.storage.get('chk')) || {};
+        if (trackChecked(d.blocks, this.chk, Date.now())) await this.ctx.storage.put('chk', this.chk);
+      }
       await this.ctx.storage.put('doc', d);
       if (!d.dirty && !checkpoint) {
         if (forceDir && this.dirStale && d.meta) await this.pushDir(d.slug, d.meta, textOf(d), true);
@@ -163,6 +169,37 @@ export class Room {
     } finally {
       this.flushing = null;
     }
+  }
+
+  // ---------------------------------------------------------------- to-do pages (src/todo.js)
+  // Move the ticked items from before the last 3 AM IST into the task history. Safe to call often.
+  async sweep(d) {
+    if (!isTodo(d.slug) || d.kind !== 'note' || !d.exists) return;
+    const now = Date.now();
+    const cut = lastCutoff(now);
+    this.chk ||= (await this.ctx.storage.get('chk')) || {};
+    if (trackChecked(d.blocks, this.chk, now)) await this.ctx.storage.put('chk', this.chk);
+    await this.armAlarm(nextCutoff(now) + 2000);
+    if (this.sweptAt >= cut) return;
+    const items = dueItems(d.blocks, this.chk, now);
+    this.sweptAt = cut;
+    if (!items.length) return;
+    const hist = (await this.ctx.storage.get('tdone')) || [];
+    hist.push(...items.map(({ x, n, done }) => ({ x, n, done })));
+    await this.ctx.storage.put('tdone', hist.slice(-HISTORY_MAX));
+    const gone = new Set(items.map((i) => i.id));
+    d.blocks = d.blocks.filter((b) => !gone.has(b.id));
+    for (const id of gone) { delete this.chk[id]; this.broadcast({ t: 'bdel', id, cid: 'todo' }); }
+    await this.ctx.storage.put('chk', this.chk);
+    this.touch('todo');
+  }
+
+  // The task history, newest first.
+  async tasks(slug) {
+    const p = await this.readPage(slug);
+    if (p && isTodo(slug)) await this.sweep(await this.load(slug));
+    const hist = (await this.ctx.storage.get('tdone')) || [];
+    return { tasks: hist.slice().reverse() };
   }
 
   // anything typed but not yet saved goes to storage first
@@ -198,6 +235,7 @@ export class Room {
     const d = await this.current();
     if (!d) return;
     this.doc = d;
+    await this.sweep(d).catch((e) => console.error('todo sweep', e));
     try {
       await this.flush({ forceDir: true });
       if (d.meta && d.exists) await this.pushDir(d.slug, d.meta, textOf(d), true);
@@ -246,6 +284,7 @@ export class Room {
           switch (url.pathname) {
             case '/read': return json({ page: null, denied: true });
             case '/history': return json({ history: null });
+            case '/tasks': return json({ tasks: [] });
             case '/dump': return json({ data: null });
             case '/delete': return json({ existed: false });
             case '/edit': return json({ error: `no such page: ${slug}` }, 404);
@@ -258,6 +297,7 @@ export class Room {
         case '/write': return json(await this.write(slug, body));
         case '/edit': return json(await this.edit(slug, body));
         case '/history': await this.settle(); return json({ history: await store.history(this.pages, slug) });
+        case '/tasks': return json(await this.tasks(slug));
         case '/delete': return json(await this.destroy(slug, body.reason || 'deleted', body.to));
         case '/dump': await this.settle(); await this.readPage(slug); return json({ data: await store.dump(this.pages, slug) });
         case '/load': return json(await this.loadData(slug, body));
@@ -273,6 +313,7 @@ export class Room {
   async read(slug, { rev = null, guest = false }) {
     await this.settle();
     await this.readPage(slug);
+    if (rev == null && isTodo(slug) && this.doc) await this.sweep(this.doc).catch(() => {});
     const p = await store.read(this.pages, slug, rev, cfg(this.env));
     if (!p) return { page: null };
     if (p.meta.b && guest && p.current && p.meta.v !== 'private') {

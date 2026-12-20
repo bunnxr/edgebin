@@ -16,6 +16,7 @@ export const MODULES = [
   'js/note-select.js',
   'js/code.js',
   'js/popups.js',
+  'js/tasks.js',
   'js/images.js',
   'js/status.js',
   'js/terminal.js',

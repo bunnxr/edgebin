@@ -8,7 +8,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "tail": "wrangler tail",
-    "test": "node test/ot.mjs && node test/smoke.mjs && node test/mcp.mjs && node test/private.mjs && node test/images.mjs",
+    "test": "node test/ot.mjs && node test/smoke.mjs && node test/mcp.mjs && node test/private.mjs && node test/images.mjs && node test/todo.mjs",
     "preview:mock": "node test/serve.mjs",
     "vendor:hljs": "mkdir -p public/assets/vendor && curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js -o public/assets/vendor/highlight.min.js && echo 'now set HLJS_URL=/assets/vendor/highlight.min.js in the dashboard'",
     "test:live": "node test/live.mjs"

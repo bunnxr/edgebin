@@ -1143,3 +1143,14 @@ html.pin main { padding: 10px 14px 40px; max-width: none; }
 html.pin .pagehead { margin-top: 4px; }
 html.pin, html.pin * { scrollbar-width: none; }
 html.pin ::-webkit-scrollbar { display: none; }
+
+/* ---------------------------------------------------------------- task history (to-do pages) */
+.tasks-sum { font: 12.5px var(--mono); color: var(--muted); margin-bottom: 14px; }
+.tasks-day { margin-bottom: 16px; }
+.tasks-dh { display: flex; justify-content: space-between; font: 600 13px var(--mono); color: var(--fg-strong); padding-bottom: 5px; border-bottom: 1px solid var(--line2); margin-bottom: 4px; }
+.tasks-dh .dim { font-weight: 400; }
+.tasks-it { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+.tasks-ck { color: var(--green); flex: none; }
+.tasks-x { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
+.tasks-at { flex: none; font: 11.5px var(--mono); font-variant-numeric: tabular-nums; }
+.tasks-note { font: 11.5px var(--mono); margin-top: 6px; }

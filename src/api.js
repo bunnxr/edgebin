@@ -75,6 +75,14 @@ export async function api(request, env, ctx, url, route) {
     return json(h);
   }
 
+  // a to-do page's list of finished tasks (kept when ticked items leave the page at 3 AM IST)
+  if (route.startsWith('tasks/') && m === 'GET') {
+    const slug = normSlug(route.slice(6));
+    if (!slug) return err(400, 'invalid page name');
+    const r = await roomCall(env, slug, 'tasks', { as: user });
+    return json({ slug, tasks: r.tasks || [] });
+  }
+
   if ((route === 'move' || route === 'copy') && m === 'POST') {
     requireAuth(authed);
     const body = await request.json().catch(() => ({}));
