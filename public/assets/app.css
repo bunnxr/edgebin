@@ -23,26 +23,40 @@
   --shadow: none;
 }
 [data-theme='light'] {
-  --bg: #fbfbfa;
-  --bg2: #f3f3f1;
-  --panel: #ffffff;
-  --panel2: #f1f2f4;
-  --line: #e3e4e8;
-  --line2: #cfd2d9;
-  --fg: #2b2f38;
-  --fg-strong: #0f1115;
-  --muted: #6b7280;
-  --faint: #a3a8b3;
-  --accent: #3d63d8;
-  --link: #3457c4;
-  --green: #3f7d20;
-  --yellow: #9a6700;
-  --red: #c4314b;
-  --purple: #7c4dcc;
-  --cyan: #0b7a99;
-  --orange: #b35a00;
-  --sel: rgba(61, 99, 216, 0.12);
-  --shadow: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 20px 60px rgba(0, 0, 0, 0.14);
+  /* "Paper": warm cream sheet, ink-brown text, rust accent, like a printed page */
+  --bg: #f5efe3;
+  --bg2: #efe7d6;
+  --panel: #ebe3d2;
+  --panel2: #e3d9c4;
+  --line: #ddd2bc;
+  --line2: #c9bb9f;
+  --fg: #2b2620;
+  --fg-strong: #17130e;
+  --muted: #6e6353;
+  --faint: #9d917b;
+  --accent: #a8421f;
+  --link: #8f3516;
+  --green: #46702c;
+  --yellow: #8a6200;
+  --red: #b02f2f;
+  --purple: #7a4a8c;
+  --cyan: #1f6f7a;
+  --orange: #a85a12;
+  --sel: rgba(168, 66, 31, 0.15);
+  --shadow: 0 0 0 1px rgba(60, 40, 10, 0.06), 0 20px 60px rgba(60, 40, 10, 0.16);
+}
+
+/* OLED black: the dark theme on pure black (unlit pixels), with panels a hair lighter so edges still show */
+[data-theme='oled'] {
+  --bg: #000000;
+  --bg2: #0a0a0a;
+  --panel: #0c0c0c;
+  --panel2: #1a1a1a;
+  --line: #222222;
+  --line2: #333333;
+  --fg: #f7f7f7;
+  --muted: #bdbdbd;
+  --faint: #8a8a8a;
 }
 
 * { box-sizing: border-box; }
@@ -733,17 +747,18 @@ input[type='checkbox']:checked {
 
 /* ---------------------------------------------------------------- code colours (highlight.js tokens)
    One palette for every kind of code: dark and light each have their own, tuned for the page background. */
-:root, [data-theme='dark'] {
+:root, [data-theme='dark'], [data-theme='oled'] {
   --c-fg: #f5f6fa; --c-comment: #8591b0; --c-punct: #c3c9dc; --c-op: #8fd3ea;
   --c-kw: #c39be8; --c-str: #a6cf7c; --c-num: #e8a56f; --c-fn: #7fa6ec; --c-type: #5fc8d8;
   --c-prop: #7fd6c2; --c-tag: #ec7f8e; --c-var: #e8cb8a; --c-builtin: #84c7e6; --c-meta: #dcb56a;
   --c-regex: #9fe3da; --c-esc: #e8b378; --c-add: #9fd27a; --c-del: #ec8a9c; --c-const: #e8a56f;
 }
 [data-theme='light'] {
-  --c-fg: #000000; --c-comment: #5a6577; --c-punct: #343c48; --c-op: #0070a8;
-  --c-kw: #7a1fe0; --c-str: #0b7a25; --c-num: #c24a00; --c-fn: #0f46d6; --c-type: #00708a;
-  --c-prop: #00756a; --c-tag: #d3153a; --c-var: #8a5200; --c-builtin: #005fb0; --c-meta: #946000;
-  --c-regex: #07665a; --c-esc: #c24a00; --c-add: #0b7a25; --c-del: #d3153a; --c-const: #c24a00;
+  /* ink on paper: rust, forest green and navy */
+  --c-fg: #1f1a14; --c-comment: #7a6e5c; --c-punct: #5a5044; --c-op: #6b5a3e;
+  --c-kw: #a3381a; --c-str: #3d6b27; --c-num: #a15c00; --c-fn: #1f3f7a; --c-type: #0f5f6b;
+  --c-prop: #2f5d8a; --c-tag: #a8321f; --c-var: #6b4a1a; --c-builtin: #2a5a8c; --c-meta: #8a6a1c;
+  --c-regex: #2f6b57; --c-esc: #a15c00; --c-add: #3d6b27; --c-del: #a8321f; --c-const: #a15c00;
 }
 .hljs { color: var(--c-fg); }
 .hljs-comment, .hljs-quote { color: var(--c-comment); font-style: italic; }
@@ -1123,6 +1138,7 @@ main { animation: fadein 0.18s var(--ease); }
    Light text on dark looks heavier than it is, so note text is a touch lighter and more open in the
    dark theme. Lines are a little longer-spaced and paragraphs a little wider apart. */
 :root:not([data-theme='light']) { --read-weight: 380; --raise: #2b2b2b; }
+:root[data-theme='oled'] { --raise: #121212; }
 .note, .prose { font-weight: var(--read-weight); line-height: 1.75; letter-spacing: 0.003em; }
 .note .blk .txt b, .note .blk .txt strong, .prose b, .prose strong { font-weight: 600; }
 .blk.t-p { margin-top: 0.5em; margin-bottom: 0.5em; }

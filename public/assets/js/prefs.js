@@ -1,4 +1,4 @@
-// Display preferences — the terminal commands `caret` and `font`: the caret style and the site font.
+// Display preferences — the terminal commands `caret`, `font` and `theme`: the caret style, the site font and the colour theme.
 // Each can be set for just this browser (localStorage) or for everyone (saved on the server via
 // /api/settings, logged-in users only). A choice for this browser wins over the site-wide one.
 
@@ -22,25 +22,38 @@ export const FONTS = [
   ['roboto-mono', 'Roboto Mono', 'monospace'],
   ['open-sans', 'Open Sans', 'sans-serif'],
 ];
-const LISTS = { caret: CARETS, font: FONTS };
-const DEFAULTS = { caret: 'smooth', font: 'default' };
-const NAMES = { caret: 'caret', font: 'font' };
+// Colour themes. To add one: add a line here (and its id to ALLOWED.theme in src/settings.js), then a
+// [data-theme='<id>'] block in app.css with the variables (and the --c-* code colours). 'bar' is the browser's
+// address-bar colour on phones and in the installed window (should equal the theme's --bg).
+export const THEMES = [
+  ['dark', 'Dark', 'neutral dark grey, the default', '#242424'],
+  ['light', 'Paper', 'warm cream paper, ink-brown text, rust accent', '#f5efe3'],
+  ['oled', 'OLED black', 'pure black, saves battery on OLED screens', '#000000'],
+];
+const LISTS = { caret: CARETS, font: FONTS, theme: THEMES };
+const DEFAULTS = { caret: 'smooth', font: 'default', theme: 'dark' };
+const NAMES = { caret: 'caret', font: 'font', theme: 'theme' };
 
 let global = {};
 try { global = JSON.parse(LS.get('gset', '{}')) || {}; } catch {}
 
 const valid = (k, v) => LISTS[k].some(([x]) => x === v);
-export const pref = (k) => [LS.get('set.' + k), global[k], DEFAULTS[k]].find((v) => v && valid(k, v));
+// (the theme used to be saved as plain 'theme'; that old choice still counts as this browser's)
+export const pref = (k) => [LS.get('set.' + k), k === 'theme' ? LS.get('theme') : '', global[k], DEFAULTS[k]].find((v) => v && valid(k, v));
 const labelOf = (k, v) => LISTS[k].find(([x]) => x === v)?.[1] || v;
 
 function show(k, v) {
-  if (k === 'font') {
+  if (k === 'theme') {
+    document.documentElement.dataset.theme = v;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES.find(([x]) => x === v)?.[3] || '#242424');
+  } else if (k === 'font') {
     if (v === 'default') delete document.documentElement.dataset.font;
     else document.documentElement.dataset.font = v;
   } else setCaretStyle(v);
 }
 
 export function applyPrefs() {
+  show('theme', pref('theme'));
   show('font', pref('font'));
   show('caret', pref('caret'));
 }
@@ -60,6 +73,7 @@ async function save(k, v, everyone, io) {
   const label = labelOf(k, v);
   if (!everyone) {
     LS.set('set.' + k, v);
+    if (k === 'theme') LS.set('theme', null);
     applyPrefs();
     return io.ok(`${NAMES[k]}: ${label} (this browser)`);
   }
@@ -72,6 +86,7 @@ async function save(k, v, everyone, io) {
     global = r.settings || {};
     LS.set('gset', JSON.stringify(global));
     LS.set('set.' + k, null); // so the new site-wide choice shows here too
+    if (k === 'theme') LS.set('theme', null);
     applyPrefs();
     io.ok(`${NAMES[k]}: ${label} (everyone)`);
   } catch (e) {
@@ -95,7 +110,7 @@ function askScope(k, v, io) {
 
 function listChoices(k, io) {
   const cur = pref(k);
-  const local = LS.get('set.' + k);
+  const local = LS.get('set.' + k) || (k === 'theme' ? LS.get('theme') : '');
   io.out([h('span', { class: 'acc' }, NAMES[k] + 's'), h('span', { class: 'dim' }, `  (now: ${labelOf(k, cur)}${local ? ', this browser' : ''})`)]);
   LISTS[k].forEach(([v, label, desc], i) => {
     const tags = [v === cur ? 'current' : '', v === global[k] ? 'everyone' : ''].filter(Boolean).join(', ');
@@ -114,6 +129,7 @@ async function runSetting(k, args, io) {
   const scope = flags.some((f) => /^-(g|-global|-everyone)$/.test(f)) ? 'everyone' : flags.some((f) => /^-(l|-local)$/.test(f)) ? 'local' : null;
   if (arg === 'reset') {
     LS.set('set.' + k, null);
+    if (k === 'theme') LS.set('theme', null);
     applyPrefs();
     return io.ok(`${NAMES[k]}: following the site-wide choice (${labelOf(k, pref(k))})`);
   }
@@ -139,6 +155,11 @@ cmd('caret', {
   usage: '[style] [-l|-g]', prints: true,
   desc: 'change the caret: smooth line, terminal block, underline, line, browser',
   run: (args, io) => runSetting('caret', args, io),
+});
+cmd('theme themes', {
+  usage: '[name] [-l|-g]', prints: true, pal: true,
+  desc: 'change the colour theme: Dark, Paper (light), OLED black',
+  run: (args, io) => runSetting('theme', args, io),
 });
 cmd('font fonts', {
   usage: '[name] [-l|-g]', prints: true,

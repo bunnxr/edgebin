@@ -441,7 +441,7 @@ assets/sw.js          the service worker (offline + instant start), served at /s
 src/links.js          custom links for pages (bunnxr.com/xyz) through the shortener Worker
 src/todo.js           to-do pages: the day's cutoff in any time zone, which ticked tasks are due
 assets/js/smoothcaret.js the animated caret (smooth / block / underline / line / browser)
-assets/js/prefs.js    Change Caret / Change Fonts, this browser vs everyone
+assets/js/prefs.js    caret / font / theme settings (THEMES list), this browser vs everyone
 assets/fonts/         self-hosted site fonts + fonts.css
 ```
 

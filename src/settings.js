@@ -1,10 +1,11 @@
-// Site-wide display settings ("Change Caret", "Change Fonts" → "Everyone"), kept in the directory.
+// Site-wide display settings ("caret", "font", "theme" → "Everyone"), kept in the directory.
 // Only known values are accepted; the browser maps them to styles (public/assets/js/prefs.js).
 
 import { validTz } from './todo.js';
 
 export const ALLOWED = {
   caret: ['smooth', 'block', 'underline', 'line', 'native'],
+  theme: ['dark', 'light', 'oled'],
   font: ['default', 'inconsolata', 'source-code-pro', 'ubuntu-mono', 'roboto-mono', 'open-sans'],
 };
 

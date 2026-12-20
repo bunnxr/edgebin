@@ -208,15 +208,6 @@ cmd('who', {
     for (const p of LIVE.st.peers) io.out([h('span', { style: `color:${p.color}` }, '● ' + pad(p.name, 14)), h('span', { class: 'dim' }, p.cid === LIVE.st.me?.cid ? 'you' : p.edit ? 'editing' : 'viewing')]);
   },
 });
-cmd('theme', {
-  usage: '[dark|light]', desc: 'switch colour theme', pal: true,
-  run(args) {
-    const cur = document.documentElement.dataset.theme || 'dark';
-    const t = args[0] || (cur === 'dark' ? 'light' : 'dark');
-    document.documentElement.dataset.theme = t;
-    LS.set('theme', t);
-  },
-});
 cmd('wrap', {
   desc: 'toggle line wrap for code', pal: true,
   run() {
