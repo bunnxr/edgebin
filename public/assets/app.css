@@ -734,16 +734,16 @@ input[type='checkbox']:checked {
 /* ---------------------------------------------------------------- code colours (highlight.js tokens)
    One palette for every kind of code: dark and light each have their own, tuned for the page background. */
 :root, [data-theme='dark'] {
-  --c-fg: #e6e9f2; --c-comment: #7f8aa6; --c-punct: #a3acc8; --c-op: #89ddff;
-  --c-kw: #c792ea; --c-str: #a5d86e; --c-num: #ff9e64; --c-fn: #82aaff; --c-type: #2ac3de;
-  --c-prop: #73daca; --c-tag: #ff757f; --c-var: #f0c987; --c-builtin: #7dcfff; --c-meta: #e0af68;
-  --c-regex: #b4f9f8; --c-esc: #ffb86c; --c-add: #9ece6a; --c-del: #f7768e; --c-const: #ff9e64;
+  --c-fg: #ffffff; --c-comment: #8f9cc4; --c-punct: #dfe4f5; --c-op: #4fdcff;
+  --c-kw: #d078ff; --c-str: #9af23c; --c-num: #ff9433; --c-fn: #5c9eff; --c-type: #1be0ff;
+  --c-prop: #2effc8; --c-tag: #ff5c77; --c-var: #ffd45c; --c-builtin: #4fd2ff; --c-meta: #ffc01f;
+  --c-regex: #66ffe6; --c-esc: #ffb02e; --c-add: #78ff52; --c-del: #ff6685; --c-const: #ff9433;
 }
 [data-theme='light'] {
-  --c-fg: #24292f; --c-comment: #6a737d; --c-punct: #57606a; --c-op: #0b6e99;
-  --c-kw: #8250df; --c-str: #1a7f37; --c-num: #b35900; --c-fn: #2457c5; --c-type: #0b7285;
-  --c-prop: #0f766e; --c-tag: #c4314b; --c-var: #8a5a00; --c-builtin: #0a69a8; --c-meta: #9a6700;
-  --c-regex: #0a6a5a; --c-esc: #b35900; --c-add: #1a7f37; --c-del: #c4314b; --c-const: #b35900;
+  --c-fg: #000000; --c-comment: #5a6577; --c-punct: #343c48; --c-op: #0070a8;
+  --c-kw: #7a1fe0; --c-str: #0b7a25; --c-num: #c24a00; --c-fn: #0f46d6; --c-type: #00708a;
+  --c-prop: #00756a; --c-tag: #d3153a; --c-var: #8a5200; --c-builtin: #005fb0; --c-meta: #946000;
+  --c-regex: #07665a; --c-esc: #c24a00; --c-add: #0b7a25; --c-del: #d3153a; --c-const: #c24a00;
 }
 .hljs { color: var(--c-fg); }
 .hljs-comment, .hljs-quote { color: var(--c-comment); font-style: italic; }
@@ -785,6 +785,12 @@ input[type='checkbox']:checked {
 .cedin textarea, .cedin pre.chl, .gutter, .codeview, pre.codeblock, .blk.t-code pre.txt, .blk.t-raw pre.txt { font-size: 14px; line-height: 1.6; }
 .prose code, .blk .txt code { font-size: 0.9em; }
 .cedin textarea, .cedin pre.chl { font-variant-ligatures: none; }
+/* sharp, full-strength text: no thinning smoothing, exact glyph shapes, bold where a token is meant to stand out */
+.cedin pre.chl, .codeview, pre.codeblock, .blk.t-code pre.txt, .blk.t-raw pre.txt, .gutter {
+  -webkit-font-smoothing: auto; text-rendering: geometricPrecision; font-synthesis: weight;
+}
+.codeview .hljs-keyword, pre.codeblock .hljs-keyword, .blk.t-code .hljs-keyword, .codeview .hljs-title.function_, pre.codeblock .hljs-title.function_ { font-weight: 700; }
+.gutter { opacity: 0.9; }
 @media (pointer: coarse) {
   .cedin textarea, .cedin pre.chl, .gutter { font-size: 16px; }
 }
