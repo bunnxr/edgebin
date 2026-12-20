@@ -67,6 +67,7 @@ cmd('open cd', {
   },
 });
 cmd('home', { desc: 'go to the main page', pal: true, key: 'g', run: () => go('index') });
+cmd('todo', { desc: 'open the todo page', pal: true, run: () => go('todo') });
 cmd('cat', {
   usage: '[page]', desc: 'print a page', prints: true,
   async run(args, io) {
