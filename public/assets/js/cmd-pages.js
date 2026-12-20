@@ -72,7 +72,7 @@ cmd('home', { desc: 'go to the main page', pal: true, run: () => go('index') });
 cmd('todo', {
   usage: '[tz <zone> | hour <0-23> | time]', desc: 'open the todo page (creates it the first time); or set when its day turns over', pal: true, prints: true,
   async run(args, io) {
-    if (!args.length) return createPage('todo');
+    if (!args.length) return createPage('todo', { lang: 'todo' });
     const [what, ...rest] = args;
     if (what === 'time' || what === 'tz' || what === 'hour') {
       const s = (await api('settings')).settings || {};

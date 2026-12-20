@@ -80,7 +80,7 @@ export function localDoc() {
   if (p && p.current && p.content != null) {
     const lang = p.meta?.l || 'md';
     return DOC.isNoteLang(lang)
-      ? { kind: 'note', lang, blocks: DOC.parseNote(p.content), local: true }
+      ? { kind: 'note', lang, blocks: lang === 'todo' ? DOC.toTodoBlocks(DOC.parseNote(p.content)) : DOC.parseNote(p.content), local: true }
       : { kind: 'code', lang, text: p.content, local: true };
   }
   if (!p && S.notFound && (S.token || S.slug === 'index') && LIVE.st.status !== 'off') return { kind: 'note', lang: 'md', blocks: [], local: true };

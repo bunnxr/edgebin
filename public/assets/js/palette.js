@@ -1,6 +1,6 @@
 // The ctrl+k command palette (pages, images, commands) and createPage().
 import { $, S, ago, fmtSize, getPages, h, normSlug, randomSlug, svg, toast } from './core.js';
-import { canEdit } from './live.js';
+import { LIVE, canEdit } from './live.js';
 import { ED, kbd } from './render.js';
 import { go, prefetch } from './nav.js';
 import { getImages, useImage } from './images.js';
@@ -215,7 +215,7 @@ export const PAL = (() => {
   return { open, close, isOpen, refresh, choose };
 })();
 
-export async function createPage(name) {
+export async function createPage(name, { lang = '' } = {}) {
   const slug = name ? normSlug(name) : randomSlug();
   if (!slug) return toast('invalid page name: use a-z 0-9 . _ - /', 'err');
   await go(slug);
@@ -224,6 +224,8 @@ export async function createPage(name) {
     TERM.print(`new: log in first to create ~/${slug}`, 'warn');
     return;
   }
+  // a new page of a given type (the `todo` command makes a to-do list): set it as soon as the page is live
+  if (lang && S.token && (S.notFound || !S.page)) { const setType = (n) => { if (canEdit() && S.doc) LIVE.setLang(lang); else if (n > 0) setTimeout(() => setType(n - 1), 150); }; setType(30); }
   const tryFocus = (n) => { if (canEdit() && ED) ED.focus(); else if (n > 0) setTimeout(() => tryFocus(n - 1), 150); };
   tryFocus(20);
 }

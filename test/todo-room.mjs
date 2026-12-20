@@ -63,6 +63,24 @@ ok(r.json.tasks.length === 1 && r.json.tasks[0].x === 'finished two', 'and keeps
 r = await call('/api/append/todo-b', { method: 'POST', body: { markdown: '- [ ] !! captured' } });
 ok(r.status === 200, 'quick capture adds a line');
 ok((await page('todo-b')).includes('!! captured'), 'to the end of the page');
+// the "todo" page type: tasks only
+r = await call('/api/pages/errands', { method: 'PUT', body: { content: '# Shopping\nplain line\n- a bullet\n- [x] already done\n![pic](/i/abc123.png)\n---', lang: 'todo', visibility: 'common' } });
+ok(r.status === 200, 'a page can be created with the type "todo"');
+const errands = await page('errands');
+ok(errands === '- [ ] Shopping\n- [ ] plain line\n- [ ] a bullet\n- [x] already done\n', 'everything written to it becomes a task (headings, text, bullets); images and dividers are dropped', JSON.stringify(errands));
+r = await call('/api/append/errands', { method: 'POST', body: { markdown: '## Later\nsome words' } });
+ok(r.status === 200 && (await page('errands')).endsWith('- [ ] Later\n- [ ] some words\n'), 'an edit that adds other kinds of text is turned into tasks too', JSON.stringify(await page('errands')));
+r = await call('/api/pages/errands?x=1');
+ok(r.json?.meta?.l === 'todo', 'its type is kept (todo)');
+// a to-do list page has the day-turnover history whatever its name
+Date.now = () => real() + 72 * 3_600_000;
+r = await call('/api/tasks/errands');
+ok(r.status === 200 && r.json.tasks.length === 1 && r.json.tasks[0].x === 'already done', 'the 3 AM history works for a todo-type page with any name', JSON.stringify(r.json));
+Date.now = real;
+// changing a note's type to todo turns its text into tasks (the old text stays in the page history)
+await call('/api/pages/plainnote', { method: 'PUT', body: { content: '# Plan\nbuy milk\n\n> a quote', visibility: 'common' } });
+r = await call('/api/pages/plainnote', { method: 'PUT', body: { lang: 'todo' } });
+ok(r.status === 200 && (await page('plainnote')) === '- [ ] Plan\n- [ ] buy milk\n- [ ] a quote\n', 'switching a note to the todo type turns its text into tasks', JSON.stringify(await page('plainnote')));
 Date.now = real;
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log('all to-do room checks passed');

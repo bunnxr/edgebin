@@ -12,11 +12,11 @@ import { cfg, canAccess } from './util.js';
 import { doKV } from './dokv.js';
 import { dirCall } from './rooms.js';
 import { legacyDump } from './migrate.js';
-import { serializeNote, newId } from '../public/assets/doc.js';
+import { serializeNote, parseNote, newId, toTodoBlocks } from '../public/assets/doc.js';
 import { liveMethods, fromPage } from './room-live.js';
 import { applyEdit, diffBlocks } from './edit.js';
 import { imageFiles } from './images.js';
-import { isTodo, trackChecked, dueItems, lastCutoff, nextCutoff, validTz, DEFAULT_TZ, DEFAULT_HOUR, HISTORY_MAX } from './todo.js';
+import { isTodo, isTodoDoc, trackChecked, dueItems, lastCutoff, nextCutoff, validTz, DEFAULT_TZ, DEFAULT_HOUR, HISTORY_MAX } from './todo.js';
 
 const SAVE_MS = 1000; // a change reaches storage this long after typing
 const DIR_MS = 10_000; // max rate of page-list / search updates while typing
@@ -133,7 +133,7 @@ export class Room {
     const d = this.doc;
     if (!d) return null;
     const run = (async () => {
-      if (isTodo(d.slug) && d.kind === 'note') {
+      if (isTodoDoc(d.slug, d.lang) && d.kind === 'note') {
         this.chk ||= (await this.ctx.storage.get('chk')) || {};
         if (trackChecked(d.blocks, this.chk, Date.now())) await this.ctx.storage.put('chk', this.chk);
       }
@@ -183,7 +183,7 @@ export class Room {
 
   // Move the ticked items from before the last cutoff into the task history. Safe to call often.
   async sweep(d) {
-    if (!isTodo(d.slug) || d.kind !== 'note' || !d.exists) return;
+    if (!isTodoDoc(d.slug, d.lang) || d.kind !== 'note' || !d.exists) return;
     const now = Date.now();
     const { tz, hour } = await this.todoTime();
     const cut = lastCutoff(now, tz, hour);
@@ -207,7 +207,7 @@ export class Room {
   // The task history, newest first (with the clock it is grouped by).
   async tasks(slug) {
     const p = await this.readPage(slug);
-    if (p && isTodo(slug)) await this.sweep(await this.load(slug));
+    if (p && isTodoDoc(slug, p.meta?.l)) await this.sweep(await this.load(slug));
     let hist = (await this.ctx.storage.get('tdone')) || [];
     if (hist.some((t) => !t.k)) { hist = hist.map((t) => (t.k ? t : { ...t, k: newId(6) })); await this.ctx.storage.put('tdone', hist); }
     const { tz, hour } = await this.todoTime();
@@ -354,7 +354,7 @@ export class Room {
   async read(slug, { rev = null, guest = false }) {
     await this.settle();
     await this.readPage(slug);
-    if (rev == null && isTodo(slug) && this.doc) await this.sweep(this.doc).catch(() => {});
+    if (rev == null && this.doc && isTodoDoc(slug, this.doc.lang)) await this.sweep(this.doc).catch(() => {});
     const p = await store.read(this.pages, slug, rev, cfg(this.env));
     if (!p) return { page: null };
     if (p.meta.b && guest && p.current && p.meta.v !== 'private') {
@@ -371,6 +371,7 @@ export class Room {
     if (!d.exists && visibility) d.vis = visibility; // a page this edit creates starts with this visibility
     if (d.kind !== 'note') throw fail(400, 'this page is code or plain text, not a note; replace it with write_note');
     const r = applyEdit(d.blocks, edit);
+    if (d.lang === 'todo') r.blocks = toTodoBlocks(r.blocks); // a to-do list keeps only tasks, whatever an edit tried to add
     const msgs = diffBlocks(d.blocks, r.blocks);
     if (msgs.length) {
       d.blocks = r.blocks;
@@ -385,6 +386,8 @@ export class Room {
   async write(slug, { input = {}, author = '', createOnly = false }) {
     const d = await this.load(slug);
     await this.settle();
+    // a to-do list holds tasks only, however the text arrives (curl, restore, an editor's save)
+    if ((input.lang ?? d.lang) === 'todo') input = { ...input, content: serializeNote(toTodoBlocks(parseNote(typeof input.content === 'string' ? input.content : textOf(d)))) };
     const before = textOf(d);
     await this.imgInit(slug);
     const r = await store.write(this.pages, slug, input, cfg(this.env), { createOnly, author });

@@ -5,7 +5,7 @@
 // These are methods of Room (src/room.js), mixed into its prototype.
 
 import { cfg, userForToken, canAccess } from './util.js';
-import { parseNote, cleanBlock, cleanOp, isNoteLang, xform, applyOp, noteToText, textToNote, newId } from '../public/assets/doc.js';
+import { parseNote, cleanBlock, cleanOp, isNoteLang, toTodoBlocks, xform, applyOp, noteToText, textToNote, newId } from '../public/assets/doc.js';
 
 const HIST = 500; // ops kept to transform late code edits against
 const MAX_BLOCKS = 20000;
@@ -26,7 +26,7 @@ export function fromPage(slug, p) {
   const lang = p ? p.meta.l || 'md' : 'md';
   const content = p ? p.content : '';
   const d = { slug, epoch: newId(), exists: !!p, meta: p ? p.meta : null, lang, kind: isNoteLang(lang) ? 'note' : 'code', v: 0, hist: [], dirty: false, gen: 0, author: '', active: Date.now() };
-  if (d.kind === 'note') d.blocks = parseNote(content);
+  if (d.kind === 'note') d.blocks = lang === 'todo' ? toTodoBlocks(parseNote(content)) : parseNote(content);
   else d.text = content;
   return d;
 }
@@ -135,6 +135,7 @@ export const liveMethods = {
       case 'replace': {
         if (d.kind !== 'note' || !Array.isArray(m.blocks)) return;
         d.blocks = m.blocks.slice(0, MAX_BLOCKS).map(cleanBlock).filter(Boolean);
+        if (d.lang === 'todo') d.blocks = toTodoBlocks(d.blocks);
         d.v++;
         this.touch(at.name);
         this.broadcast(this.snap(d));
@@ -153,6 +154,7 @@ export const liveMethods = {
           d.kind = 'code';
         }
         d.lang = lang;
+        if (lang === 'todo' && d.kind === 'note') d.blocks = toTodoBlocks(d.blocks); // everything on the page becomes a task (the old text stays in the history)
         d.v++;
         d.hist = [];
         this.touch(at.name);
@@ -188,8 +190,9 @@ export const liveMethods = {
 
   onBlock(ws, at, d, m) {
     if (d.kind !== 'note') return this.send(ws, this.snap(d));
-    const b = cleanBlock(m.b);
+    let b = cleanBlock(m.b);
     if (!b) return;
+    if (d.lang === 'todo' && b.t !== 'todo') { [b] = toTodoBlocks([b]); if (!b) return; } // a to-do list holds tasks only
     const i = d.blocks.findIndex((x) => x.id === b.id);
     if (i >= 0) d.blocks[i] = b;
     else {

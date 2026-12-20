@@ -5,6 +5,8 @@
 // The room (src/room.js) calls these; they hold no state of their own.
 
 export const isTodo = (slug) => /todo/i.test(String(slug || ''));
+// A to-do page is one whose type is "todo", or (older pages) a plain note with "todo" in its name.
+export const isTodoDoc = (slug, lang) => lang === 'todo' || (isTodo(slug) && (!lang || lang === 'md' || lang === 'note'));
 
 export const DEFAULT_TZ = 'Asia/Kolkata';
 export const DEFAULT_HOUR = 3;

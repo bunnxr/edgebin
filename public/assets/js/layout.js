@@ -1,5 +1,5 @@
 // The page skeleton: header (brand + icons), main view, status bar, file picker. updateBrand() sets the title.
-import { $, S, h, isTodoSlug, svg } from './core.js';
+import { $, S, h, isTodoPage, svg } from './core.js';
 import { go } from './nav.js';
 import { startEdit } from './popups.js';
 import { uploadFiles } from './images.js';
@@ -49,6 +49,6 @@ export function updateBrand() {
   const home = S.slug === 'index' && S.rev == null;
   brand.textContent = home ? S.site : pageName() + (S.rev != null ? '@' + S.rev : '');
   brand.title = home ? 'home' : `~/${S.slug} · ${S.site}`;
-  tasksBtn.style.display = isTodoSlug(S.slug) && S.rev == null ? '' : 'none';
+  tasksBtn.style.display = isTodoPage() && S.rev == null ? '' : 'none';
   document.title = home ? S.site : `${pageName()} · ${S.site}`;
 }

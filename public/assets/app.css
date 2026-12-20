@@ -1164,28 +1164,6 @@ html.pin ::-webkit-scrollbar { display: none; }
 .tasks-note { font: 11.5px var(--mono); margin-top: 6px; }
 
 /* ---------------------------------------------------------------- to-do pages: important flag + drag to reorder (js/todo-tools.js) */
-.blk .flag {
-  flex: none;
-  align-self: flex-start;
-  margin: 0.2em 0 0;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  color: var(--faint);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s var(--ease), color 0.15s var(--ease);
-}
-.blk .flag svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.blk:hover .flag, .blk .flag:focus-visible { opacity: 1; }
-.blk .flag:hover { color: var(--red); }
-.blk.imp .flag { opacity: 1; color: var(--red); }
-.blk.imp .flag svg { fill: currentColor; }
 /* the red bar sits in the margin, clear of the checkbox */
 .blk.t-todo.imp::before { content: ''; position: absolute; left: -0.75em; top: 0.2em; bottom: 0.2em; width: 3px; border-radius: 2px; background: var(--red); }
 .blk.t-todo.imp:not(.done) .txt { font-weight: 600; }
@@ -1209,7 +1187,7 @@ body.dragging-task, body.dragging-task * { cursor: grabbing !important; user-sel
 .todo-hint code { font: 12px var(--mono); color: var(--fg); }
 /* ticking: the colour fades and the box pops (the strike-through itself is only on ticked tasks, see .done above) */
 .blk.t-todo .txt { transition: color 0.25s var(--ease); }
-.blk.t-todo { transition: opacity 0.25s var(--ease); }
+.blk.t-todo { transition: opacity 0.25s var(--ease), margin-left 0.18s var(--ease); touch-action: pan-y; } /* pan-y: a finger can still scroll the page, sideways is ours (swipe to indent) */
 .blk.t-todo.done { opacity: 0.82; }
 input[type='checkbox'].pop { animation: tickpop 0.32s var(--ease); }
 @keyframes tickpop { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
@@ -1243,31 +1221,6 @@ input[type='checkbox'].pop { animation: tickpop 0.32s var(--ease); }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
-/* the sub-task button and the flag live in the task's row, and only show on the task you are in
-   (on a computer, on the one under the pointer too). A flagged task keeps its red flag showing. */
-.blk .subbtn { flex: none; align-self: flex-start; margin: 0.2em 0 0; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 6px; color: var(--faint); cursor: pointer; opacity: 0; transition: opacity 0.15s var(--ease), color 0.15s var(--ease); }
-.blk .subbtn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.blk:hover .subbtn, .blk:focus-within .subbtn { opacity: 1; }
-.blk .subbtn:hover, .blk .subbtn:active { color: var(--fg-strong); }
-.blk:focus-within .flag { opacity: 1; }
-@media (hover: none) {
-  .blk .subbtn, .blk .flag { display: none; width: 36px; height: 36px; opacity: 1; }
-  .blk:focus-within .subbtn, .blk:focus-within .flag, .blk.imp .flag { display: grid; }
-}
-
-/* a sub-task (indented) has no flag; its one button takes it back out to a main task. (--ind is 0 for main tasks and unset on non-lists.) */
-.blk[style*="--ind"]:not([style*="--ind: 0"]) .flag { display: none !important; }
-
-/* the cross at the right end of a task's row: delete it (same visibility rules as the flag) */
-.blk .del { flex: none; align-self: flex-start; margin: 0.2em 0 0; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 6px; color: var(--faint); cursor: pointer; opacity: 0; transition: opacity 0.15s var(--ease), color 0.15s var(--ease); }
-.blk .del svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.blk:hover .del, .blk:focus-within .del { opacity: 1; }
-.blk .del:hover, .blk .del:active { color: var(--red); }
-@media (hover: none) {
-  .blk .del { display: none; width: 36px; height: 36px; opacity: 1; }
-  .blk:focus-within .del { display: grid; }
-}
-
 /* the help window */
 .help-q { width: 100%; padding: 9px 12px; margin-bottom: 14px; font: 14px var(--sans); color: var(--fg-strong); background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; outline: none; }
 .help-q:focus { border-color: var(--accent); }
@@ -1291,3 +1244,7 @@ input[type='checkbox'].pop { animation: tickpop 0.32s var(--ease); }
 body.kbd-on #app { padding-bottom: 150px; } /* room under the last task for the key hint */
 .tasks-it.kbd-sel { padding-left: 6px; padding-right: 6px; margin: 0 -6px; }
 body.kbd-on .blk { scroll-margin-bottom: 150px; } /* a highlighted task scrolls into view above the hint, not under it */
+
+/* swiping a task sideways: right = sub-task of the one above, left = a main task again */
+.blk.swiping { transition: none !important; cursor: grabbing; }
+.blk.swipe-ready { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 6px; }

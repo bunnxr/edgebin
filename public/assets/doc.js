@@ -7,7 +7,8 @@
 //   x  inline markdown (text blocks), source (code / raw)
 //   c  checked (todo) · i important (todo, written "!! " before the text) · n indent 0-6 (li / ol / todo) · l language (code) · s src / a alt (img)
 
-export const isNoteLang = (l) => !l || l === 'md' || l === 'note';
+// 'todo' is a note too (a list of blocks), but only checklist items are allowed in it
+export const isNoteLang = (l) => !l || l === 'md' || l === 'note' || l === 'todo';
 
 const TYPES = new Set(['p', 'h1', 'h2', 'h3', 'quote', 'li', 'ol', 'todo', 'code', 'img', 'hr', 'raw']);
 const LISTY = new Set(['li', 'ol', 'todo']);
@@ -278,4 +279,18 @@ export function cleanOp(o) {
   if (typeof o.i === 'string') return o.i.length <= 4_000_000 ? { p: o.p, i: o.i } : null;
   if (Number.isInteger(o.d) && o.d >= 0) return { p: o.p, d: o.d };
   return null;
+}
+
+// A to-do list page holds nothing but tasks: every text block becomes a task (one per line), sub-tasks go one
+// level deep, and images, dividers and empty lines are dropped. Ids are kept, so a change is a small diff.
+export function toTodoBlocks(blocks) {
+  const out = [];
+  for (const b of blocks) {
+    if (b.t === 'todo') { out.push({ ...b, n: Math.min(1, b.n || 0) }); continue; }
+    if (b.t === 'img' || b.t === 'hr') continue;
+    const lines = String(b.x ?? '').split('\n').map((s) => s.trim()).filter(Boolean);
+    const n = LISTY.has(b.t) ? Math.min(1, b.n || 0) : 0;
+    lines.forEach((x, i) => out.push({ id: i === 0 && typeof b.id === 'string' ? b.id : newId(), t: 'todo', c: false, n, x: b.t === 'code' || b.t === 'raw' ? escInline(x) : x }));
+  }
+  return out;
 }

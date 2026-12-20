@@ -75,8 +75,13 @@ export function svg(name) {
 
 // to-do pages: any page with "todo" in its name (history, important flag, drag to reorder)
 export const isTodoSlug = (slug) => /todo/i.test(slug || '');
+// Is the page on screen a to-do page? Its type is "to-do list", or (older pages) a plain note with "todo" in its name.
+export function isTodoPage() {
+  const l = S.doc?.lang || S.page?.meta?.l;
+  return l === 'todo' || (isTodoSlug(S.slug) && (!l || l === 'md' || l === 'note'));
+}
 export const enc = (slug) => slug.split('/').map(encodeURIComponent).join('/');
-export const isMd = (l) => !l || l === 'md' || l === 'markdown' || l === 'note';
+export const isMd = (l) => !l || l === 'md' || l === 'markdown' || l === 'note' || l === 'todo';
 export const fmtSize = (n) => (n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
 export function dur(s) {
   s = Math.round(s);

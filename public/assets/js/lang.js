@@ -18,7 +18,7 @@ export const FROM_HL = { python: 'py', javascript: 'js', typescript: 'ts', bash:
 export const hlName = (l) => (['text', 'txt', 'plain', 'csv', ''].includes(l || '') ? null : HL_ALIAS[l] || l);
 
 export const LANG_OPTS = [
-  ['md', 'note'], ['detect', '⟲ detect language'], ['text', 'plain text'], ['markdown', 'markdown'],
+  ['md', 'note'], ['todo', 'to-do list'], ['detect', '⟲ detect language'], ['text', 'plain text'], ['markdown', 'markdown'],
   ['sh', 'shell'], ['js', 'javascript'], ['ts', 'typescript'], ['py', 'python'], ['go', 'go'], ['rust', 'rust'],
   ['json', 'json'], ['yaml', 'yaml'], ['toml', 'toml'], ['ini', 'ini'], ['html', 'html'], ['css', 'css'], ['scss', 'scss'],
   ['sql', 'sql'], ['c', 'c'], ['cpp', 'c++'], ['cs', 'c#'], ['java', 'java'], ['kotlin', 'kotlin'], ['swift', 'swift'],

@@ -223,7 +223,7 @@ export function isCli(request) {
 }
 
 export const EXT = {
-  md: 'md', markdown: 'md', text: 'txt', txt: 'txt', js: 'js', javascript: 'js', ts: 'ts', typescript: 'ts',
+  md: 'md', todo: 'md', markdown: 'md', text: 'txt', txt: 'txt', js: 'js', javascript: 'js', ts: 'ts', typescript: 'ts',
   json: 'json', html: 'html', css: 'css', sh: 'sh', bash: 'sh', zsh: 'sh', py: 'py', python: 'py', go: 'go',
   rust: 'rs', rs: 'rs', yaml: 'yaml', yml: 'yaml', toml: 'toml', sql: 'sql', dockerfile: 'Dockerfile',
   nginx: 'conf', ini: 'ini', xml: 'xml', c: 'c', cpp: 'cpp', java: 'java', php: 'php', ruby: 'rb', rb: 'rb',

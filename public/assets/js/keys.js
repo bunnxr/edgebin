@@ -1,5 +1,5 @@
 // Global keyboard shortcuts, paste/drop anywhere, and the unsaved-edits warning on leaving.
-import { S, canUpload, copy, h, isTodoSlug, rawUrl, urlFor } from './core.js';
+import { S, canUpload, copy, h, isTodoPage, rawUrl, urlFor } from './core.js';
 import { LIVE, canEdit } from './live.js';
 import { ED } from './render.js';
 import { go } from './nav.js';
@@ -56,7 +56,7 @@ document.addEventListener('keydown', (e) => {
 const SHORTCUT_KEYS = new Set(['`', '~']); // only the terminal key; every other key is writing
 function autoType(e) {
   if (e.isComposing || e.key.length !== 1 || e.key === ' ' || !S.token || !canEdit() || TERM.isOpen() || ED?.kind !== 'note') return false;
-  if (isTodoSlug(S.slug)) {
+  if (isTodoPage()) {
     if (e.key === '`' || e.key === '~') return false; // the terminal key
     const q = document.querySelector('.qadd');
     if (!q) return false;
@@ -78,7 +78,7 @@ document.addEventListener('paste', (e) => {
   // text pasted with nothing focused: into the page (see autoType above)
   const text = (e.clipboardData?.getData('text/plain') || '').replace(/\r\n?/g, '\n');
   if (!text.trim() || !S.token || !canEdit() || TERM.isOpen() || document.querySelector('.modal-back') || PAL.isOpen() || ED?.kind !== 'note') return;
-  if (isTodoSlug(S.slug)) {
+  if (isTodoPage()) {
     const q = document.querySelector('.qadd');
     if (!q) return;
     e.preventDefault();

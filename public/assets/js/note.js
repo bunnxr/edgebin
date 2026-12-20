@@ -141,7 +141,10 @@ export function mountNote(doc, editable) {
   }
 
   // a to-do page you can edit: important flag + drag to reorder (js/todo-tools.js)
-  const TODO = editable && isTodoSlug(S.slug)
+  // A page of type "to-do list" holds tasks and nothing else. (An older plain note named *todo* gets the same
+  // task tools without that limit.)
+  const STRICT = doc.lang === 'todo';
+  const TODO = editable && (STRICT || (isTodoSlug(S.slug) && DOC.isNoteLang(doc.lang)))
     ? attachTodoTools({ list, blocks, els, byId, idx, flushTimer: (id) => flushTimer(id), read, insertAfter, focusBlock, removeBlock, sendBlock, sendDel, prevId, renumber, changedSoon, place })
     : null;
 
@@ -208,7 +211,7 @@ export function mountNote(doc, editable) {
   // Always leave a line to type on at the end (after an image, divider or code block too).
   // It's local-only until you type in it, and dropped if someone else's text arrives first.
   function ensureTail() {
-    if (!editable) return;
+    if (!editable || STRICT) return;
     const last = blocks[blocks.length - 1];
     if (last && DOC.TEXTY.has(last.t)) return;
     const b = { id: DOC.newId(), t: 'p', x: '', _local: true };
@@ -269,9 +272,11 @@ export function mountNote(doc, editable) {
     els.delete(id);
     sendDel(id);
     if (!blocks.length) {
-      const p = { id: DOC.newId(), t: 'p', x: '' };
-      insertAfter(p, null, { send: false });
-      focusBlock(p.id, 0);
+      if (!STRICT) {
+        const p = { id: DOC.newId(), t: 'p', x: '' };
+        insertAfter(p, null, { send: false });
+        focusBlock(p.id, 0);
+      }
     } else if (focusTo && neighbour) focusBlock(neighbour.id, focusTo === 'next' ? 0 : 'end');
     ensureTail();
     renumber();
@@ -287,6 +292,7 @@ export function mountNote(doc, editable) {
     return el;
   }
   function setType(b, t, caret = null) {
+    if (STRICT && t !== 'todo') return;
     flushTimer(b.id);
     read(b);
     if (t === b.t) return;
@@ -328,7 +334,7 @@ export function mountNote(doc, editable) {
 
   // The block toolbar: change the current block, or add a new one.
   function tool(t) {
-    if (!editable) return;
+    if (!editable || STRICT) return;
     const cur = lastFocus && byId.get(lastFocus) ? byId.get(lastFocus) : blocks[blocks.length - 1];
     if (t === 'img') {
       pickAt = cur?.id || null;
@@ -359,6 +365,7 @@ export function mountNote(doc, editable) {
   // list; on an empty item it ends the list.
   function onEnter(b, el, txt) {
     const text = txt.textContent.replace(/ /g, ' ');
+    if (STRICT && b.t === 'todo' && !txt.textContent.trim()) { if (b.n) indent(b, -1); else removeBlock(b.id, 'prev'); return; } // an empty task: out of the sub-task level, or gone
     if (b.t === 'p') {
       const fence = text.match(/^```([\w+#.-]*)$/);
       if (fence) {
@@ -409,6 +416,13 @@ export function mountNote(doc, editable) {
   }
 
   function onBackspace(b, el, txt) {
+    if (STRICT && b.t === 'todo') {
+      if (b.n) return indent(b, -1);
+      if (!String(txt.textContent).trim()) return removeBlock(b.id, 'prev');
+      const above = prevOf(b.id);
+      if (above?.t === 'todo') mergeInto(above, b);
+      return;
+    }
     if (b.t !== 'p') {
       if (LISTY.has(b.t) && b.n) return indent(b, -1);
       return setType(b, 'p', 0);
@@ -652,7 +666,7 @@ export function mountNote(doc, editable) {
       const txt = e.target.closest('.txt');
       const blk = e.target.closest('.blk');
       // no text selected: right-click turns the line into a checklist, heading, list…
-      if (blk && (!txt || sel.isCollapsed || !txt.contains(sel.anchorNode))) {
+      if (!STRICT && blk && (!txt || sel.isCollapsed || !txt.contains(sel.anchorNode))) {
         if (txt?.matches('pre')) return;
         e.preventDefault();
         lastFocus = blk.dataset.id;
@@ -775,6 +789,7 @@ export function mountNote(doc, editable) {
   // Images appear right where they were pasted, at once (local preview), and are shared with
   // everyone as soon as the upload finishes.
   function insertImages(files, at) {
+    if (STRICT) { toast('a to-do list holds tasks only, no images', 'err'); return; }
     if (!canUpload()) { TERM.open(); TERM.print('upload: login required', 'err'); return; }
     let last = at;
     for (const f of files) {
@@ -812,6 +827,19 @@ export function mountNote(doc, editable) {
   // Multi-line paste: code becomes a highlighted code block (or the whole page, if it's
   // empty); anything else is read as markdown, so pasted checklists stay checklists.
   async function pasteBlocks(text, b, rich = null) {
+    if (STRICT) { // a to-do list: every pasted line is a task
+      const nbs = rich ? DOC.toTodoBlocks(rich) : text.split('\n').flatMap((l) => (l.trim() ? DOC.toTodoBlocks(DOC.parseNote(l)) : []));
+      if (!nbs.length) return;
+      flushTimer(b.id);
+      read(b);
+      const replace = b.t === 'todo' && !String(b.x || '').trim();
+      let at = replace ? prevId(b.id) : b.id;
+      for (const nb of nbs) { insertAfter(nb, at); at = nb.id; }
+      if (replace && byId.has(b.id)) removeBlock(b.id);
+      focusBlock(at, 'end');
+      changedSoon();
+      return;
+    }
     const empty = blocks.every((x) => x.t === 'p' && !x.x);
     const lang = rich ? null : await detectLang(text, 10);
     const code = lang && lang !== 'text' && lang !== 'markdown';

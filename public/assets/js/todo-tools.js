@@ -159,7 +159,9 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
   // The drag starts from the task itself, not a handle. It begins when the pointer has moved up or down
   // (mouse), or after a short hold (finger); until then it is an ordinary click / swipe.
   let pend = null;
+  let swipe = null; // a task being slid sideways: { b, el, id, x0, dx }
   const HOLD_MS = 380;
+  const SWIPE_PX = 42; // how far to slide before it counts
   const clearPend = () => { if (pend) clearTimeout(pend.timer); pend = null; };
   function begin(b, e, touch) {
     clearPend();
@@ -184,23 +186,63 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
     if (!el || e.target.closest('input, button, a')) return;
     const b = byId.get(el.dataset.id);
     if (!b) return;
-    pend = { b, id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
+    pend = { b, id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', editing: el.contains(document.activeElement) };
     if (pend.touch) pend.timer = setTimeout(() => pend && begin(pend.b, { clientY: pend.y }, true), HOLD_MS);
   });
+  // Sliding a task sideways: right makes it a sub-task of the task above (one level only), left makes it a main
+  // task again. With a finger anywhere on the task; with a mouse on a task you are not typing in (there a
+  // sideways drag selects text, as usual).
+  function swipeAction(b, dx) {
+    if (dx > 0) { const above = blocks[idx(b.id) - 1]; return (b.n || 0) === 0 && above && above.t === 'todo' ? 1 : 0; }
+    return (b.n || 0) > 0 ? -1 : 0;
+  }
+  function beginSwipe(p) {
+    clearPend();
+    getSelection().removeAllRanges();
+    if (document.activeElement && list.contains(document.activeElement)) document.activeElement.blur();
+    const el = els.get(p.b.id);
+    swipe = { b: p.b, el, id: p.id, x0: p.x, dx: 0, touch: p.touch };
+    el.classList.add('swiping');
+  }
+  function moveSwipe(x) {
+    swipe.dx = x - swipe.x0;
+    const dx = Math.max(-70, Math.min(70, swipe.dx * 0.7));
+    swipe.el.style.transform = `translateX(${dx}px)`;
+    swipe.el.classList.toggle('swipe-ready', Math.abs(swipe.dx) >= SWIPE_PX && swipeAction(swipe.b, swipe.dx) !== 0);
+  }
+  function endSwipe(apply) {
+    const s = swipe;
+    swipe = null;
+    s.el.classList.remove('swiping', 'swipe-ready');
+    s.el.style.transition = `transform ${reducedMotion() ? 0 : 160}ms var(--ease, ease)`;
+    s.el.style.transform = '';
+    setTimeout(() => { s.el.style.transition = ''; }, 200);
+    const act = apply && Math.abs(s.dx) >= SWIPE_PX ? swipeAction(s.b, s.dx) : 0;
+    if (act) { setLevel(s.b, act > 0 ? 1 : 0); if (s.touch) buzz(10); }
+    stopClick();
+  }
   document.addEventListener('pointermove', (e) => {
+    if (swipe) { if (e.pointerId === swipe.id) moveSwipe(e.clientX); return; }
     if (drag) { drag.y = e.clientY; return; }
     if (!pend || e.pointerId !== pend.id) return;
     const dx = e.clientX - pend.x;
     const dy = e.clientY - pend.y;
-    if (pend.touch) { if (Math.hypot(dx, dy) > 10) clearPend(); return; } // a swipe: let the page scroll
+    const sideways = Math.abs(dx) > 14 && Math.abs(dx) > 1.6 * Math.abs(dy);
+    if (sideways && (pend.touch || !pend.editing)) return beginSwipe(pend);
+    if (pend.touch) { if (Math.hypot(dx, dy) > 10) clearPend(); return; } // a vertical swipe: let the page scroll
     if (Math.abs(dy) > 6 && Math.abs(dy) > Math.abs(dx)) begin(pend.b, { clientY: pend.y }, false);
   }, true);
   // while dragging, the note's own drag-to-select-lines must stay out of it
-  document.addEventListener('mousemove', (e) => { if (drag) { e.stopImmediatePropagation(); getSelection().removeAllRanges(); } }, true);
-  document.addEventListener('selectstart', (e) => { if (drag || (pend && pend.touch)) e.preventDefault(); }, true);
-  document.addEventListener('contextmenu', (e) => { if (drag || (pend && pend.touch)) e.preventDefault(); }, true);
-  document.addEventListener('touchmove', (e) => { if (drag && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
-  const release = (ok) => { const was = !!drag; clearPend(); if (was) { end(ok); stopClick(); } };
+  document.addEventListener('mousemove', (e) => { if (drag || swipe) { e.stopImmediatePropagation(); getSelection().removeAllRanges(); } }, true);
+  document.addEventListener('selectstart', (e) => { if (drag || swipe || (pend && pend.touch)) e.preventDefault(); }, true);
+  document.addEventListener('contextmenu', (e) => { if (drag || swipe || (pend && pend.touch)) e.preventDefault(); }, true);
+  document.addEventListener('touchmove', (e) => { if ((drag || swipe) && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
+  const release = (ok) => {
+    if (swipe) return endSwipe(ok);
+    const was = !!drag;
+    clearPend();
+    if (was) { end(ok); stopClick(); }
+  };
   document.addEventListener('pointerup', () => release(true), true);
   document.addEventListener('pointercancel', () => release(false), true);
 
@@ -290,17 +332,12 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
   document.addEventListener('focusin', (e) => { if (sel && editing(e.target)) clearSel(); }); // a cursor anywhere ends the highlight
   document.addEventListener('pointerdown', (e) => { if (sel && !e.target.closest?.('.kbd-hint')) clearSel(); }, true);
 
-  // the flag button on a checklist line
+  // a flagged task shows a red bar (CSS); there are no buttons on a task row: everything is keys, drag and swipe
   function decorate(el, b) {
     el.classList.toggle('imp', !!b.i);
-    const flag = h('button', { class: 'flag', type: 'button', tabindex: '-1', title: 'important (moves to the top) · alt+shift+f', 'aria-label': 'important', onclick: () => toggleImportant(byId.get(b.id) || b) });
-    flag.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 21V4m0 0h12l-2 4 2 4H5"/></svg>';
-    const del = h('button', { class: 'del', type: 'button', tabindex: '-1', title: 'delete this task (ctrl+z brings it back)', 'aria-label': 'delete this task', onclick: () => deleteTask(byId.get(b.id) || b) });
-    del.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-    el.append(subButton(el, b), flag, del);
   }
 
-  // the cross: delete a task, and with a main task its sub-tasks too
+  // delete a task (the Delete key on a highlighted task), and with a main task its sub-tasks too
   function deleteTask(b) {
     const gone = (b.n || 0) === 0 ? family(b) : [b];
     gone.forEach((m) => cancelFlush(m.id));
@@ -363,42 +400,16 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
     changedSoon();
   }
 
-  // the sub-task button in the task's row, next to the flag (both only show on the task you are in)
-  const ICON_ADD = 'M5 4v10a3 3 0 0 0 3 3h9M13 13l4 4-4 4';
-  const ICON_OUT = 'M19 4v10a3 3 0 0 1-3 3H7M11 13l-4 4 4 4';
-  function chipFor(b) {
-    read(b);
-    if ((b.n || 0) > 0) return ['Make main task (shift+tab)', ICON_OUT];
-    if (isEmpty(b)) { const above = blocks[idx(b.id) - 1]; return above && above.t === 'todo' ? ['Make sub-task of the task above (tab)', ICON_ADD] : null; }
-    return ['Add sub-task (tab)', ICON_ADD];
-  }
-  function subButton(el, b) {
-    const btn = h('button', { class: 'subbtn', type: 'button', tabindex: '-1' });
-    btn.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICON_ADD}"/></svg>`;
-    btn.title = btn.ariaLabel = 'Add sub-task (tab)';
-    btn.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the cursor (and the phone keyboard) where it is
-    btn.addEventListener('click', () => { const x = byId.get(b.id) || b; tab(x, (x.n || 0) > 0); refresh(el); });
-    return btn;
-  }
-  function refresh(el) {
-    const b = byId.get(el?.dataset.id);
-    const btn = el?.querySelector(':scope > .subbtn');
-    if (!b || !btn || b.t !== 'todo') return;
-    const c = chipFor(b);
-    btn.hidden = !c;
-    if (c) { btn.title = btn.ariaLabel = c[0]; btn.firstChild.firstChild.setAttribute('d', c[1]); }
-  }
-  list.addEventListener('focusin', (e) => refresh(e.target.closest?.('.blk.t-todo')));
-  list.addEventListener('input', (e) => refresh(e.target.closest?.('.blk.t-todo')));
 
-  return { decorate, toggleImportant, moveTo, moveBy, family, tab, refresh, syncChecks, select, selectFirst: () => { const t = tasks()[0]; if (t) select(t.id); } };
+  return { decorate, toggleImportant, moveTo, moveBy, family, tab, syncChecks, select, selectFirst: () => { const t = tasks()[0]; if (t) select(t.id); } };
 }
 
 shortcut('To-do pages', 'tab', 'On a task with text: add a sub-task under it. On an empty task: nest it under the task above');
 shortcut('To-do pages', 'shift+tab', 'Turn a sub-task back into a main task');
 shortcut('To-do pages', 'alt+up / alt+down', 'Move the task you are in up or down (its sub-tasks go with it)');
-shortcut('To-do pages', 'alt+shift+f', 'Flag the task as important: it jumps to the top');
+shortcut('To-do pages', 'alt+shift+f', 'Flag the task as important: it jumps to the top, with a red bar');
 shortcut('To-do pages', 'enter', 'In the "Add a task" line: add the task at the top (start with !! for important)');
+shortcut('To-do pages', 'swipe right / left', 'Slide a task right: it becomes a sub-task of the task above. Slide it left: a main task again (finger, or drag sideways with the mouse on a task you are not typing in)');
 shortcut('To-do pages', 'press and drag', 'Move a task: press on it and drag up or down (mouse)');
 shortcut('To-do pages', 'press and hold', 'On a phone: hold a task for a moment, then drag');
 shortcut('To-do pages', 'backspace', 'Empty a task and it goes a few seconds later (holding it stays on that task)');
