@@ -27,7 +27,7 @@ export const FONTS = [
 // address-bar colour on phones and in the installed window (should equal the theme's --bg).
 export const THEMES = [
   ['dark', 'Dark', 'neutral dark grey, the default', '#242424'],
-  ['light', 'Paper', 'warm cream paper, ink-brown text, rust accent', '#f5efe3'],
+  ['light', 'Paper', 'soft off-white paper, charcoal ink, ink-blue accent', '#f5f4f0'],
   ['oled', 'OLED black', 'pure black, saves battery on OLED screens', '#000000'],
 ];
 const LISTS = { caret: CARETS, font: FONTS, theme: THEMES };

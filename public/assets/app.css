@@ -23,27 +23,27 @@
   --shadow: none;
 }
 [data-theme='light'] {
-  /* "Paper": warm cream sheet, ink-brown text, rust accent, like a printed page */
-  --bg: #f5efe3;
-  --bg2: #efe7d6;
-  --panel: #ebe3d2;
-  --panel2: #e3d9c4;
-  --line: #ddd2bc;
-  --line2: #c9bb9f;
-  --fg: #2b2620;
-  --fg-strong: #17130e;
-  --muted: #6e6353;
-  --faint: #9d917b;
-  --accent: #a8421f;
-  --link: #8f3516;
-  --green: #46702c;
-  --yellow: #8a6200;
-  --red: #b02f2f;
-  --purple: #7a4a8c;
-  --cyan: #1f6f7a;
-  --orange: #a85a12;
-  --sel: rgba(168, 66, 31, 0.15);
-  --shadow: 0 0 0 1px rgba(60, 40, 10, 0.06), 0 20px 60px rgba(60, 40, 10, 0.16);
+  /* "Paper": a soft, barely warm off-white sheet, charcoal ink, ink-blue accent; easy for long reading */
+  --bg: #f5f4f0;
+  --bg2: #eeede8;
+  --panel: #ebe9e3;
+  --panel2: #e2e0d9;
+  --line: #dedcd4;
+  --line2: #c8c5bb;
+  --fg: #2a2b2e;
+  --fg-strong: #121315;
+  --muted: #66686e;
+  --faint: #9a9ca2;
+  --accent: #2f5fa8;
+  --link: #2a4f8f;
+  --green: #3b7a34;
+  --yellow: #8a6a00;
+  --red: #b32f3f;
+  --purple: #6f4fa8;
+  --cyan: #1c6f84;
+  --orange: #b0560f;
+  --sel: rgba(47, 95, 168, 0.14);
+  --shadow: 0 0 0 1px rgba(30, 30, 40, 0.06), 0 20px 60px rgba(30, 30, 40, 0.14);
 }
 
 /* OLED black: the dark theme on pure black (unlit pixels), with panels a hair lighter so edges still show */
@@ -754,11 +754,11 @@ input[type='checkbox']:checked {
   --c-regex: #9fe3da; --c-esc: #e8b378; --c-add: #9fd27a; --c-del: #ec8a9c; --c-const: #e8a56f;
 }
 [data-theme='light'] {
-  /* ink on paper: rust, forest green and navy */
-  --c-fg: #1f1a14; --c-comment: #7a6e5c; --c-punct: #5a5044; --c-op: #6b5a3e;
-  --c-kw: #a3381a; --c-str: #3d6b27; --c-num: #a15c00; --c-fn: #1f3f7a; --c-type: #0f5f6b;
-  --c-prop: #2f5d8a; --c-tag: #a8321f; --c-var: #6b4a1a; --c-builtin: #2a5a8c; --c-meta: #8a6a1c;
-  --c-regex: #2f6b57; --c-esc: #a15c00; --c-add: #3d6b27; --c-del: #a8321f; --c-const: #a15c00;
+  /* ink on paper */
+  --c-fg: #1d1e21; --c-comment: #787f8b; --c-punct: #525866; --c-op: #4c566a;
+  --c-kw: #6f42a8; --c-str: #2f7a3e; --c-num: #b0560f; --c-fn: #27549e; --c-type: #0e6677;
+  --c-prop: #1b7a74; --c-tag: #b3283f; --c-var: #7a5412; --c-builtin: #1f6a9a; --c-meta: #8a6410;
+  --c-regex: #1f7a64; --c-esc: #b0560f; --c-add: #2f7a3e; --c-del: #b3283f; --c-const: #b0560f;
 }
 .hljs { color: var(--c-fg); }
 .hljs-comment, .hljs-quote { color: var(--c-comment); font-style: italic; }
