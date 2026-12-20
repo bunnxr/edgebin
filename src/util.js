@@ -222,11 +222,4 @@ export function isCli(request) {
   return accept.startsWith('text/plain');
 }
 
-export const EXT = {
-  md: 'md', todo: 'md', markdown: 'md', text: 'txt', txt: 'txt', js: 'js', javascript: 'js', ts: 'ts', typescript: 'ts',
-  json: 'json', html: 'html', css: 'css', sh: 'sh', bash: 'sh', zsh: 'sh', py: 'py', python: 'py', go: 'go',
-  rust: 'rs', rs: 'rs', yaml: 'yaml', yml: 'yaml', toml: 'toml', sql: 'sql', dockerfile: 'Dockerfile',
-  nginx: 'conf', ini: 'ini', xml: 'xml', c: 'c', cpp: 'cpp', java: 'java', php: 'php', ruby: 'rb', rb: 'rb',
-  diff: 'diff', powershell: 'ps1', ps1: 'ps1', lua: 'lua', kotlin: 'kt', swift: 'swift', csv: 'csv',
-  cs: 'cs', csharp: 'cs', scss: 'scss', makefile: 'mk', r: 'r', perl: 'pl', graphql: 'graphql', svg: 'svg', note: 'md',
-};
+export { EXT } from '../public/assets/doc.js'; // file extension for each page type (shared with the browser)

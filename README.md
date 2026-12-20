@@ -91,7 +91,7 @@ built for people who live in a terminal.
 - **Help window.** `help` in the terminal opens a window listing every keyboard shortcut, grouped, and every terminal command, with a filter box. The shortcuts come from a list in `registry.js`: when you add a key, register it next to its code with `shortcut('Group', 'ctrl+x', 'what it does')` and it appears there. Commands appear on their own. `help -t` prints the short list in the terminal instead.
 - **Find in this page** (`ctrl+f`, or the `search` command): highlights every match, `enter` / `shift+enter` step through. `grep` searches all pages.
 - **Live-edit flashes.** A line someone else (or the to-do sweep, or an API call) just changed flashes in their colour with their name.
-- **Download as files.** `export` gives a .zip with one `.md` file per page (every page is saved as `.md`); `export -j` gives the single JSON backup. `dl` downloads the current page as `.md` too (`dl -n` keeps its own extension, like `.py`).
+- **Export.** In the terminal: `export` saves the page you are on as a file with its own extension (a note as `.md`, a Python page as `.py`). `export <page>` does another page. `export -md`, `-txt`, `-html`, `-json` and `-pdf` convert it (a code page becomes a markdown code block with `-md`); `export -py`, `-sh`… (any extension) save the text under that name. `-pdf` writes a real PDF (A4 pages, standard fonts, headings and tasks laid out); if the page has characters those fonts lack (Hindi, Japanese…) it opens the browser's print window instead, where you choose *Save as PDF*. `export -a` puts **every page** in one .zip of `.md` files; `export -a -json` is the single JSON backup. `dl` still downloads the page as `.md` (`dl -n` keeps its own extension).
 - **Pastebin features**: random short ids, syntax highlighting for about 30 languages, raw view,
   download, line links (`#L3-L5`), expiry (10m to 30d), burn after read, public, common or
   private pages, 25 revisions per page with diff and restore, full-text grep and a JSON export.
@@ -433,7 +433,9 @@ assets/js/todo-tools.js to-do pages: important flag, drag / keyboard moving, sub
 assets/js/flip.js     the glide animation when lines move
 assets/js/findbar.js  find in this page (ctrl+f)
 assets/js/capture.js  quick capture (ctrl+alt+n, /?capture)
-assets/js/zip.js      the tiny .zip writer behind `export -z`
+assets/js/zip.js      the tiny .zip writer behind `export -a`
+assets/js/export.js   the `export` command (one page in any format, or all pages)
+assets/js/pdf.js      the small PDF writer behind `export -pdf`
 assets/sw.js          the service worker (offline + instant start), served at /sw.js by src/index.js
 src/todo.js           to-do pages: the day's cutoff in any time zone, which ticked tasks are due
 assets/js/smoothcaret.js the animated caret (smooth / block / underline / line / browser)

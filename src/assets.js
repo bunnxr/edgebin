@@ -22,6 +22,8 @@ export const MODULES = [
   'js/findbar.js',
   'js/capture.js',
   'js/zip.js',
+  'js/pdf.js',
+  'js/export.js',
   'js/todo-tools.js',
   'js/images.js',
   'js/status.js',

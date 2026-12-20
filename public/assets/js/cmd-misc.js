@@ -12,7 +12,7 @@ import { cmd } from './registry.js';
 import { pad, resolve } from './cmd-pages.js';
 import { openFind } from './findbar.js';
 import { openCapture } from './capture.js';
-import { zip } from './zip.js';
+import { runExport } from './export.js';
 
 cmd('url share yank', {
   usage: '[page]', desc: 'copy the link to a page', pal: true,
@@ -221,34 +221,8 @@ cmd('migrate', {
   },
 });
 cmd('export backup', {
-  usage: '[-j]', desc: 'download every page as a .zip of .md files (with -j: one JSON backup instead)', pal: true, auth: true, prints: true,
-  async run(args, io) {
-    const r = await fetch('/api/export', { headers: { authorization: 'Bearer ' + S.token } });
-    if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
-    const day = new Date().toISOString().slice(0, 10);
-    let blob, name;
-    if (args.includes('-j')) {
-      blob = await r.blob();
-      name = `${S.site}-export-${day}.json`;
-    } else {
-      const { pages } = await r.json();
-      const used = new Set();
-      const files = pages.map((p) => {
-        let n = `${p.slug}.md`; // every page is saved as .md, whatever it holds
-        for (let i = 2; used.has(n); i++) n = `${p.slug}-${i}.md`;
-        used.add(n);
-        return { name: n, data: p.content || '' };
-      });
-      blob = zip(files);
-      name = `${S.site}-pages-${day}.zip`;
-      io.dim(`${files.length} page(s), one .md file each`);
-    }
-    const a = h('a', { href: URL.createObjectURL(blob), download: name });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    io.ok(`exported ${fmtSize(blob.size)}`);
-  },
+  usage: '[page] [-md|-txt|-html|-pdf|-json|-ext] | -a', desc: 'save this page as a file (its own extension; or -md, -pdf, -html, -txt, -json, any -ext); -a: every page in a .zip', pal: true, prints: true,
+  async run(args, io) { await runExport(args, io); },
 });
 cmd('search here', { desc: 'find text in this page (ctrl+f)', pal: true, run: () => openFind() });
 cmd('capture', { usage: '[page]', desc: 'add a line to the todo page (or another page) without leaving this one (ctrl+alt+n)', pal: true, auth: true, run: (args) => openCapture(args[0] || 'todo') });
