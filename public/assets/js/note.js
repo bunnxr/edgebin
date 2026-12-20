@@ -159,6 +159,16 @@ export function mountNote(doc, editable) {
       quick.value = '';
     });
   }
+  // On a to-do page an empty task is not kept: delete all its text and it goes, and so does one you
+  // left empty (click away, or add a new one and don't type in it).
+  const emptyTask = (b) => b && b.t === 'todo' && !String(b.x || '').trim();
+  function dropEmptyTask(id) {
+    const b = byId.get(id);
+    if (!TODO || !b || b.t !== 'todo') return;
+    read(b);
+    if (!emptyTask(b) || els.get(id)?.contains(document.activeElement)) return;
+    flip(list, () => removeBlock(id));
+  }
   function quickAdd(raw) {
     let text = String(raw || '').trim();
     const imp = /^!!(\s|$)/.test(text);
@@ -199,6 +209,7 @@ export function mountNote(doc, editable) {
   }
   ensureTail();
   renumber();
+  if (TODO) for (const b of blocks.filter((x) => x.t === 'todo' && !String(x.x || '').trim())) removeBlock(b.id);
 
   // ---- local edits -> room
   function read(b) {
@@ -485,6 +496,11 @@ export function mountNote(doc, editable) {
       const t = e.target.closest('.txt');
       if (t) t.classList.toggle('is-empty', !t.textContent);
       commit(el.dataset.id);
+      // the last character just deleted from a task on a to-do page: the task goes with it
+      const eb = byId.get(el.dataset.id);
+      if (TODO && eb?.t === 'todo' && /^delete/.test(e.inputType || '') && t && !t.textContent.trim()) {
+        flip(list, () => removeBlock(eb.id, 'prev'));
+      }
     });
     list.addEventListener('change', (e) => {
       if (e.target.type !== 'checkbox') return;
@@ -580,6 +596,7 @@ export function mountNote(doc, editable) {
       const b = el && byId.get(el.dataset.id);
       if (b?.t === 'code') { flushTimer(b.id); setTimeout(() => paintCode(txtOf(el), b.l), 0); }
       else if (b) linkify(b.id); // links typed on this line become clickable once you leave it
+      if (TODO && b?.t === 'todo') setTimeout(() => dropEmptyTask(b.id), 0);
       if (!list.contains(e.relatedTarget)) setTimeout(() => { if (!list.contains(document.activeElement)) LIVE.cursor(null); }, 0);
     });
     list.addEventListener('paste', (e) => {
