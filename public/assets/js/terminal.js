@@ -28,7 +28,7 @@ export const TERM = (() => {
     if (!ps1) return;
     if (pending) { ps1.replaceChildren(h('span', { class: 'd' }, pending.label)); return; }
     const who = S.user || (S.token ? 'root' : 'guest');
-    ps1.replaceChildren(h('span', { class: 'u' + (S.token ? '' : ' g') }, who), '@', h('span', { class: 'h' }, S.site), ':', h('span', { class: 'd' }, '~/' + S.slug), S.token ? '#' : '$');
+    ps1.replaceChildren(h('span', { class: 'u' + (S.token ? '' : ' g') }, who), '@', h('span', { class: 'h' }, S.site), ':', h('span', { class: 'd' }, S.cwd ? '~/' + S.cwd + '/' : '~/' + S.slug), S.token ? '#' : '$');
   }
   function open(focus = true) {
     if (!root) build();
@@ -117,7 +117,13 @@ export const TERM = (() => {
     else if (['rmimg'].includes(parts[0])) cands = (S.images || []).map((i) => i.file).filter((s) => s.startsWith(last));
     else if (parts[0] === 'caret' || parts[0] === 'font' || parts[0] === 'fonts') cands = [...(parts[0] === 'caret' ? CARETS : FONTS).map(([v]) => v), 'reset'].filter((v) => v.startsWith(last));
     else if (parts[0] === 'set' && parts[1] === 'lang') cands = LANG_OPTS.map(([l]) => l).filter((l) => l !== 'detect' && l.startsWith(last));
-    else cands = (S.pages || []).map((p) => p.slug).filter((s) => s.startsWith(last));
+    else {
+      // page and folder names, read from the folder the terminal is in ("/x" from the top)
+      const names = [...(S.pages || []).map((p) => p.slug), ...(S.folderNames || []).map((f) => f + '/')];
+      const abs = last.startsWith('/');
+      const base = abs || !S.cwd ? '' : S.cwd + '/';
+      cands = names.filter((n) => n.startsWith(base + (abs ? last.slice(1) : last))).map((n) => (abs ? '/' : '') + n.slice(base.length));
+    }
     if (!cands.length) return;
     if (cands.length === 1) {
       parts[parts.length - 1] = cands[0];

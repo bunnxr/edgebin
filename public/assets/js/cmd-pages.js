@@ -1,4 +1,4 @@
-// Terminal commands for pages: help, ls, cd, cat, new, edit, save, rm, mv, cp, history, restore, diff, grep, raw, preview, detect.
+// Terminal commands for pages (folders are in cmd-folders.js): help, open, cat, new, edit, save, rm, mv, cp, history, restore, diff, grep, raw, preview, detect.
 import { $, CACHE, S, ago, api, copy, enc, fmtSize, getPages, h, infoFrom, parseRef, rawUrl, touchPages } from './core.js';
 import { detectLang, langLabel } from './lang.js';
 import { LIVE, canEdit, currentText } from './live.js';
@@ -8,6 +8,7 @@ import { openPreview, startEdit } from './popups.js';
 import { TERM } from './terminal.js';
 import { CMDS, cmd } from './registry.js';
 import { createPage } from './palette.js';
+import { absRef } from './folders.js';
 import { openHelp } from './help.js';
 
 export const pad = (s, n) => String(s).padEnd(n);
@@ -16,7 +17,7 @@ export const resolve = (arg) => {
   if (!arg || arg === '.') return { slug: S.slug, rev: S.rev };
   if (arg === '~' || arg === '/') return { slug: 'index', rev: null };
   if (arg === '..') return { slug: S.slug.includes('/') ? S.slug.split('/').slice(0, -1).join('/') : 'index', rev: null };
-  const r = parseRef(arg);
+  const r = parseRef(absRef(arg)); // a name is read from the folder the terminal is in (cd), "/x" from the top
   if (!r.slug) throw new Error(`invalid page name: ${arg}`);
   return r;
 };
@@ -38,31 +39,8 @@ cmd('help ?', {
     io.out(h('span', { class: 'dim' }, '      everything saves live · ctrl+s saves a revision · alt+p preview (code) · paste or drop images'));
   },
 });
-cmd('ls ll', {
-  usage: '[-l] [prefix]', desc: 'list pages', pal: true, prints: true,
-  async run(args, io) {
-    const long = args.some((a) => /^-[a-z]*l/.test(a));
-    const prefix = args.find((a) => !a.startsWith('-')) || '';
-    const pages = (await getPages(true)).filter((p) => p.slug.startsWith(prefix));
-    if (!pages.length) return io.dim(prefix ? `no pages under ${prefix}` : 'no pages yet');
-    if (!long) {
-      const line = [];
-      pages.forEach((p, i) => { if (i) line.push('  '); line.push(pageLink(p.slug)); });
-      return io.out(line);
-    }
-    io.dim(`${pad('vis', 9)}${pad('lang', 9)}${pad('rev', 5)}${pad('size', 9)}${pad('by', 9)}${pad('updated', 10)}page`);
-    for (const p of pages) {
-      io.out([h('span', { class: p.vis === 'public' ? 'ok' : p.vis === 'private' ? 'err' : 'warn' }, pad(p.vis, 9)),
-        pad(langLabel(p.lang), 9), pad(p.rev, 5), pad(fmtSize(p.size), 9), h('span', { class: 'cy' }, pad(p.author || '-', 9)), h('span', { class: 'dim' }, pad(ago(p.updated), 10)), pageLink(p.slug),
-        p.title ? h('span', { class: 'dim' }, '  ' + p.title) : '', p.expires ? h('span', { class: 'warn' }, '  exp ' + ago(p.expires)) : '', p.burn ? h('span', { class: 'err' }, '  burn') : '']);
-    }
-    io.dim(`${pages.length} page${pages.length === 1 ? '' : 's'}`);
-  },
-});
-CMDS.ll.run = (args, io) => CMDS.ls.run(['-l', ...args], io);
-
-cmd('open cd', {
-  usage: '<page>', desc: 'open a page',
+cmd('open', {
+  usage: '<page>', desc: 'open a page (cd also opens one, and goes into folders)',
   async run(args) {
     if (args[0] === '-') return history.back();
     await go(refStr(resolve(args[0] || '~')));
@@ -101,7 +79,7 @@ cmd('cat', {
     if (lines.length > 3000) io.dim(`… ${lines.length - 3000} more lines (use raw)`);
   },
 });
-cmd('new touch', { usage: '[name]', desc: 'create a page (random id if no name)', pal: true, key: 'ctrl+n', run: (args) => createPage(args.join('-')) });
+cmd('new touch', { usage: '[name]', desc: 'create a page (random id if no name)', pal: true, key: 'ctrl+n', run: (args) => createPage(args.join('-'), { rel: true }) });
 cmd('edit vi vim nano', {
   usage: '[page]', desc: 'edit the current or a named page', pal: true,
   async run(args) {

@@ -151,8 +151,8 @@ export const PAL = (() => {
     if (tab === 'choose') {
       items = chooseItems.filter((it) => fuzzy(q, it.label + ' ' + (it.desc || '')) > 0);
     } else if (tab === 'new') {
-      const slug = q ? normSlug(q) : null;
-      src = [{ key: '', label: q ? (slug ? `create ~/${slug}` : 'invalid name') : 'create random page', icon: 'newpage', run: () => createPage(q) }];
+      const slug = q ? normSlug(S.cwd ? inFolder(q) : q) : null;
+      src = [{ key: '', label: q ? (slug ? `create ~/${slug}` : 'invalid name') : S.cwd ? `create random page in ~/${S.cwd}/` : 'create random page', icon: 'newpage', run: () => createPage(q, { rel: true }) }];
       items = src;
     } else {
       src = tab === 'pages' ? pageItems() : tab === 'images' ? imageItems() : tab === 'commands' ? cmdItems() : [...pageItems(), ...cmdItems(), ...(S.token ? imageItems() : [])];
@@ -203,7 +203,7 @@ export const PAL = (() => {
       const q = input.value.trim();
       if (!q) return;
       close();
-      createPage(q);
+      createPage(q, { rel: true });
     } else if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
     else if (e.key === 'Tab' && tab !== 'choose') {
       e.preventDefault();
@@ -215,7 +215,10 @@ export const PAL = (() => {
   return { open, close, isOpen, refresh, choose };
 })();
 
-export async function createPage(name, { lang = '' } = {}) {
+// rel: a name is read from the folder the terminal is in (cd); "/x" is from the top
+export const inFolder = (name) => (!S.cwd ? name : name.startsWith('/') ? name.slice(1) : S.cwd + '/' + (name || randomSlug()));
+export async function createPage(name, { lang = '', rel = false } = {}) {
+  if (rel && S.cwd) name = inFolder(name || '');
   const slug = name ? normSlug(name) : randomSlug();
   if (!slug) return toast('invalid page name: use a-z 0-9 . _ - /', 'err');
   await go(slug);

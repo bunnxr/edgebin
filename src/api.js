@@ -173,6 +173,43 @@ export async function api(request, env, ctx, url, route) {
     return json({ site: c.siteName, exported: new Date().toISOString(), pages }, { headers: { 'content-disposition': `attachment; filename="${c.siteName}-export.json"` } });
   }
 
+  // folders (made with mkdir; a folder that holds pages needs no record). Pages keep their own visibility;
+  // a folder is only a name, so only logged-in people see the empty ones.
+  if (route === 'folders') {
+    if (m === 'GET') return json(authed ? await dirCall(env, 'folder-list') : { folders: [] });
+    requireAuth(authed);
+    if (m === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const path = normSlug(String(body.path || ''));
+      if (!path) return err(400, 'invalid folder name: use a-z 0-9 . _ - and / for folders inside folders');
+      // every folder on the way is made too (mkdir -p), unless a page already has that exact name
+      const made = [];
+      const segs = path.split('/');
+      for (let i = 1; i <= segs.length; i++) {
+        const p = segs.slice(0, i).join('/');
+        if ((await dirCall(env, 'has', { slug: p })).exists) return err(409, `${p} is a page, not a folder`);
+        if ((await dirCall(env, 'folder-add', { path: p, by: user })).created) made.push(p);
+      }
+      return json({ path, made }, { status: made.length ? 201 : 200 });
+    }
+    if (m === 'DELETE') {
+      const path = normSlug(url.searchParams.get('path') || '');
+      if (!path) return err(400, 'invalid folder name');
+      const r = await dirCall(env, 'folder-del', { path });
+      if (r.error) return err(409, `${path} is not empty (move or delete what is inside first)`);
+      return json({ removed: path });
+    }
+    return err(405, 'method not allowed');
+  }
+  if (route === 'folders/move' && m === 'POST') {
+    requireAuth(authed);
+    const body = await request.json().catch(() => ({}));
+    const from = normSlug(String(body.from || '')), to = normSlug(String(body.to || ''));
+    if (!from || !to) return err(400, 'invalid folder name');
+    if (to === from || to.startsWith(from + '/')) return err(400, 'a folder cannot move into itself');
+    return json(await dirCall(env, 'folder-move', { from, to }));
+  }
+
   // display settings (src/settings.js). Everyone reads the site-wide ones; a logged-in person also gets their own
   // ("mine") and can change them. Only the admin can change the site-wide default (scope: "everyone").
   if (route === 'settings') {

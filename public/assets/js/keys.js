@@ -10,6 +10,7 @@ import { CMDS, shortcut } from './registry.js';
 import { PAL } from './palette.js';
 import { openFind } from './findbar.js';
 import { openCapture } from './capture.js';
+import { openTree } from './folders.js';
 
 // caps lock twice in a row opens (or closes) the terminal; two presses leave the caps lock state as it was
 let lastCaps = 0;
@@ -29,6 +30,7 @@ document.addEventListener('keydown', (e) => {
     PAL.isOpen() ? PAL.close() : PAL.open('pages');
     return;
   }
+  if (mod && e.shiftKey && !e.altKey && k === 'e') { e.preventDefault(); openTree(); return; } // pages as a tree
   if (mod && !e.altKey && !e.shiftKey && k === 'n') { e.preventDefault(); PAL.open('new'); return; } // new page (a browser tab may keep ctrl+n for itself; the installed app lets it through)
   if (mod && !e.altKey && !e.shiftKey && k === 'f') { e.preventDefault(); openFind(); return; } // find in this page
   if (e.ctrlKey && e.altKey && !e.shiftKey && (k === 'n' || e.code === 'KeyN')) { e.preventDefault(); openCapture(); return; } // quick capture

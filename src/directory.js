@@ -4,6 +4,7 @@
 //   i:<slug> -> page info (title, lang, vis, rev, size, author, times)   c:<slug> -> page text
 //   settings -> site-wide settings (the default caret / font / theme, and the to-do day)
 //   prefs:<user> -> one person's own caret / font / theme
+//   f:<path> -> a folder made with mkdir (folders that hold pages exist without one: a folder is just a name prefix)
 
 import { canAccess, normVis } from './util.js';
 import { imageFiles } from './images.js';
@@ -155,6 +156,42 @@ export class Directory {
         const next = merge((await st.get('settings')) || {}, body.settings);
         await st.put('settings', next);
         return Response.json({ settings: next });
+      }
+      // folders: a page "notes/linux" lives in the folder "notes" with no record at all; `f:` records are only for
+      // folders made with mkdir (so an empty one can exist)
+      case 'folder-list': {
+        const folders = [];
+        for (const [k] of await st.list({ prefix: 'f:' })) folders.push(k.slice(2));
+        return Response.json({ folders });
+      }
+      case 'folder-add': {
+        const path = String(body.path || '');
+        if (!path) return Response.json({ error: 'need a folder name' }, { status: 400 });
+        if (await st.get('f:' + path)) return Response.json({ created: false, path });
+        await st.put('f:' + path, { created: Date.now(), by: body.by || '' });
+        return Response.json({ created: true, path });
+      }
+      case 'folder-del': {
+        // only an empty folder goes: no page under it (whoever may see it) and no folder inside it
+        const path = String(body.path || '');
+        const under = path + '/';
+        for (const [k, info] of await st.list({ prefix: 'i:' + under })) if (alive(info)) return Response.json({ error: 'not empty' }, { status: 409 });
+        if ((await st.list({ prefix: 'f:' + under, limit: 1 })).size) return Response.json({ error: 'not empty' }, { status: 409 });
+        const had = !!(await st.get('f:' + path));
+        await st.delete('f:' + path);
+        return Response.json({ removed: had });
+      }
+      case 'folder-move': {
+        // the made-with-mkdir records of a folder and everything inside it follow a rename
+        const { from, to } = body;
+        const moved = [];
+        for (const [k, v] of await st.list({ prefix: 'f:' + from })) {
+          const p = k.slice(2);
+          if (p !== from && !p.startsWith(from + '/')) continue;
+          moved.push([p, to + p.slice(from.length), v]);
+        }
+        for (const [p, np, v] of moved) { await st.delete('f:' + p); await st.put('f:' + np, v); }
+        return Response.json({ moved: moved.length });
       }
       // one person's own display settings
       case 'prefs-get':
