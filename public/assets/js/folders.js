@@ -4,7 +4,7 @@
 //
 //   S.cwd   the folder the terminal is "in" ('' = the top). Commands that take a page name read it relative to this.
 
-import { LS, S, api, getPages } from './core.js';
+import { S, api, getPages } from './core.js';
 
 // ---------- paths ----------
 
@@ -78,15 +78,13 @@ export async function loadTree(force = false) {
   return buildTree(pages, folders);
 }
 
-// ---------- which folders are unfolded in the palette's tree (kept in this browser) ----------
+// ---------- which folders are unfolded in the palette's tree ----------
+// Kept in memory only: a folder you unfold stays unfolded every time you reopen the palette, until the site is
+// refreshed (reloading the page, or opening it again, starts with everything collapsed). Nothing is saved.
 
-let openSet = null;
-export function openFolders() {
-  if (!openSet) { try { openSet = new Set(JSON.parse(LS.get('tree') || '[]')); } catch { openSet = new Set(); } }
-  return openSet;
-}
-export const saveOpenFolders = () => LS.set('tree', JSON.stringify([...openFolders()]));
-// unfold every folder above a page or folder path
+const openSet = new Set();
+export const openFolders = () => openSet;
+// unfold every folder above a page or folder path (a search hit that is a folder)
 export function unfoldTo(path) {
-  for (let p = parentOf(path); p; p = parentOf(p)) openFolders().add(p);
+  for (let p = parentOf(path); p; p = parentOf(p)) openSet.add(p);
 }

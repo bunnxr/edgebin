@@ -1,5 +1,5 @@
 // Terminal commands for pages (folders are in cmd-folders.js): help, open, cat, new, edit, save, rm, mv, cp, history, restore, diff, grep, raw, preview, detect.
-import { $, CACHE, S, ago, api, copy, enc, fmtSize, getPages, h, infoFrom, parseRef, rawUrl, touchPages } from './core.js';
+import { $, CACHE, S, ago, api, copy, enc, fmtSize, getPages, h, infoFrom, parseRef, rawUrl, todoPage, touchPages } from './core.js';
 import { detectLang, langLabel } from './lang.js';
 import { LIVE, canEdit, currentText } from './live.js';
 import { ED } from './render.js';
@@ -48,9 +48,9 @@ cmd('open', {
 });
 cmd('home', { desc: 'go to the main page', pal: true, run: () => go('index') });
 cmd('todo', {
-  usage: '[tz <zone> | hour <0-23> | time]', desc: 'open the todo page (creates it the first time); or set when its day turns over', pal: true, prints: true,
+  usage: '[tz <zone> | hour <0-23> | time]', desc: 'open your todo page (bunnxr: bunny/todo, sanji: sanji/todo; created the first time); or set when its day turns over', pal: true, prints: true,
   async run(args, io) {
-    if (!args.length) return createPage('todo', { lang: 'todo' });
+    if (!args.length) return createPage(todoPage(), { lang: 'todo' });
     const [what, ...rest] = args;
     if (what === 'time' || what === 'tz' || what === 'hour') {
       const s = (await api('settings')).settings || {};

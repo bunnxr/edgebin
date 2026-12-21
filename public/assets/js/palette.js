@@ -6,7 +6,7 @@ import { go, prefetch } from './nav.js';
 import { getImages, useImage } from './images.js';
 import { TERM } from './terminal.js';
 import { CMDS, cmd, shortcut } from './registry.js';
-import { baseOf, buildTree, countPages, getFolders, openFolders, parentOf, saveOpenFolders, unfoldTo } from './folders.js';
+import { baseOf, buildTree, countPages, getFolders, openFolders, parentOf, unfoldTo } from './folders.js';
 
 export function fuzzy(q, s) {
   if (!q) return 1;
@@ -99,12 +99,7 @@ export const PAL = (() => {
     setTab(t);
     input.focus();
     await Promise.all([getPages(!S.pages), getFolders(true)]);
-    if (tab === 'pages' && !input.value.trim()) {
-      if (S.slug) unfoldTo(S.slug); // the folders above the open page are unfolded, and it is highlighted
-      refresh();
-      const at = items.findIndex((it) => it.tree === 'page' && it.slug === S.slug && S.rev == null);
-      if (at >= 0) { sel = at; mark(); }
-    } else refresh();
+    refresh();
   }
   function close() {
     if (!root || root.hidden) return;
@@ -136,7 +131,7 @@ export const PAL = (() => {
     const walk = (n, depth) => {
       for (const [name, f] of n.folders) {
         const isOpen = open.has(f.path);
-        out.push({ tree: 'folder', fold: true, path: f.path, label: name, depth, open: isOpen, count: countPages(f), cwd: f.path === S.cwd, run: () => { isOpen ? open.delete(f.path) : open.add(f.path); saveOpenFolders(); } });
+        out.push({ tree: 'folder', fold: true, path: f.path, label: name, depth, open: isOpen, count: countPages(f), cwd: f.path === S.cwd, run: () => { isOpen ? open.delete(f.path) : open.add(f.path); } });
         if (isOpen) walk(f, depth + 1);
       }
       for (const p of n.pages) out.push({ tree: 'page', slug: p.slug, label: baseOf(p.slug), depth, page: p, run: () => go(p.slug) });
@@ -150,7 +145,7 @@ export const PAL = (() => {
     const collect = (n) => n.folders.forEach((f) => { folders.add(f.path); collect(f); });
     collect(buildTree(S.pages || [], S.folderNames || []));
     const fr = [...folders].map((path) => ({ path, s: fuzzy(q, path) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 6)
-      .map(({ path }) => ({ tree: 'hit-folder', path, label: baseOf(path), dir: parentOf(path), run: () => { unfoldTo(path); openFolders().add(path); saveOpenFolders(); input.value = ''; } }));
+      .map(({ path }) => ({ tree: 'hit-folder', path, label: baseOf(path), dir: parentOf(path), run: () => { unfoldTo(path); openFolders().add(path); input.value = ''; } }));
     const pr = (S.pages || []).map((p) => ({ p, s: fuzzy(q, p.slug + ' ' + (p.title || '')) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 100)
       .map(({ p }) => ({ tree: 'hit', slug: p.slug, label: baseOf(p.slug), dir: parentOf(p.slug), page: p, run: () => go(p.slug) }));
     return [...fr, ...pr];

@@ -74,6 +74,10 @@ export function svg(name) {
   return s;
 }
 
+// Each person's own to-do page (the `todo` command, quick capture): bunnxr -> bunny/todo, sanji -> sanji/todo, anyone else -> todo.
+// Add a person here to give them their own.
+const TODO_HOME = { bunnxr: 'bunny/todo', sanji: 'sanji/todo' };
+export const todoPage = () => TODO_HOME[S.user] || 'todo';
 // to-do pages: any page with "todo" in its name (history, important flag, drag to reorder)
 export const isTodoSlug = (slug) => /todo/i.test(slug || '');
 // Is the page on screen a to-do page? Its type is "to-do list", or (older pages) a plain note with "todo" in its name.

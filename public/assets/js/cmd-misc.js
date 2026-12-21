@@ -243,7 +243,7 @@ cmd('export backup', {
   async run(args, io) { await runExport(args, io); },
 });
 cmd('search here', { desc: 'find text in this page (ctrl+f)', pal: true, run: () => openFind() });
-cmd('capture', { usage: '[page]', desc: 'add a line to the todo page (or another page) without leaving this one (ctrl+alt+n)', pal: true, auth: true, run: (args) => openCapture(args[0] || 'todo') });
+cmd('capture', { usage: '[page]', desc: 'add a line to your todo page (or another page) without leaving this one (ctrl+alt+n)', pal: true, auth: true, run: (args) => openCapture(args[0]) });
 cmd('clear cls', { desc: 'clear the terminal', run: () => { const o = document.querySelector('.term-out'); if (o) o.replaceChildren(); } });
 cmd('date', { desc: 'print the date', prints: true, run: (_, io) => io.out(new Date().toString()) });
 cmd('echo', { usage: '<text>', desc: 'print text', prints: true, run: (a, io) => io.out(a.join(' ')) });
