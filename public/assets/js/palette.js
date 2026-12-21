@@ -89,6 +89,7 @@ export const PAL = (() => {
     tabsEl.querySelectorAll('.pal-tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === (t === 'new' ? 'pages' : t)));
     sel = 0;
     refresh();
+    list.classList.remove('swap'); void list.offsetWidth; list.classList.add('swap');
     if ((t === 'images' || t === 'all') && S.token && !S.images) getImages().then(refresh);
   }
 
@@ -124,6 +125,7 @@ export const PAL = (() => {
     }));
   }
   // ---- pages as a tree (nothing is listed by recency: folders first, then pages, each by name)
+  let fresh = ''; // the folder that was just unfolded: its rows animate in once
   function treeRows() {
     const root = buildTree(S.pages || [], S.folderNames || []);
     const open = openFolders();
@@ -131,8 +133,8 @@ export const PAL = (() => {
     const walk = (n, depth) => {
       for (const [name, f] of n.folders) {
         const isOpen = open.has(f.path);
-        out.push({ tree: 'folder', fold: true, path: f.path, label: name, depth, open: isOpen, count: countPages(f), cwd: f.path === S.cwd, run: () => { isOpen ? open.delete(f.path) : open.add(f.path); } });
-        if (isOpen) walk(f, depth + 1);
+        out.push({ tree: 'folder', fold: true, path: f.path, label: name, depth, open: isOpen, count: countPages(f), cwd: f.path === S.cwd, run: () => { isOpen ? open.delete(f.path) : open.add(f.path); fresh = isOpen ? '' : f.path; } });
+        if (isOpen) { const at = out.length; walk(f, depth + 1); if (fresh === f.path) for (let i = at; i < out.length; i++) out[i].fresh = true; }
       }
       for (const p of n.pages) out.push({ tree: 'page', slug: p.slug, label: baseOf(p.slug), depth, page: p, run: () => go(p.slug) });
     };
@@ -158,7 +160,7 @@ export const PAL = (() => {
     const guides = Array.from({ length: it.depth || 0 }, () => h('span', { class: 'tg' }));
     const lang = it.page && it.page.lang && it.page.lang !== 'md' ? it.page.lang : '';
     const kind = it.tree === 'hit-folder' ? 'folder' : it.tree === 'hit' ? 'page' : it.tree;
-    const cls = 'pal-item tr ' + kind + (i === sel ? ' on' : '') + (it.tree === 'page' && it.slug === S.slug && S.rev == null ? ' cur' : '') + (it.cwd ? ' cwd' : '');
+    const cls = 'pal-item tr ' + kind + (i === sel ? ' on' : '') + (it.fresh ? ' fresh' : '') + (it.tree === 'page' && it.slug === S.slug && S.rev == null ? ' cur' : '') + (it.cwd ? ' cwd' : '');
     const body = it.tree === 'folder'
       ? [...guides, h('span', { class: 'chev' + (it.open ? ' open' : '') }), h('span', { class: 'nm' }, it.label), h('span', { class: 'meta' }, String(it.count))]
       : it.tree === 'page'
@@ -213,6 +215,8 @@ export const PAL = (() => {
         .map((x) => x.it);
     }
     sel = Math.min(sel, Math.max(0, items.length - 1));
+    marked = sel;
+    if (tab !== 'pages' || input.value.trim()) fresh = '';
     list.replaceChildren(
       ...items.map((it, i) => it.tree ? treeEl(it, i, q) :
         h('li', { class: 'pal-item' + (i === sel ? ' on' : ''), onmousemove: () => { if (sel !== i) { sel = i; mark(); } }, onclick: () => pick(i) },
@@ -230,11 +234,17 @@ export const PAL = (() => {
           : tab === 'images' ? (S.images ? 'no images yet. Paste one into a page' : 'loading…') : 'no match'));
     }
   }
+  let marked = -1;
+  let pf = 0;
   function mark() {
-    [...list.children].forEach((li, i) => li.classList.toggle('on', i === sel));
+    list.children[marked]?.classList.remove('on'); // only the two rows that change
+    list.children[sel]?.classList.add('on');
+    marked = sel;
     list.children[sel]?.scrollIntoView({ block: 'nearest' });
     if (tab === 'choose') items[sel]?.preview?.();
-    if (items[sel]?.slug) prefetch(items[sel].slug);
+    clearTimeout(pf); // fetch the page you stopped on, not every page you passed
+    const slug = items[sel]?.slug;
+    if (slug) pf = setTimeout(() => prefetch(slug), 140);
   }
   function pick(i) {
     const it = items[i];

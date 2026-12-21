@@ -12,7 +12,7 @@ export function closeOverlays() {
 }
 export function modal(title, body, { wide = true } = {}) {
   closeOverlays();
-  const close = () => { back.remove(); document.removeEventListener('keydown', onKey, true); };
+  const close = () => { document.removeEventListener('keydown', onKey, true); back.classList.add('out'); setTimeout(() => back.remove(), 130); };
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
   const box = h('div', { class: 'modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-label': title },
     h('div', { class: 'modal-head' }, h('span', null, title), h('button', { class: 'pal-x', title: 'close (esc)', onclick: () => close() }, '×')),
@@ -135,8 +135,11 @@ export function openSettings() {
 
 export let ctxEl = null;
 export function closeCtx() {
-  ctxEl?.remove();
+  const el = ctxEl;
   ctxEl = null;
+  if (!el) return;
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 110);
 }
 export function showCtx(x, y, items, cls = '') {
   closeCtx();

@@ -1,6 +1,6 @@
 // Live connection to the page's room (WebSocket): presence, OT for code, block sync for notes, offline replay, saved/gone messages.
 import * as DOC from '../doc.js';
-import { $, CACHE, PRIV, S, api, enc, guestId, infoFrom, toast, touchPages } from './core.js';
+import { $, CACHE, PRIV, S, api, enc, guestId, infoFrom, toast, todoPage, touchPages, urlFor } from './core.js';
 import { status, updateBrand } from './layout.js';
 import { ED, render, showPeers, updateHead } from './render.js';
 import { go } from './nav.js';
@@ -204,6 +204,13 @@ export const LIVE = (() => {
     } else {
       S.page = null;
       S.notFound = true;
+    }
+    // "/todo" that is not a page (old bookmarks, the installed app's shortcut, a home-screen icon) goes on to your own todo page
+    if (!m.exists && S.slug === 'todo' && S.rev == null && S.token && todoPage() !== 'todo') {
+      const to = todoPage();
+      history.replaceState(null, '', urlFor(to));
+      setTimeout(() => go(to, { push: false }), 0);
+      return;
     }
     render();
     if (sel) ED?.restoreSel?.(sel);

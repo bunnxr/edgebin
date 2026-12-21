@@ -40,7 +40,8 @@ document.addEventListener('touchstart', (e) => { const ref = internalRef(e.targe
 
 // Swapping one page for the next crossfades in a blink where the browser can (View Transitions).
 const quiet = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const swap = (fn) => (document.startViewTransition && !quiet() && !document.hidden ? document.startViewTransition(fn) : fn());
+const heavy = () => (S.page?.content || '').length > 40000; // a big page is not worth photographing for a crossfade
+const swap = (fn) => (document.startViewTransition && !quiet() && !document.hidden && !heavy() ? document.startViewTransition(fn) : fn());
 
 export async function go(ref, { push = true, hash = '' } = {}) {
   const { slug, rev } = parseRef(ref);

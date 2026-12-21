@@ -1357,3 +1357,29 @@ body.kbd-on .blk { scroll-margin-bottom: 150px; } /* a highlighted task scrolls 
   .linkrow .linkhost { flex: 1 0 100%; }
   .linkrow .btn { flex: none; }
 }
+
+/* ---------------------------------------------------------------- smoother motion, less lag
+   Only transform and opacity move (they run on the graphics card, no layout), everything is short, and nothing here
+   runs for people who asked their system for less motion (the rule near the top of the unslop pass zeroes it). */
+@keyframes fadeout { to { opacity: 0; } }
+@keyframes popout { to { opacity: 0; transform: translateY(-4px) scale(0.985); } }
+@keyframes treein { from { opacity: 0; transform: translateY(-5px); } }
+/* leaving: windows, menus and toasts fade out instead of vanishing */
+.modal-back.out { animation: fadeout 0.12s var(--ease) both; pointer-events: none; }
+.modal-back.out .modal { animation: popout 0.12s var(--ease) both; }
+.ctxmenu.out { animation: fadeout 0.1s var(--ease) both; pointer-events: none; }
+.toast.out { animation: fadeout 0.18s var(--ease) both; }
+/* the palette and the terminal are only hidden, so a transition on display lets them fade out before they go */
+.pal-back { transition: opacity 0.12s var(--ease), display 0.12s allow-discrete; }
+.pal-back[hidden] { opacity: 0; pointer-events: none; }
+.pal { transition: transform 0.12s var(--ease); }
+.pal-back[hidden] .pal { transform: translateY(-4px) scale(0.985); }
+.term { transition: opacity 0.14s var(--ease), transform 0.14s var(--ease), display 0.14s allow-discrete; }
+.term[hidden] { opacity: 0; transform: translateY(10px); pointer-events: none; }
+/* palette: a new tab fades in; the rows of a folder you just unfolded glide in */
+.pal-list.swap { animation: fade 0.14s var(--ease); }
+.pal-item.fresh { animation: treein 0.14s var(--ease) both; }
+/* changing the theme cross-fades the colours (the class is on for a third of a second) */
+html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after { transition: background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, fill 0.28s ease, stroke 0.28s ease !important; }
+/* long notes: the browser skips layout and painting for lines that are far off screen (set in js/note.js) */
+.note.long .blk { content-visibility: auto; contain-intrinsic-size: auto 2em; }

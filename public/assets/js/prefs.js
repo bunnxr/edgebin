@@ -47,6 +47,8 @@ const labelOf = (k, v) => LISTS[k].find(([x]) => x === v)?.[1] || v;
 
 function show(k, v) {
   if (k === 'theme') {
+    const root = document.documentElement;
+    if (root.dataset.theme && root.dataset.theme !== v) { root.classList.add('theme-fade'); setTimeout(() => root.classList.remove('theme-fade'), 320); }
     document.documentElement.dataset.theme = v;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES.find(([x]) => x === v)?.[3] || '#242424');
   } else if (k === 'font') {

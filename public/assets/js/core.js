@@ -190,7 +190,7 @@ export async function copy(text, what = 'copied') {
 export function toast(msg, type = '') {
   const t = h('div', { class: 'toast ' + type }, msg);
   $('.toasts').append(t);
-  setTimeout(() => t.remove(), type === 'err' ? 5000 : 2600);
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 180); }, type === 'err' ? 5000 : 2600);
 }
 
 // Pages that need a login (common and private) you opened while logged in, kept on this device only so they still open with no connection
