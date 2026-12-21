@@ -50,7 +50,7 @@ export async function api(request, env, ctx, url, route) {
     if (m === 'GET') {
       // guests reading a burn-after-read page destroy it (owners never do)
       const { page: p } = await roomCall(env, slug, 'read', { rev, guest: !authed, as: user });
-      if (!p || (p.meta.v === 'private' && !authed)) return err(404, `no such page: ${slug}`);
+      if (!p || (p.meta.v !== 'public' && !authed)) return err(404, `no such page: ${slug}`); // outside the login only public pages exist
       return json({ slug, content: p.content, meta: p.meta, current: p.current });
     }
     if (m === 'PUT') {
@@ -93,7 +93,7 @@ export async function api(request, env, ctx, url, route) {
     const slug = normSlug(route.slice(8));
     if (!slug) return err(400, 'invalid page name');
     const { history: h } = await roomCall(env, slug, 'history', { as: user });
-    if (!h || (h.vis === 'private' && !authed)) return err(404, `no such page: ${slug}`);
+    if (!h || (h.vis !== 'public' && !authed)) return err(404, `no such page: ${slug}`);
     return json(h);
   }
 

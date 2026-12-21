@@ -212,7 +212,7 @@ export const liveMethods = {
       ws.close(4004, 'burn-after-read');
       return;
     }
-    if (d.meta?.v === 'private' && !canAccess(d.meta, user, this.env)) {
+    if (d.meta && !canAccess(d.meta, user, this.env)) { // common pages need a login too
       ws.close(4003, 'private');
       return;
     }

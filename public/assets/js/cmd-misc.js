@@ -190,7 +190,7 @@ cmd('logout', {
     logoutLocal();
     for (const k of Object.keys(localStorage)) if (k.startsWith('eb.doc:')) localStorage.removeItem(k);
     io.ok('logged out');
-    if (S.page?.meta?.v === 'private') { S.page = null; S.doc = null; S.needAuth = true; render(); }
+    if (S.page?.meta?.v !== 'public') { S.page = null; S.doc = null; S.needAuth = true; render(); }
     LIVE.reconnect();
   },
 });

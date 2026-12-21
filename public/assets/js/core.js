@@ -189,14 +189,14 @@ export function toast(msg, type = '') {
   setTimeout(() => t.remove(), type === 'err' ? 5000 : 2600);
 }
 
-// Private pages you opened while logged in, kept on this device only so they still open with no connection
+// Pages that need a login (common and private) you opened while logged in, kept on this device only so they still open with no connection
 // (read as a fallback when the network fails, never for the instant view). Wiped when you log out.
 export const PRIV = {
   get(slug) {
     try { return JSON.parse(LS.get('pdoc:' + slug, 'null')); } catch { return null; }
   },
   put(slug, page) {
-    if (!S.token || !page || page.meta?.v !== 'private' || page.meta?.b || (page.content || '').length > 300000) return;
+    if (!S.token || !page || page.meta?.v === 'public' || page.meta?.b || (page.content || '').length > 300000) return;
     LS.set('pdoc:' + slug, JSON.stringify({ page, at: Date.now() }));
     let idx = [];
     try { idx = JSON.parse(LS.get('pdocs', '[]')) || []; } catch {}
@@ -211,13 +211,17 @@ export const PRIV = {
 };
 
 // Local copy of each page you've opened, so navigating back is instant (the room then sends
-// the live version). Private pages are never cached.
+// the live version). Only public pages are cached here; the rest need a login (PRIV above).
 export const CACHE = {
   get(slug) {
-    try { return JSON.parse(LS.get('doc:' + slug, 'null')); } catch { return null; }
+    try {
+      const d = JSON.parse(LS.get('doc:' + slug, 'null'));
+      if (d && d.page?.meta?.v !== 'public') { LS.set('doc:' + slug, null); return null; } // a copy from before common pages needed a login
+      return d;
+    } catch { return null; }
   },
   put(slug, page) {
-    if (!page || page.meta?.v === 'private' || page.meta?.b || (page.content || '').length > 300000) return;
+    if (!page || page.meta?.v !== 'public' || page.meta?.b || (page.content || '').length > 300000) return;
     LS.set('doc:' + slug, JSON.stringify({ page, at: Date.now() }));
     let idx = [];
     try { idx = JSON.parse(LS.get('docs', '[]')) || []; } catch {}

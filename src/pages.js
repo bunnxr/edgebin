@@ -39,7 +39,7 @@ export async function page(request, env, url, ref, mode) {
     };
     if (p.meta.v === 'public') headers['access-control-allow-origin'] = '*';
     else headers['x-robots-tag'] = 'noindex';
-    if (p.meta.v === 'private' && p.meta.km === 'raw') headers['cache-control'] = 'public, max-age=0, must-revalidate'; // served publicly on purpose
+    if (p.meta.v !== 'public' && p.meta.km === 'raw') headers['cache-control'] = 'public, max-age=0, must-revalidate'; // served publicly on purpose
     if (url.searchParams.has('dl')) {
       const base = slug.split('/').pop();
       // downloads are .md by default; ?dl=native keeps the page's own extension (.py, .json, …)
@@ -56,7 +56,7 @@ export async function page(request, env, url, ref, mode) {
 
 function cacheControl(p, burned) {
   if (burned || p.meta.b) return 'no-store';
-  if (p.meta.v === 'private') return 'private, no-store';
+  if (p.meta.v !== 'public') return 'private, no-store'; // only public pages may be kept by shared caches
   if (!p.current) return 'public, max-age=31536000, immutable'; // old revisions never change
   return 'public, max-age=0, must-revalidate'; // revalidate with ETag -> cheap 304s
 }
@@ -86,7 +86,7 @@ export async function html(env, url, c, state, status, { page: p, request, priva
   const shell = await getShell(env, url);
   const ver = (env.CF_VERSION_METADATA?.id || BOOTED).replace(/[^\w-]/g, '').slice(0, 12);
   const etag = p ? `W/"h-${state.slug}-${p.meta.r}-${p.meta.u || 0}-${ver}"` : null;
-  const cacheable = p && !p.meta.b && p.meta.v !== 'private';
+  const cacheable = p && !p.meta.b && p.meta.v === 'public';
 
   if (cacheable && request && request.headers.get('if-none-match') === etag) {
     return new Response(null, { status: 304, headers: { etag, 'cache-control': cacheControl(p, false) } });
@@ -95,7 +95,7 @@ export async function html(env, url, c, state, status, { page: p, request, priva
   // The main page is always titled with the site name; other pages show their own name.
   const name = p ? p.meta.t || state.slug.split('/').pop() : state.slug || 'not found'; // just the file name: the folder is in the path line
   const title = state.slug === 'index' ? c.siteName : `${name} · ${c.siteName}`;
-  const desc = p && p.meta.v !== 'private' ? describe(p.content) : c.siteName;
+  const desc = p && p.meta.v === 'public' ? describe(p.content) : c.siteName;
   const boot = { site: c.siteName, hljs: c.hljsUrl, maxUploadMB: c.maxUploadMB, guestUploadMB: c.guestUploadMB, defaultVis: c.defaultVisibility, live: true, ...state };
   const bootJson = JSON.stringify(boot).replace(/</g, '\\u003c').split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029');
 

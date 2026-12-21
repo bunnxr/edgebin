@@ -24,7 +24,7 @@ export function cfg(env) {
     guestUploadMB: num(env.GUEST_UPLOAD_MB, 12),
     maxPageKB: Math.min(1536, num(env.MAX_PAGE_KB, 1024)), // a room stores values up to 2 MB
     maxRevisions: Math.floor(num(env.MAX_REVISIONS, 25)),
-    // new pages are common (anyone logged in; link-only for guests) unless DEFAULT_VISIBILITY says otherwise
+    // new pages are common (any logged-in user; nobody outside the login) unless DEFAULT_VISIBILITY says otherwise
     defaultVisibility: ['public', 'common', 'unlisted', 'private'].includes(env.DEFAULT_VISIBILITY)
       ? normVis(env.DEFAULT_VISIBILITY)
       : 'common',
@@ -163,9 +163,11 @@ export const ownerOf = (m) => (m && (m.o || m.owner || m.a || m.author)) || '';
 // The admin (ADMIN_TOKEN, named root unless ADMIN_NAME says otherwise) sees every page, for recovery.
 export const isAdmin = (env, user) => !!user && cleanTok(env?.ADMIN_TOKEN).length >= MIN_TOKEN && user === (cleanName(env.ADMIN_NAME) || 'root');
 
+// public pages are for anyone; common pages need a login (any user); private pages are for their owner (and the admin)
 export function canAccess(m, user, env) {
-  if (!m || (m.v ?? m.vis) !== 'private') return true;
+  if (!m || (m.v ?? m.vis) === 'public') return true;
   if (!user) return false;
+  if ((m.v ?? m.vis) !== 'private') return true; // common
   if (isAdmin(env, user)) return true;
   const owner = ownerOf(m);
   return !owner || owner === user;

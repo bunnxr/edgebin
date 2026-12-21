@@ -66,7 +66,7 @@ export function csvTable(text) {
 export function openSettings() {
   const m = S.page?.meta || {};
   const title = h('input', { type: 'text', value: m.t || '', placeholder: 'display title (optional)' });
-  const vis = h('select', null, ['public', 'common', 'private'].map((v) => h('option', { value: v }, v)));
+  const vis = h('select', null, [['public', 'public: anyone, no login'], ['common', 'common: any logged-in user'], ['private', 'private: only you']].map(([v, label]) => h('option', { value: v }, label)));
   vis.value = m.v || S.defaultVis;
   const exp = h('select', null, h('option', { value: 'keep' }, m.x ? `expires ${ago(m.x)}` : 'no expiry'),
     [['never', 'never expire'], ['10m', '10 minutes'], ['1h', '1 hour'], ['1d', '1 day'], ['1w', '1 week'], ['30d', '30 days']].map(([v, l]) => h('option', { value: v }, l)));

@@ -95,8 +95,8 @@ built for people who live in a terminal.
 - **Live-edit flashes.** A line someone else (or the to-do sweep, or an API call) just changed flashes in their colour with their name.
 - **Export.** In the terminal: `export` saves the page you are on as a file with its own extension (a note as `.md`, a Python page as `.py`). `export <page>` does another page. `export -md`, `-txt`, `-html`, `-json` and `-pdf` convert it (a code page becomes a markdown code block with `-md`); `export -py`, `-sh`… (any extension) save the text under that name. `-pdf` writes a real PDF (A4 pages, standard fonts, headings and tasks laid out); if the page has characters those fonts lack (Hindi, Japanese…) it opens the browser's print window instead, where you choose *Save as PDF*. `export -a` puts **every page** in one .zip of `.md` files; `export -a -json` is the single JSON backup. `dl` still downloads the page as `.md` (`dl -n` keeps its own extension).
 - **Pastebin features**: random short ids, syntax highlighting for about 30 languages, raw view,
-  download, line links (`#L3-L5`), expiry (10m to 30d), burn after read, public, common or
-  private pages, 25 revisions per page with diff and restore, full-text grep and a JSON export.
+  download, line links (`#L3-L5`), expiry (10m to 30d), burn after read, and three visibilities:
+  *public* (anyone, no login), *common* (any logged-in user; the default) and *private* (only you), 25 revisions per page with diff and restore, full-text grep and a JSON export.
 - **curl-native**: `curl https://paste.you/page` returns plain text, and you can `POST` or `PUT`
   to create pages. `bin/ebin` wraps this into a small CLI.
 
