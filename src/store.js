@@ -1,7 +1,7 @@
 // Page + revision logic for ONE page, run inside that page's room (src/room.js) on the room's own
 // storage through a KV-shaped adapter (src/dokv.js). "env.KV" here is that adapter.
 //
-//   p:<slug>          -> current content     metadata: { t,l,v,r,c,u,s,x,b,a,w }
+//   p:<slug>          -> current content     metadata: { t,l,v,r,c,u,s,x,b,a,w,p }
 //   r:<slug>:<rev>    -> older revision       metadata: { r,u,s,l,a,y,z,n,d }
 //
 // Older revisions are kept as small patches (public/assets/diff.js): with d set, the value only says how to get this
@@ -12,7 +12,8 @@
 // metadata keys:
 //   t title · l language · v visibility · r revision · c created ms · u updated ms
 //   s size bytes · x expires-at ms (0 = never) · b burn-after-read (0/1)
-//   a last editor (user name) · w when the current revision started (live autosaves coalesce)
+//   a last editor (user name) · w when the current revision started (live autosaves coalesce; 1 = finished,
+//   typing goes into a new one) · p size of the revision before the current one
 //   y short summary of what this revision changed · z made by Claude (1) · n [lines added, lines removed]
 //
 // The main page ("index") is open to everyone, so it is always public, never expires or burns.
@@ -83,12 +84,15 @@ export async function readLatest(env, slug) {
 
 const sameMeta = (a, b) => a.t === b.t && a.l === b.l && a.v === b.v && a.x === b.x && a.b === b.b && (a.k || '') === (b.k || '') && (a.km || '') === (b.km || '');
 
-// opts.author: who made the change. opts.coalesce (ms): live autosaves within this window of the
-// current revision's start update it in place instead of creating a new revision each time.
+// opts.author: who made the change. opts.coalesce (ms): live autosaves update the current revision in place until the page
+// has been left alone for this long, or the revision is an hour old. If such typing ends up back at the text of the
+// revision before it, the revision is dropped: nothing changed. opts.close (ctrl+s): this revision is finished.
 // opts.claude: Claude made the change (MCP). input.summary: a few words on what changed.
 // opts.linkRaw: that link serves the page's raw text itself (public, read-only) instead of redirecting to it
 // opts.link: the page's custom link ("provider:name", '' = none), set only by src/links.js callers, never from request input
-export async function write(env, slug, input, c, { createOnly = false, author = '', coalesce = 0, link, linkRaw, claude = false } = {}) {
+const REV_MAX = 60 * 60_000; // a revision takes in at most this much typing
+
+export async function write(env, slug, input, c, { createOnly = false, author = '', coalesce = 0, close = false, link, linkRaw, claude = false } = {}) {
   if (slug === 'index') input = { ...input, visibility: 'public', expires: 'never', burn: false };
   const cur = await env.KV.getWithMetadata(P + slug);
   const exists = cur.value !== null && alive(cur.metadata);
@@ -112,7 +116,8 @@ export async function write(env, slug, input, c, { createOnly = false, author = 
   const owner = vis !== 'private' ? '' : prev?.v === 'private' ? prev.o || prev.a || author : author;
 
   // typing never blends into a revision Claude made or one that has a summary: those say exactly what they changed
-  const merge = !!(exists && changed && coalesce > 0 && !prev.y && !prev.z && now - (prev.w || prev.u || 0) < coalesce);
+  const open = !!(exists && coalesce > 0 && !prev.y && !prev.z && now - (prev.u || 0) < coalesce && now - (prev.w || prev.u || 0) < REV_MAX);
+  const merge = open && changed;
   const newRev = exists && changed && !merge;
   const y = changed ? cleanSummary(input.summary) : prev.y;
   const z = changed ? claude : prev.z;
@@ -130,14 +135,30 @@ export async function write(env, slug, input, c, { createOnly = false, author = 
     ...(owner ? { o: clip(owner, 24) } : {}),
     ...((link !== undefined ? link : prev?.k) ? { k: clip(link !== undefined ? link : prev.k, 100) } : {}),
     ...((link !== undefined ? link && linkRaw : prev?.k && prev?.km === 'raw') ? { km: 'raw' } : {}), // the link serves the raw file
-    w: !exists || newRev ? now : prev.w || prev.u || now,
+    w: close && (open || changed) ? 1 : !exists || newRev ? now : prev.w || prev.u || now,
+    ...(newRev ? { p: prev.s || 0 } : prev?.p != null ? { p: prev.p } : {}),
     ...(y ? { y } : {}),
     ...(z ? { z: 1 } : {}),
   };
 
-  if (exists && !changed && sameMeta(prev, meta)) return { slug, meta: prev, content, unchanged: true };
+  if (exists && !changed && sameMeta(prev, meta) && meta.w === (prev.w || prev.u || now)) return { slug, meta: prev, content, unchanged: true };
 
   const ops = [];
+  if (merge && meta.r > 1 && prev.p === size) {
+    const key = `${R}${slug}:${meta.r - 1}`;
+    const before = await env.KV.getWithMetadata(key);
+    const b = before.metadata;
+    if (b && !b.d && before.value === content && b.l === meta.l) {
+      for (const k of ['y', 'z', 'p']) delete meta[k];
+      // finished, and a moment newer than it was, so a saved copy of the page is not taken for this one
+      Object.assign(meta, { r: meta.r - 1, w: 1, u: (b.u || 0) + 1, a: b.a || '', ...(b.y ? { y: b.y } : {}), ...(b.z ? { z: 1 } : {}) });
+      ops.push(env.KV.delete(key));
+      // the newest older revision is always kept whole: it is the one before that now
+      const k2 = `${R}${slug}:${meta.r - 1}`;
+      const o = await env.KV.getWithMetadata(k2);
+      if (o.value !== null && o.metadata?.d) { const { d, ...md } = o.metadata; ops.push(env.KV.put(k2, applyPatch(content, o.value), { metadata: md })); }
+    }
+  }
   // a name used again after its page expired starts with a clean history
   if (!exists) for (const k of await listKeys(env, `${R}${slug}:`)) ops.push(env.KV.delete(k.name));
   if (newRev && c.maxRevisions > 0) {
@@ -249,7 +270,7 @@ export async function dump(env, slug) {
 export async function load(env, slug, d, { keepHistory = true } = {}) {
   const now = Date.now();
   const m = { ...d.meta };
-  if (!keepHistory) { Object.assign(m, { r: 1, c: now, u: now, w: now, b: 0 }); for (const k of ['k', 'km', 'y', 'z']) delete m[k]; } // a copy does not share the original's custom link
+  if (!keepHistory) { Object.assign(m, { r: 1, c: now, u: now, w: now, b: 0 }); for (const k of ['k', 'km', 'y', 'z', 'p']) delete m[k]; } // a copy does not share the original's custom link
   if (slug === 'index') Object.assign(m, { v: 'public', x: 0, b: 0 });
   const exp = m.x ? { expiration: Math.floor(m.x / 1000) } : {};
   await env.KV.put(P + slug, d.content, { metadata: m, ...exp });

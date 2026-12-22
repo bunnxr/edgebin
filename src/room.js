@@ -1,8 +1,8 @@
 // A page's room: one Durable Object per page. It is the page's home:
 //   * stores the page and its revisions in its own built-in storage (no KV)
 //   * runs the live editing session (src/room-live.js): presence, sync, offline replay
-//   * saves about a second after each change; autosaves within 10 minutes of a revision's start
-//     update that revision, ctrl+s starts a new one
+//   * saves about a second after each change; typing goes into one revision until the page
+//     has been left alone for 10 minutes (an hour at most); ctrl+s finishes it at once
 //   * tells the directory (src/directory.js) about the page, at most every 10 s while typing
 //
 // HTTP actions from the Worker (src/rooms.js): /ws /read /write /history /delete /dump /load /import
@@ -21,7 +21,7 @@ import { isTodo, isTodoDoc, trackChecked, dueItems, lastCutoff, nextCutoff, vali
 const SAVE_MS = 1000; // a change reaches storage this long after typing
 const DIR_MS = 10_000; // max rate of page-list / search updates while typing
 const IDLE_MS = 10 * 60_000; // keep the live session state this long after everyone leaves
-const REV_WINDOW = 10 * 60_000; // autosaves within this window update the same revision
+const REV_WINDOW = 10 * 60_000; // left alone this long, the next change starts a new revision
 
 const json = (d, status = 200) => Response.json(d, { status });
 const textOf = (d) => (d.kind === 'note' ? serializeNote(d.blocks) : d.text);
@@ -152,7 +152,8 @@ export class Room {
       // the live document is stored once, after the page (it then carries the new revision); if the page is refused, it is still kept
       const r = await store.write(this.pages, d.slug, { content, lang: d.lang, summary, ...(!d.exists && d.vis ? { visibility: d.vis } : {}) }, cfg(this.env), {
         author: author || d.author,
-        coalesce: checkpoint || claude ? 0 : REV_WINDOW, // every change Claude makes is its own revision
+        coalesce: claude ? 0 : REV_WINDOW, // every change Claude makes is its own revision
+        close: checkpoint,
         claude,
       }).catch(async (e) => { await this.ctx.storage.put('doc', d); throw e; });
       d.meta = r.meta;

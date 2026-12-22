@@ -42,7 +42,17 @@ document.addEventListener('touchstart', (e) => { const ref = internalRef(e.targe
 // Swapping one page for the next crossfades in a blink where the browser can (View Transitions).
 const quiet = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const heavy = () => (S.page?.content || '').length > 40000; // a big page is not worth photographing for a crossfade
-const swap = (fn) => (document.startViewTransition && !quiet() && !document.hidden && !heavy() ? document.startViewTransition(fn) : fn());
+let fade = null;
+function swap(fn) {
+  if (!document.startViewTransition || quiet() || document.hidden || heavy()) return fn();
+  // the parts are named (.fading in app.css) only while the fade runs: a named part loses ClearType, which blurs all text on Windows
+  const root = document.documentElement;
+  root.classList.add('fading');
+  const mine = (fade = document.startViewTransition(fn));
+  const off = () => { if (fade === mine) root.classList.remove('fading'); };
+  mine.finished.then(off, off);
+  return mine;
+}
 
 export async function go(ref, { push = true, hash = '' } = {}) {
   const { slug, rev } = parseRef(ref);

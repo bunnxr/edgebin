@@ -1177,9 +1177,10 @@ a, button, input, select, .pal-item, .ctxmenu button, .blk input { touch-action:
 /* page changes: a crossfade with a 4px rise, instead of the fade on every render */
 main { animation: none; }
 /* going to another page: the header and status bar stay put, only the page itself fades and slides */
-.top { view-transition-name: top; }
-.status { view-transition-name: status; }
-main { view-transition-name: main; }
+/* only during the fade (nav.js): a view-transition-name turns ClearType off for everything inside it */
+.fading .top { view-transition-name: top; }
+.fading .status { view-transition-name: status; }
+.fading main { view-transition-name: main; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 ::view-transition-group(top), ::view-transition-group(status) { animation-duration: 0s; }
 ::view-transition-old(top), ::view-transition-old(status) { display: none; }

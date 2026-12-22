@@ -126,9 +126,9 @@ which Cloudflare authenticates itself. The only secrets are your users' tokens.
   at once both keep their keystrokes.
 - If the connection drops, you keep typing. Edits are sent when it reconnects, and a heartbeat
   replaces connections that died silently.
-- Changes are saved about a second after you stop typing. Autosaves within 10 minutes of a
-  revision's start update that revision; `ctrl+s` always starts a new one, so history holds
-  useful checkpoints.
+- Changes are saved about a second after you stop typing. All typing goes into one
+  revision until the page has been left alone for 10 minutes (or for an hour at most). Typing
+  that is erased again leaves no revision. `ctrl+s` finishes the revision at once.
 - Reads (the app, `/raw`, curl, the API) come from the room too, so they always show the latest
   text.
 - Rooms use the WebSocket Hibernation API: an idle room leaves memory (no duration billing) while

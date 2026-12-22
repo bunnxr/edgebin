@@ -118,6 +118,50 @@ delete env.MAX_REVISIONS;
   ok((await http('/api/history/tmp')).revisions.length === 1, 'a new page under an expired name starts clean');
 }
 
+console.log('typing');
+{
+  const start = 'line\n'.repeat(30);
+  await put('ty', { content: start + 'zero', lang: 'sh' });
+  await put('ty', { content: start + 'one', lang: 'sh' });
+  const room = env.ROOMS.objs.get('ty');
+  const md = () => store('ty').get('p:ty').md;
+  const type = async (x, o) => { (await room.load('ty')).text = start + x; room.touch('sanji'); await room.flush(o); };
+  const age = (min, whole = min) => { md().u = Date.now() - min * 60_000; md().w = Math.min(md().w, Date.now() - whole * 60_000); };
+  const revs = async () => (await http('/api/history/ty')).revisions;
+  age(30);
+  const was = { ...md() };
+  await type('one draft');
+  ok(md().r === 3, 'typing after a break starts a version');
+  await type('one');
+  let h = await revs();
+  ok(md().r === 2 && h.length === 2 && md().a === 'bunnxr' && Math.abs(md().u - was.u) < 5, 'typed and erased again: no version, the page is as it was', JSON.stringify(h));
+  ok(!(await wrong('ty', [start + 'zero', start + 'one'])), 'older versions still read after that');
+  await type('two');
+  ok(md().r === 3 && !(await wrong('ty', [start + 'zero', start + 'one', start + 'two'])), 'the next typing makes version 3, older ones still read');
+  h = await revs();
+  ok(h.every((v, i) => i === 2 || (v.added === 1 && v.removed === 1)), 'and the counts survive', JSON.stringify(h));
+  age(9, 40);
+  await type('two b');
+  ok(md().r === 3, '40 minutes of typing without a 10 minute break is one version');
+  age(1, 61);
+  await type('two c');
+  ok(md().r === 4, 'after an hour a new one starts');
+  age(11);
+  await type('two d');
+  ok(md().r === 5, 'so does a 10 minute break');
+  await room.flush({ checkpoint: true });
+  await type('two e');
+  ok(md().r === 6 && (await http('/api/pages/ty@5')).content === start + 'two d', 'ctrl+s keeps what was already saved by itself as a version');
+  await type('two f', { checkpoint: true });
+  const same = await room.flush({ checkpoint: true });
+  ok(md().r === 6 && same.unchanged, 'ctrl+s twice makes nothing extra');
+  await type('two d');
+  ok(md().r === 7, 'a version saved with ctrl+s is never dropped');
+  await type('two f');
+  ok(md().r === 6 && !(await wrong('ty', [start + 'zero', start + 'one', start + 'two b', start + 'two c', start + 'two d', start + 'two f'])), 'every version reads right at the end');
+  clearTimeout(room.saveT);
+}
+
 console.log('summaries');
 await tool('write_note', { path: 'bunny/scripts/x', content: 'echo 1\n', language: 'sh', summary: '  First\n version ' });
 await tool('write_note', { path: 'bunny/scripts/x', content: 'echo 1\necho 2\n', overwrite: true, summary: 'y'.repeat(400) });
