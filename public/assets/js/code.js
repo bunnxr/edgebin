@@ -2,7 +2,7 @@
 import { moveCaret } from './smoothcaret.js';
 import * as DOC from '../doc.js';
 import { $, S, h, toast } from './core.js';
-import { detectLang, hlName, langLabel, loadHljs } from './lang.js';
+import { detectLang, hlName, langLabel, loadHljs, splitHtmlLines } from './lang.js';
 import { insertText } from './caret.js';
 import { top } from './layout.js';
 import { LIVE, changedSoon, movePeers } from './live.js';
@@ -17,6 +17,9 @@ export function mountCode(doc, editable) {
   const code = h('code');
   const hl = h('pre', { class: 'chl', 'aria-hidden': 'true' }, code);
   const gutter = h('pre', { class: 'gutter', title: 'click a line number to link to it' });
+  const nums = h('span');
+  const lit = h('span', { class: 'lit', hidden: true }); // the number of the line you are on, brighter
+  gutter.append(nums, lit);
   const marks = h('div', { class: 'pmarks' });
   const inner = h('div', { class: 'cedin' }, hl, ta);
   const box = h('div', { class: 'ced' + (S.wrap ? ' wrap' : '') + (editable ? '' : ' ro') }, gutter, inner, marks);
@@ -30,6 +33,28 @@ export function mountCode(doc, editable) {
   const hist = codeHistory();
   let selBefore = 0;
 
+  // The coloured text is kept in blocks of up to 40 lines, and only blocks whose colours changed are redrawn.
+  let blocks = []; // { html, n, el }
+  function draw(L) {
+    const text = (from, n) => L.slice(from, from + n).join('\n') + '\n';
+    let a = 0; // unchanged blocks at the start, and the lines in them
+    let from = 0;
+    while (a < blocks.length && from + blocks[a].n <= L.length && text(from, blocks[a].n) === blocks[a].html) from += blocks[a++].n;
+    let z = blocks.length; // unchanged blocks at the end
+    let to = L.length;
+    while (z > a && to - blocks[z - 1].n >= from && text(to - blocks[z - 1].n, blocks[z - 1].n) === blocks[z - 1].html) to -= blocks[--z].n;
+    const fresh = [];
+    for (let i = from; i < to; i += 40) {
+      const n = Math.min(40, to - i);
+      const html = text(i, n);
+      fresh.push({ html, n, el: h('span', { class: 'cblk', html }) });
+    }
+    const before = blocks[z]?.el || null;
+    for (const b of blocks.slice(a, z)) b.el.remove();
+    for (const b of fresh) code.insertBefore(b.el, before);
+    blocks.splice(a, z - a, ...fresh);
+  }
+
   function paint() {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => {
@@ -39,13 +64,15 @@ export function mountCode(doc, editable) {
       if (L && window.hljs && t.length < 300000 && hljs.getLanguage(L)) {
         try { html = hljs.highlight(t, { language: L, ignoreIllegals: true }).value; } catch {}
       }
-      code.innerHTML = (html ?? MD.esc(t)) + '\n';
+      draw(splitHtmlLines(html ?? MD.esc(t)));
       const n = t.split('\n').length;
       if (n !== lines) {
         lines = n;
         let s = '';
         for (let i = 1; i <= n; i++) s += i + '\n';
-        gutter.textContent = s;
+        nums.textContent = s;
+        // the browser rounds line heights a little, which adds up over a long file: measure the real one
+        lh = nums.offsetHeight / n || lh;
       }
       // no box: the editor grows with its content and the page scrolls, like a note
       const keep = window.scrollY;
@@ -61,8 +88,22 @@ export function mountCode(doc, editable) {
     hl.scrollLeft = ta.scrollLeft;
     gutter.scrollTop = ta.scrollTop;
     placeMarks();
+    lightLine();
     moveCaret(); // text may have shifted under the caret (remote edits, re-highlight)
   }
+  function lightLine() {
+    lit.hidden = document.activeElement !== ta;
+    if (lit.hidden) return;
+    const at = ta.selectionDirection === 'backward' ? ta.selectionStart : ta.selectionEnd;
+    const v = ta.value;
+    let n = 1;
+    for (let p = v.indexOf('\n'); p !== -1 && p < at; p = v.indexOf('\n', p + 1)) n++;
+    if (lit.textContent !== String(n)) lit.textContent = n;
+    lit.style.top = padTop + (n - 1) * lh + 'px';
+  }
+  document.addEventListener('selectionchange', lightLine);
+  ta.addEventListener('focus', lightLine);
+  ta.addEventListener('blur', lightLine);
   if (hlName(lang) && !window.hljs) loadHljs().then(paint);
   ta.addEventListener('scroll', sync);
   requestAnimationFrame(() => {
@@ -222,6 +263,6 @@ export function mountCode(doc, editable) {
     focus: () => ta.focus(),
     insertText: (t) => insertText(ta, t),
     setWrap: (on) => { box.classList.toggle('wrap', on); ta.setAttribute('wrap', on ? 'soft' : 'off'); hl.style.paddingRight = ''; paint(); },
-    destroy: () => cancelAnimationFrame(raf),
+    destroy: () => { cancelAnimationFrame(raf); document.removeEventListener('selectionchange', lightLine); },
   };
 }

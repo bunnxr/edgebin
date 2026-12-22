@@ -124,5 +124,24 @@ ok(!r.body.result.isError, 'visibility change kept the text', JSON.stringify(r.b
 c = await call('read_note', { path: 'work/projects/beta/plan' });
 ok(c.text === '- [ ] x', 'the text is untouched', c.text);
 
+// scripts are stored as code, exactly as written
+const langOf = async (p) => { const ctx = makeCtx(); const res = await worker.fetch(new Request(BASE + '/api/pages/' + p, { headers: { authorization: 'Bearer ' + env.TOKEN_CLAUDE } }), env, ctx); await ctx.flush(); const j = await res.json(); return (j.meta || j.page?.meta || {}).l ?? j.lang; };
+const PS = '# Setup *not* a heading\n$x = @{ a = 1 }\n\n\nif ($x) { Write-Host "hi_there_" }\n- not a list\n';
+c = await call('write_note', { path: 'scripts/setup', content: PS, language: 'PowerShell' });
+ok(c.text === 'created scripts/setup', 'write_note makes a script page', c.text);
+ok(await langOf('scripts/setup') === 'powershell', 'its language is powershell', String(await langOf('scripts/setup')));
+c = await call('read_note', { path: 'scripts/setup' });
+ok(c.text === PS, 'the script comes back exactly as written', JSON.stringify(c.text));
+c = await call('write_note', { path: 'scripts/setup', content: PS + 'exit 0\n', overwrite: true });
+ok(!c.err && await langOf('scripts/setup') === 'powershell', 'rewriting a script keeps it a script', c.text);
+await call('write_note', { path: 'scripts/a', content: '#!/usr/bin/env bash\necho hi\n' });
+await call('write_note', { path: 'scripts/b.ps1', content: 'Get-Date\n' });
+await call('write_note', { path: 'scripts/c', content: 'param([string]$Name)\n$Name\n' });
+await call('write_note', { path: 'scripts/note', content: '# Bash tips\n\nuse `param(` in PowerShell\n' });
+ok(await langOf('scripts/a') === 'sh' && await langOf('scripts/b.ps1') === 'powershell' && await langOf('scripts/c') === 'powershell', 'scripts are recognised without a language');
+ok(await langOf('scripts/note') === 'md', 'and notes about scripts stay notes');
+c = await call('write_note', { path: 'scripts/z', content: 'x', language: 'klingon' });
+ok(c.err && /unknown language/.test(c.text), 'a made-up language is refused', c.text);
+
 console.log(failed ? `\n${failed} FAILED` : '\nall mcp checks passed');
 process.exit(failed ? 1 : 0);

@@ -1,16 +1,23 @@
 // Languages: highlight.js loading, the language list, and language detection (signatures first, then highlight.js).
 import { $, S, h, svg } from './core.js';
 import { go } from './nav.js';
+import { addRichColours } from './hl-extra.js';
 
 export let hljsP = null;
 export function loadHljs() {
   if (window.hljs) return Promise.resolve(window.hljs);
   if (!S.hljsUrl) return Promise.resolve(null);
   return (hljsP ||= new Promise((res) => {
-    const s = h('script', { src: S.hljsUrl, async: true, crossorigin: 'anonymous' });
-    s.onload = () => res(window.hljs || null);
-    s.onerror = () => res(null);
-    document.head.append(s);
+    const add = (src) => {
+      const s = h('script', { src, crossorigin: 'anonymous' });
+      s.async = false; // both download at once but run in this order
+      document.head.append(s);
+      return s;
+    };
+    add(S.hljsUrl).onerror = () => res(null);
+    // PowerShell is not in highlight.js's main file; it sits in languages/ next to it
+    const ps = add(S.hljsUrl.replace(/[^/]*$/, 'languages/powershell.min.js'));
+    ps.onload = ps.onerror = () => { if (window.hljs) addRichColours(window.hljs); res(window.hljs || null); };
   }));
 }
 export const HL_ALIAS = { md: 'markdown', sh: 'bash', zsh: 'bash', py: 'python', js: 'javascript', ts: 'typescript', rs: 'rust', rb: 'ruby', yml: 'yaml', ps1: 'powershell', kt: 'kotlin', toml: 'ini', conf: 'nginx', 'c++': 'cpp', 'c#': 'csharp', cs: 'csharp', svg: 'xml', note: 'markdown' };

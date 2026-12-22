@@ -6,6 +6,7 @@ export const MODULES = [
   'doc.js',
   'js/registry.js',
   'js/core.js',
+  'js/hl-extra.js',
   'js/lang.js',
   'js/caret.js',
   'js/layout.js',

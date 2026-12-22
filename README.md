@@ -420,6 +420,7 @@ assets/js/html-paste.js  rich paste: copied HTML (web pages, Docs, Notion) -> no
 assets/js/pagewidth.js   page width: drag the page edges, `width` command
 assets/js/code.js     the code editor: highlighting while typing, line numbers, peer markers
 assets/js/caret.js    caret/selection helpers, note text <-> markdown, bold/italic/underline/strike
+assets/js/hl-extra.js richer code colours: colours what highlight.js leaves plain (shell commands, flags, variables; calls, operators, brackets)
 assets/js/lang.js     languages: highlight.js loading, the language list, language detection
 assets/js/popups.js   preview pop-up, page settings, right-click menu, startEdit
 assets/js/images.js   uploading images (into notes, as links in code, or to the clipboard)

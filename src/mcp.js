@@ -8,6 +8,7 @@ import { roomCall, dirCall } from './rooms.js';
 import { writePage } from './cli.js';
 import { relink } from './rename.js';
 import { dropLink, retarget } from './links.js';
+import { EXT, isNoteLang } from '../public/assets/doc.js';
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -18,6 +19,7 @@ Working with pages
 - To-do lines are markdown checkboxes ("- [ ] call the bank"); edit_note op "tick" checks one off. To-do list pages (each person has one, like bunny/todo or sanji/todo) keep only tasks: anything that is not a task is dropped, tasks indented two spaces are sub-tasks, and ticked tasks move to the page's history when the day turns over.
 - Before creating a page, look at list_folders and list_notes (with a folder) and file it in the folder that already fits instead of making a near-duplicate. move_note moves a page, move_folder a whole folder; history moves along and [[links]] in other pages are fixed.
 - People have their own folders: bunny/ is bunnxr's and sanji/ is sanji's. When a request mentions a person, change only pages inside that person's folder (never the other person's, never the top level instead); a page that does not exist yet goes into that person's folder too. Pages outside those two folders are shared: change them only when asked.
+- Scripts and code: write_note with "language" ("powershell", "sh", "py", ...) stores the page as code, exactly as written and coloured; without it a page is a markdown note, which is wrong for a script. Send the script itself, no markdown code fence around it. edit_note only works on notes: to change a script, read_note it and write_note the whole new version with overwrite.
 - search_notes finds text across pages; recent_activity shows where the user left off.
 
 Who can see what
@@ -57,14 +59,14 @@ const TOOLS = [
   },
   {
     name: 'read_note',
-    description: 'Read a page as markdown.',
+    description: 'Read a page: a note as markdown, a script or other code exactly as stored.',
     inputSchema: { type: 'object', properties: { path: PATH }, required: ['path'] },
     annotations: { readOnlyHint: true },
   },
   {
     name: 'write_note',
-    description: 'Create a page from markdown (new pages are common: visible to every logged-in user, never to people outside the login; the user can make one private or public in its settings). Put it in a fitting folder, e.g. "notes/linux". Fails if it already exists unless overwrite is true (which replaces the whole page; the old text stays in history). For changes to an existing page use edit_note.',
-    inputSchema: { type: 'object', properties: { path: PATH, content: str('Markdown'), overwrite: { type: 'boolean' } }, required: ['path', 'content'] },
+    description: 'Create a page from markdown, or a script / code page when "language" is set (new pages are common: visible to every logged-in user, never to people outside the login; the user can make one private or public in its settings). Put it in a fitting folder, e.g. "notes/linux". Fails if it already exists unless overwrite is true (which replaces the whole page; the old text stays in history). For changes to an existing page use edit_note.',
+    inputSchema: { type: 'object', properties: { path: PATH, content: str('Markdown, or the plain source when it is a script'), language: str('For scripts and code: "powershell", "sh" (bash), "py", "js", "json", "yaml", ... Leave out for notes.'), overwrite: { type: 'boolean' } }, required: ['path', 'content'] },
     annotations: { destructiveHint: false },
   },
   {
@@ -153,6 +155,30 @@ async function movePage(env, user, from, to, origin) {
   return n;
 }
 
+// What kind of page a write makes: the language asked for, else what the page already is (a script stays a script),
+// else what its name or first line gives away, else a note.
+const LANGS = { bash: 'sh', shell: 'sh', zsh: 'sh', ps1: 'powershell', pwsh: 'powershell', python: 'py', javascript: 'js', typescript: 'ts', yml: 'yaml', plaintext: 'text', txt: 'text', note: 'md' };
+const NAMED = { ps1: 'powershell', psm1: 'powershell', sh: 'sh', bash: 'sh', py: 'py' };
+async function pageLang(env, user, slug, a) {
+  if (a.language) {
+    const l = String(a.language).trim().toLowerCase();
+    const lang = LANGS[l] || l;
+    if (!Object.hasOwn(EXT, lang)) throw bad(`unknown language "${a.language}": use e.g. powershell, sh, py, js, json, yaml, text`);
+    return lang;
+  }
+  if (a.overwrite) {
+    const { page } = await roomCall(env, slug, 'read', { guest: false, as: user });
+    if (page && !isNoteLang(page.meta.l)) return page.meta.l;
+  }
+  const ext = NAMED[slug.match(/\.(\w+)$/)?.[1]];
+  if (ext) return ext;
+  const first = a.content.trimStart().split('\n', 1)[0];
+  if (/^#!.*\b(ba|z|da)?sh\b/.test(first)) return 'sh';
+  if (/^#!.*\bpython/.test(first)) return 'py';
+  if (/^#!.*\bpwsh\b|^#requires\s+-|^\[CmdletBinding\(|^param\s*\(/i.test(first)) return 'powershell';
+  return 'md';
+}
+
 const handlers = {
   async list_notes(env, user, a) {
     const { pages } = await dirCall(env, 'list', { as: user });
@@ -199,7 +225,7 @@ const handlers = {
   async write_note(env, user, a) {
     const slug = slugOf(a.path);
     if (typeof a.content !== 'string') throw bad('need "content"');
-    const r = await writePage(env, slug, { content: a.content, lang: 'md', ...(a.overwrite ? {} : { visibility: 'common' }) }, { createOnly: !a.overwrite, author: user });
+    const r = await writePage(env, slug, { content: a.content, lang: await pageLang(env, user, slug, a), ...(a.overwrite ? {} : { visibility: 'common' }) }, { createOnly: !a.overwrite, author: user });
     return r.created ? `created ${slug}` : r.unchanged ? `${slug} already had exactly this text` : `replaced ${slug} (the old text is in its history)`;
   },
 
