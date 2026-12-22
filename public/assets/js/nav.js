@@ -3,6 +3,7 @@ import { CACHE, PRIV, S, api, copy, enc, parseRef, toast, urlFor } from './core.
 import { LIVE } from './live.js';
 import { applyHash, render, updateHead } from './render.js';
 import { closeOverlays } from './popups.js';
+import { arrive, remember } from './place.js';
 
 // Pages you're about to open are fetched while the pointer is on the link (or the palette row), so
 // the click shows them at once. Kept in memory only: private pages never go into storage. Only for
@@ -46,8 +47,10 @@ const swap = (fn) => (document.startViewTransition && !quiet() && !document.hidd
 export async function go(ref, { push = true, hash = '' } = {}) {
   const { slug, rev } = parseRef(ref);
   if (!slug) return toast('invalid page name: ' + ref, 'err');
+  remember();
   closeOverlays();
   Object.assign(S, { slug, rev, page: null, doc: null, notFound: false, needAuth: false, burnGate: false, burned: false, invalid: false, loading: true });
+  arrive(slug, hash);
   if (push) history.pushState(null, '', urlFor(slug, rev) + hash);
   const cached = rev == null ? memGet(slug) || CACHE.get(slug) : null;
   if (cached?.page) { S.page = cached.page; S.loading = false; }

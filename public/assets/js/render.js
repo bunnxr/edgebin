@@ -10,6 +10,7 @@ import { mountCode } from './code.js';
 import { closeCtx, openPreview, openSettings, showCtx, startEdit } from './popups.js';
 import { updateStatus } from './status.js';
 import { TERM } from './terminal.js';
+import { drawn } from './place.js';
 
 export let ED = null; // the mounted editor / viewer
 export let headEl = null;
@@ -70,6 +71,7 @@ export function render() {
   ED = doc.kind === 'note' ? mountNote(doc, editable) : mountCode(doc, editable);
   if (doc.kind === 'code') document.body.classList.add('wide');
   view.append(ED.el);
+  drawn();
   ED.showPeers?.();
   updateStatus();
 }

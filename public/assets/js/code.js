@@ -258,6 +258,22 @@ export function mountCode(doc, editable) {
     kind: 'code', el: root, editable, remoteOp, gotoLines,
     undo: () => undoRedo(false), redo: () => undoRedo(true),
     showPeers: placeMarks,
+    // for place.js: the lines, which one is at the top of the window and how far it is cut off, and where a line is on the page
+    lines: () => ta.value.split('\n'),
+    topLine: () => {
+      if (S.wrap) return null;
+      const y = -inner.getBoundingClientRect().top - padTop;
+      const i = y < 0 ? -1 : Math.floor(y / lh);
+      return { i, o: y - i * lh };
+    },
+    lineY: (i) => inner.getBoundingClientRect().top + window.scrollY + padTop + i * lh,
+    // the right height straight away, before the first paint measures it, so the page can be scrolled at once
+    fit: () => {
+      const cs = getComputedStyle(ta);
+      lh = parseFloat(cs.lineHeight) || lh;
+      padTop = parseFloat(cs.paddingTop) || padTop;
+      inner.style.height = Math.max(3, ta.value.split('\n').length) * lh + 16 + 'px';
+    },
     saveSel: () => (document.activeElement === ta ? { s: ta.selectionStart, e: ta.selectionEnd, top: ta.scrollTop } : null),
     restoreSel: (x) => { if (!x || !editable) return; ta.focus({ preventScroll: true }); ta.setSelectionRange(Math.min(x.s, ta.value.length), Math.min(x.e, ta.value.length)); sync(); },
     focus: () => ta.focus(),

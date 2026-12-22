@@ -225,6 +225,8 @@ r = await call('/api/whoami', { headers: as('bunnxr-token-0123456789') });
 ok(r.json.authed && r.json.user === 'bunnxr', 'TOKEN_BUNNXR logs in as bunnxr', r.text);
 r = await call('/api/whoami', { headers: as('sanji-token-0123456789') });
 ok(r.json.user === 'sanji', 'TOKEN_SANJI logs in as sanji', r.text);
+r = await call('/api/pages', { method: 'POST', headers: as('sanji-token-0123456789'), body: { content: 'x' } });
+ok(r.status === 201 && /^sanji\/[a-z0-9]{6}$/.test(r.json.slug), 'a page made without a name goes in the folder of whoever made it', r.text);
 r = await call('/api/whoami', { headers: as('nope-nope-nope-nope') });
 ok(r.json.authed === false && r.json.user === null, 'unknown token is a guest');
 r = await call('/api/whoami', { auth: true });

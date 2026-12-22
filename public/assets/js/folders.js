@@ -4,7 +4,8 @@
 //
 //   S.cwd   the folder the terminal is "in" ('' = the top). Commands that take a page name read it relative to this.
 
-import { S, api, getPages } from './core.js';
+import { S, api, getPages, myHome, randomSlug } from './core.js';
+import { inHomes } from '../doc.js';
 
 // ---------- paths ----------
 
@@ -28,6 +29,17 @@ export function absRef(arg, from = cwd()) {
   if (at > 0 && /^\d{1,9}$/.test(arg.slice(at + 1))) return absPath(arg.slice(0, at), from) + arg.slice(at);
   return absPath(arg, from);
 }
+// Where something new goes. A plain name ("ideas", "scripts/x") lands in your own folder; a name that starts with a
+// person's folder, or a terminal that is inside a folder (cd), is taken as it is. No name: a random one.
+export function newPath(name = '') {
+  const a = String(name).trim() || randomSlug();
+  if (cwd() || /^[/~]/.test(a) || inHomes(absPath(a))) return absPath(a);
+  return absPath(a, myHome());
+}
+// New things stay inside the people's folders; mv is the way out.
+export const outside = (path) => !!myHome() && path !== 'index' && !inHomes(path);
+export const stayMsg = (path) => `new pages and folders are kept in ~/${myHome()}/. Make it there, then: mv ${myHome()}/${baseOf(path)} /${path}`;
+
 export const parentOf = (path) => path.split('/').slice(0, -1).join('/');
 export const baseOf = (path) => path.split('/').pop();
 export const showPath = (p) => '~/' + (p ? p + '/' : '');
@@ -80,11 +92,19 @@ export async function loadTree(force = false) {
 
 // ---------- which folders are unfolded in the palette's tree ----------
 // Kept in memory only: a folder you unfold stays unfolded every time you reopen the palette, until the site is
-// refreshed (reloading the page, or opening it again, starts with everything collapsed). Nothing is saved.
+// refreshed. Nothing is saved: it starts with only your own folder unfolded, and starts over when somebody else logs in.
 
 const openSet = new Set();
-export const openFolders = () => openSet;
+let openFor = null;
+export function openFolders() {
+  if (openFor !== S.user) {
+    openFor = S.user;
+    openSet.clear();
+    if (myHome()) openSet.add(myHome());
+  }
+  return openSet;
+}
 // unfold every folder above a page or folder path (a search hit that is a folder)
 export function unfoldTo(path) {
-  for (let p = parentOf(path); p; p = parentOf(p)) openSet.add(p);
+  for (let p = parentOf(path); p; p = parentOf(p)) openFolders().add(p);
 }

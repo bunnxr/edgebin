@@ -1,5 +1,5 @@
 // Terminal commands for everything else: url, dl, curl, upload, images, set, stat, login, logout, whoami, who, theme, wrap, export, clear, date, echo, exit.
-import { $, LS, PRIV, S, ago, api, canUpload, copy, enc, fmtDate, fmtSize, h, rawUrl, toast, urlFor } from './core.js';
+import { $, LS, PRIV, S, ago, api, canUpload, copy, enc, fmtDate, fmtSize, getPages, h, normSlug, rawUrl, toast, urlFor } from './core.js';
 import { langLabel } from './lang.js';
 import { filePick, view } from './layout.js';
 import { LIVE, canEdit, currentText, onSaved } from './live.js';
@@ -14,6 +14,8 @@ import { pad, resolve } from './cmd-pages.js';
 import { openFind } from './findbar.js';
 import { openCapture } from './capture.js';
 import { runExport } from './export.js';
+import { newPath, outside, stayMsg } from './folders.js';
+import { forgetPlaces } from './place.js';
 
 cmd('url share yank', {
   usage: '[-raw] [page]', desc: 'copy the link to a page (-raw: serve its raw text publicly at bunnxr.com/<name>)', pal: true, prints: true,
@@ -140,6 +142,7 @@ export function logoutLocal(msg) {
   S.user = '';
   LS.set('token', null);
   LS.set('user', null);
+  forgetPlaces(); // where you were on each page
   PRIV.clear(); // private pages kept for offline use go with the login
   forgetAccountPrefs(); // so does the caret / font / theme saved on that account
   S.pages = null;
@@ -243,7 +246,15 @@ cmd('export backup', {
   async run(args, io) { await runExport(args, io); },
 });
 cmd('search here', { desc: 'find text in this page (ctrl+f)', pal: true, run: () => openFind() });
-cmd('capture', { usage: '[page]', desc: 'add a line to your todo page (or another page) without leaving this one (ctrl+alt+n)', pal: true, auth: true, run: (args) => openCapture(args[0]) });
+cmd('capture', { usage: '[page]', desc: 'add a line to your todo page (or another page) without leaving this one (ctrl+alt+n)', pal: true, auth: true,
+  async run(args) {
+    if (!args[0]) return openCapture();
+    const { slug } = resolve(args[0]);
+    if ((await getPages()).some((p) => p.slug === slug)) return openCapture(slug);
+    const to = normSlug(newPath(args[0])); // not a page yet: it is made in your own folder
+    if (!to || outside(to)) return toast(to ? stayMsg(to) : `invalid page name: ${args[0]}`, 'err');
+    openCapture(to);
+  } });
 cmd('clear cls', { desc: 'clear the terminal', run: () => { const o = document.querySelector('.term-out'); if (o) o.replaceChildren(); } });
 cmd('date', { desc: 'print the date', prints: true, run: (_, io) => io.out(new Date().toString()) });
 cmd('echo', { usage: '<text>', desc: 'print text', prints: true, run: (a, io) => io.out(a.join(' ')) });

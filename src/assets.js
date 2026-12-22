@@ -13,6 +13,7 @@ export const MODULES = [
   'js/live.js',
   'js/render.js',
   'js/nav.js',
+  'js/place.js',
   'js/note.js',
   'js/note-select.js',
   'js/code.js',

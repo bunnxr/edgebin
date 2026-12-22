@@ -295,6 +295,10 @@ export function toTodoBlocks(blocks) {
   return out;
 }
 
+// Each person's own folder: their new pages go there, and it starts unfolded in their palette. Add a person here.
+export const HOMES = { bunnxr: 'bunny', sanji: 'sanji' };
+export const inHomes = (slug) => Object.values(HOMES).some((f) => slug.startsWith(f + '/'));
+
 // The file extension each page type is saved under (downloads, export).
 export const EXT = {
   md: 'md', todo: 'md', markdown: 'md', text: 'txt', txt: 'txt', js: 'js', javascript: 'js', ts: 'ts', typescript: 'ts',

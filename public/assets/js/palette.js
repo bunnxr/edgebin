@@ -6,7 +6,8 @@ import { go, prefetch } from './nav.js';
 import { getImages, useImage } from './images.js';
 import { TERM } from './terminal.js';
 import { CMDS, cmd, shortcut } from './registry.js';
-import { baseOf, buildTree, countPages, getFolders, openFolders, parentOf, unfoldTo } from './folders.js';
+import { hasPlace } from './place.js';
+import { baseOf, buildTree, countPages, getFolders, newPath, openFolders, outside, parentOf, stayMsg, unfoldTo } from './folders.js';
 
 export function fuzzy(q, s) {
   if (!q) return 1;
@@ -198,8 +199,9 @@ export const PAL = (() => {
     if (tab === 'choose') {
       items = chooseItems.filter((it) => fuzzy(q, it.label + ' ' + (it.desc || '')) > 0);
     } else if (tab === 'new') {
-      const slug = q ? normSlug(S.cwd ? inFolder(q) : q) : null;
-      src = [{ key: '', label: q ? (slug ? `create ~/${slug}` : 'invalid name') : S.cwd ? `create random page in ~/${S.cwd}/` : 'create random page', icon: 'newpage', run: () => createPage(q, { rel: true }) }];
+      const slug = q ? normSlug(newPath(q)) : null;
+      const into = parentOf(newPath('x'));
+      src = [{ key: '', label: q ? (slug ? (outside(slug) ? stayMsg(slug) : `create ~/${slug}`) : 'invalid name') : into ? `create random page in ~/${into}/` : 'create random page', icon: 'newpage', run: () => createPage(q, { rel: true }) }];
       items = src;
     } else if (tab === 'pages') {
       items = q ? searchRows(q) : treeRows();
@@ -230,7 +232,7 @@ export const PAL = (() => {
       list.append(h('li', { class: 'pal-empty' },
         tab === 'all' && !q ? 'start typing to search pages, images and commands'
           : tab === 'pages' || tab === 'all'
-          ? (q ? ['no match. Press ', h('kbd', null, 'shift+enter'), ` to create ~/${normSlug(q) || '?'}`] : S.pages ? 'no pages yet' : 'loading…')
+          ? (q ? ['no match. Press ', h('kbd', null, 'shift+enter'), ` to create ~/${normSlug(newPath(q)) || '?'}`] : S.pages ? 'no pages yet' : 'loading…')
           : tab === 'images' ? (S.images ? 'no images yet. Paste one into a page' : 'loading…') : 'no match'));
     }
   }
@@ -297,13 +299,14 @@ export const PAL = (() => {
   return { open, close, isOpen, refresh, choose };
 })();
 
-// rel: a name is read from the folder the terminal is in (cd); "/x" is from the top
-export const inFolder = (name) => (!S.cwd ? name : name.startsWith('/') ? name.slice(1) : S.cwd + '/' + (name || randomSlug()));
+// rel: a name you typed, so it goes where new pages go (newPath in folders.js); otherwise it is a full page name
 export async function createPage(name, { lang = '', rel = false } = {}) {
-  if (rel && S.cwd) name = inFolder(name || '');
+  if (rel) name = newPath(name);
   const slug = name ? normSlug(name) : randomSlug();
   if (!slug) return toast('invalid page name: use a-z 0-9 . _ - /', 'err');
+  if (rel && outside(slug) && !(await getPages()).some((p) => p.slug === slug)) return toast(stayMsg(slug), 'err');
   await go(slug);
+  if (S.page && hasPlace(slug)) return; // not new: it opens where you left it
   if (!S.token && slug !== 'index') {
     TERM.open();
     TERM.print(`new: log in first to create ~/${slug}`, 'warn');

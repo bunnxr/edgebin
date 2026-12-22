@@ -21,8 +21,10 @@ import './cmd-folders.js';
 import './keys.js';
 import { applyPrefs, loadGlobalPrefs } from './prefs.js';
 import { openCapture } from './capture.js';
+import { arrive } from './place.js';
 
 (async () => {
+  arrive(S.slug, location.hash); // back to where you left this page
   applyPrefs(); // caret + font: this browser's choice, else the last known site-wide one
   // A private page's text is not in the page the server sent (the server does not know who you are until the
   // login token speaks). Fetch it and open the live connection at the same time, and draw the first screen

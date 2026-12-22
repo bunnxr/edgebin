@@ -119,9 +119,9 @@ c = await tool('claude', 'delete_note', { path: 'diary' });
 ok(c.err, 'cannot delete');
 c = await tool('claude', 'read_note', { path: 'shared' });
 ok(c.text.includes('for everyone'), 'reads non-private pages');
-c = await tool('claude', 'write_note', { path: 'claude-private', content: 'mine', overwrite: false });
-await http('claude', '/api/pages/claude-private', { method: 'PUT', body: { visibility: 'private' } });
-r = await http('alice', '/api/pages/claude-private');
+c = await tool('claude', 'write_note', { path: 'bunny/claude-private', content: 'mine', overwrite: false });
+await http('claude', '/api/pages/bunny/claude-private', { method: 'PUT', body: { visibility: 'private' } });
+r = await http('alice', '/api/pages/bunny/claude-private');
 ok(r.status === 404, 'a page claude makes private is hidden from alice too');
 
 console.log(' owner still works after edits');
@@ -138,11 +138,11 @@ r = await http('bob', '/api/pages/diary');
 ok(r.status === 200, 'visible to others once no longer private', r.text);
 
 console.log(' defaults');
-c = await tool('claude', 'write_note', { path: 'from-claude', content: '# hi' });
-c = await tool('claude', 'edit_note', { path: 'also-from-claude', op: 'append', markdown: '- [ ] x' });
-r = await http('alice', '/api/pages/from-claude');
+c = await tool('claude', 'write_note', { path: 'bunny/from-claude', content: '# hi' });
+c = await tool('claude', 'edit_note', { path: 'bunny/also-from-claude', op: 'append', markdown: '- [ ] x' });
+r = await http('alice', '/api/pages/bunny/from-claude');
 ok(r.status === 200, 'pages Claude creates with write_note are visible to the user');
-r = await http('alice', '/api/pages/also-from-claude');
+r = await http('alice', '/api/pages/bunny/also-from-claude');
 ok(r.status === 200, 'pages Claude creates with edit_note are visible to the user', r.text);
 r = await http('bob', '/api/pages/fresh', { method: 'PUT', body: { content: 'new page' } });
 ok(r.json.meta.v === 'common' && !r.json.meta.o, 'a new page is common (visible to every user) by default', r.text);

@@ -1,5 +1,5 @@
 // Terminal commands for pages (folders are in cmd-folders.js): help, open, cat, new, edit, save, rm, mv, cp, history, restore, diff, grep, raw, preview, detect.
-import { $, CACHE, S, ago, api, copy, enc, fmtSize, getPages, h, infoFrom, parseRef, rawUrl, todoPage, touchPages } from './core.js';
+import { $, CACHE, S, ago, api, copy, enc, fmtSize, getPages, h, infoFrom, normSlug, parseRef, rawUrl, todoPage, touchPages } from './core.js';
 import { detectLang, langLabel } from './lang.js';
 import { LIVE, canEdit, currentText } from './live.js';
 import { ED } from './render.js';
@@ -8,7 +8,8 @@ import { openPreview, startEdit } from './popups.js';
 import { TERM } from './terminal.js';
 import { CMDS, cmd } from './registry.js';
 import { createPage } from './palette.js';
-import { absRef } from './folders.js';
+import { absRef, newPath, outside, parentOf, stayMsg } from './folders.js';
+import { movePlace } from './place.js';
 import { openHelp } from './help.js';
 
 export const pad = (s, n) => String(s).padEnd(n);
@@ -79,13 +80,13 @@ cmd('cat', {
     if (lines.length > 3000) io.dim(`… ${lines.length - 3000} more lines (use raw)`);
   },
 });
-cmd('new touch', { usage: '[name]', desc: 'create a page (random id if no name)', pal: true, key: 'ctrl+n', run: (args) => createPage(args.join('-'), { rel: true }) });
+cmd('new touch', { usage: '[name]', desc: 'create a page in your own folder (random id if no name; a full path like bunny/scripts/x also works)', pal: true, key: 'ctrl+n', run: (args) => createPage(args.join('-'), { rel: true }) });
 cmd('edit vi vim nano', {
   usage: '[page]', desc: 'edit the current or a named page', pal: true,
   async run(args) {
     if (args[0]) {
       const r = resolve(args[0]);
-      if (r.slug !== S.slug || S.rev != null) return createPage(r.slug);
+      if (r.slug !== S.slug || S.rev != null) return (await getPages()).some((p) => p.slug === r.slug) ? createPage(r.slug) : createPage(args[0], { rel: true });
     }
     TERM.close();
     startEdit();
@@ -112,20 +113,26 @@ cmd('rm', {
 export async function moveOrCopy(kind, args, io) {
   if (!args.length) return io.err(`usage: ${kind === 'move' ? 'mv' : 'cp'} [from] <to>`);
   const from = args.length > 1 ? resolve(args[0]).slug : S.slug;
-  const to = resolve(args[args.length - 1]).slug;
+  const last = args[args.length - 1];
+  // a copy is a new page, so it stays in your folder; mv goes exactly where you say
+  const to = kind === 'move' ? resolve(last).slug : normSlug(newPath(last));
+  if (!to) return io.err(`invalid page name: ${last}`);
+  if (kind === 'copy' && outside(to)) return io.err(stayMsg(to));
   const r = await api(kind, { method: 'POST', json: { from, to } });
-  if (kind === 'move') { touchPages({ slug: from, deleted: true }); CACHE.drop(from); }
+  if (kind === 'move') { touchPages({ slug: from, deleted: true }); CACHE.drop(from); movePlace(from, to); }
   touchPages(infoFrom(to, r.meta));
   io.ok(`${kind === 'move' ? 'renamed' : 'copied'} ~/${from} → `);
   io.out(pageLink(to, '~/' + to));
   if (r.relinked) io.dim(`updated links in ${r.relinked} other page${r.relinked === 1 ? '' : 's'}`);
   if (kind === 'move' && from === S.slug) go(to);
 }
+// a plain new name keeps the page in its folder
+const inPlace = (name) => (name.includes('/') ? name : '/' + [parentOf(S.slug), name].filter(Boolean).join('/'));
 cmd('rename', {
   usage: '<new name>', desc: 'rename this page; its web address changes too and links to it are updated', auth: true, prints: true, pal: true,
-  run: (a, io) => (a.length ? moveOrCopy('move', [a.join('-')], io) : io.err('usage: rename <new name>  (spaces become dashes)')),
+  run: (a, io) => (a.length ? moveOrCopy('move', [inPlace(a.join('-'))], io) : io.err('usage: rename <new name>  (spaces become dashes)')),
 });
-cmd('mv', { usage: '[from] <to>', desc: 'rename a page (keeps history)', auth: true, prints: true, run: (a, io) => moveOrCopy('move', a, io) });
+cmd('mv', { usage: '[from] <to>', desc: 'move or rename a page (keeps history); the way to put one outside your folder: mv bunny/x /x', auth: true, prints: true, run: (a, io) => moveOrCopy('move', a, io) });
 cmd('cp', { usage: '[from] <to>', desc: 'duplicate a page', auth: true, prints: true, run: (a, io) => moveOrCopy('copy', a, io) });
 cmd('history log', {
   usage: '[page]', desc: 'list revisions', pal: true, prints: true,

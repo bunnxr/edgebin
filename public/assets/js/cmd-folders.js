@@ -5,7 +5,7 @@ import { langLabel } from './lang.js';
 import { go } from './nav.js';
 import { CMDS, cmd } from './registry.js';
 import { pad, pageLink, refStr, resolve } from './cmd-pages.js';
-import { absPath, allPages, baseOf, countPages, cwd, folderAt, forgetFolders, getFolders, loadTree, parentOf, showPath } from './folders.js';
+import { newPath, outside, stayMsg, absPath, allPages, baseOf, countPages, cwd, folderAt, forgetFolders, getFolders, loadTree, parentOf, showPath } from './folders.js';
 
 const folderLink = (path, label = baseOf(path) + '/') => h('span', { class: 'click fl', onclick: () => cdTo(path) }, label);
 function cdTo(path) {
@@ -15,13 +15,14 @@ function cdTo(path) {
 const needName = (io, usage) => io.err('usage: ' + usage);
 
 cmd('mkdir', {
-  usage: '<folder> [more...]', desc: 'make a folder (folders inside folders too: mkdir notes/work)', auth: true, prints: true, pal: true,
+  usage: '<folder> [more...]', desc: 'make a folder in your own folder (folders inside folders too: mkdir notes/work)', auth: true, prints: true, pal: true,
   async run(args, io) {
     const names = args.filter((a) => !a.startsWith('-'));
     if (!names.length) return needName(io, 'mkdir <folder> [more...]');
     for (const n of names) {
-      const path = absPath(n);
+      const path = newPath(n);
       if (!path) { io.err(`mkdir: ${n}: invalid name`); continue; }
+      if (outside(path + '/')) { io.err(stayMsg(path)); continue; }
       const r = await api('folders', { method: 'POST', json: { path } });
       if (r.made.length) io.ok(`made ${showPath(path)}`); else io.dim(`${showPath(path)} is already there`);
     }

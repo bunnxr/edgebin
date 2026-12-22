@@ -1,5 +1,6 @@
 // Shared state (S), DOM helper h(), icons, formatting, slugs, the JSON api() client, page list, clipboard, toasts and the local page cache.
 import { cmd } from './registry.js';
+import { HOMES } from '../doc.js';
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const boot = (() => {
@@ -74,10 +75,10 @@ export function svg(name) {
   return s;
 }
 
-// Each person's own to-do page (the `todo` command, quick capture): bunnxr -> bunny/todo, sanji -> sanji/todo, anyone else -> todo.
-// Add a person here to give them their own.
-const TODO_HOME = { bunnxr: 'bunny/todo', sanji: 'sanji/todo' };
-export const todoPage = () => TODO_HOME[S.user] || 'todo';
+// Your own folder ('' for a guest or someone without one), and your own to-do page in it (the `todo` command, quick capture).
+// People and their folders are listed in doc.js (HOMES).
+export const myHome = () => (S.token && HOMES[S.user]) || '';
+export const todoPage = () => (HOMES[S.user] ? HOMES[S.user] + '/todo' : 'todo');
 // to-do pages: any page with "todo" in its name (history, important flag, drag to reorder)
 export const isTodoSlug = (slug) => /todo/i.test(slug || '');
 // Is the page on screen a to-do page? Its type is "to-do list", or (older pages) a plain note with "todo" in its name.

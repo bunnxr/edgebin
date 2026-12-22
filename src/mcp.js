@@ -8,7 +8,7 @@ import { roomCall, dirCall } from './rooms.js';
 import { writePage } from './cli.js';
 import { relink } from './rename.js';
 import { dropLink, retarget } from './links.js';
-import { EXT, isNoteLang } from '../public/assets/doc.js';
+import { EXT, HOMES, inHomes, isNoteLang } from '../public/assets/doc.js';
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -18,7 +18,7 @@ Working with pages
 - Prefer edit_note over write_note: it changes only the lines involved, and the user may have the page open while you work. Use write_note only for new pages or a deliberate full rewrite.
 - To-do lines are markdown checkboxes ("- [ ] call the bank"); edit_note op "tick" checks one off. To-do list pages (each person has one, like bunny/todo or sanji/todo) keep only tasks: anything that is not a task is dropped, tasks indented two spaces are sub-tasks, and ticked tasks move to the page's history when the day turns over.
 - Before creating a page, look at list_folders and list_notes (with a folder) and file it in the folder that already fits instead of making a near-duplicate. move_note moves a page, move_folder a whole folder; history moves along and [[links]] in other pages are fixed.
-- People have their own folders: bunny/ is bunnxr's and sanji/ is sanji's. When a request mentions a person, change only pages inside that person's folder (never the other person's, never the top level instead); a page that does not exist yet goes into that person's folder too. Pages outside those two folders are shared: change them only when asked.
+- People have their own folders: bunny/ is bunnxr's and sanji/ is sanji's. When a request mentions a person, change only pages inside that person's folder (never the other person's, never the top level instead); a page that does not exist yet goes into that person's folder too. New pages outside these folders are refused; if the user really wants one there, create it in the folder and move_note it. Pages outside those two folders are shared: change them only when asked.
 - Scripts and code: write_note with "language" ("powershell", "sh", "py", ...) stores the page as code, exactly as written and coloured; without it a page is a markdown note, which is wrong for a script. Send the script itself, no markdown code fence around it. edit_note only works on notes: to change a script, read_note it and write_note the whole new version with overwrite.
 - search_notes finds text across pages; recent_activity shows where the user left off.
 
@@ -155,6 +155,13 @@ async function movePage(env, user, from, to, origin) {
   return n;
 }
 
+// New pages are made only inside a person's folder (move_note is the way out). Existing pages elsewhere can still be changed.
+async function newInsideHome(env, slug) {
+  if (inHomes(slug + '/') || (await dirCall(env, 'has', { slug })).exists) return;
+  const homes = Object.values(HOMES);
+  throw bad(`new pages and folders are made only in a person's folder: use ${homes.map((h) => `"${h}/${slug}"`).join(' or ')}, whichever person this is for. If the user wants it outside, create it there and move_note it.`);
+}
+
 // What kind of page a write makes: the language asked for, else what the page already is (a script stays a script),
 // else what its name or first line gives away, else a note.
 const LANGS = { bash: 'sh', shell: 'sh', zsh: 'sh', ps1: 'powershell', pwsh: 'powershell', python: 'py', javascript: 'js', typescript: 'ts', yml: 'yaml', plaintext: 'text', txt: 'text', note: 'md' };
@@ -225,6 +232,7 @@ const handlers = {
   async write_note(env, user, a) {
     const slug = slugOf(a.path);
     if (typeof a.content !== 'string') throw bad('need "content"');
+    await newInsideHome(env, slug);
     const r = await writePage(env, slug, { content: a.content, lang: await pageLang(env, user, slug, a), ...(a.overwrite ? {} : { visibility: 'common' }) }, { createOnly: !a.overwrite, author: user });
     return r.created ? `created ${slug}` : r.unchanged ? `${slug} already had exactly this text` : `replaced ${slug} (the old text is in its history)`;
   },
@@ -233,6 +241,7 @@ const handlers = {
     const slug = slugOf(a.path);
     const { path, ...edit } = a;
     edit.op = a.op;
+    await newInsideHome(env, slug);
     const r = await roomCall(env, slug, 'edit', { edit, author: user, as: user, visibility: 'common' });
     return `${slug}: ${r.summary}`;
   },
@@ -261,6 +270,7 @@ const handlers = {
 
   async make_folder(env, user, a) {
     const path = slugOf(a.path);
+    await newInsideHome(env, path);
     const segs = path.split('/');
     const made = [];
     for (let i = 1; i <= segs.length; i++) {

@@ -37,7 +37,7 @@ export async function api(request, env, ctx, url, route) {
     if (m === 'POST') {
       requireAuth(authed);
       const input = await readInput(request, url);
-      const slug = await newRandomSlug(env);
+      const slug = await newRandomSlug(env, user);
       const r = await writePage(env, slug, input, { createOnly: true, author: user });
       return json({ slug, url: url.origin + pathOf(slug), meta: r.meta }, { status: 201 });
     }

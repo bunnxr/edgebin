@@ -1,6 +1,8 @@
 // Live connection to the page's room (WebSocket): presence, OT for code, block sync for notes, offline replay, saved/gone messages.
 import * as DOC from '../doc.js';
-import { $, CACHE, PRIV, S, api, enc, guestId, infoFrom, toast, todoPage, touchPages, urlFor } from './core.js';
+import { $, CACHE, PRIV, S, api, enc, guestId, infoFrom, myHome, normSlug, toast, todoPage, touchPages, urlFor } from './core.js';
+import { outside } from './folders.js';
+import { movePlace } from './place.js';
 import { status, updateBrand } from './layout.js';
 import { ED, render, showPeers, updateHead } from './render.js';
 import { go } from './nav.js';
@@ -162,6 +164,7 @@ export const LIVE = (() => {
       case 'gone': {
         const msg = m.reason === 'moved' && m.to ? `this page moved to ~/${m.to}` : `~/${S.slug} was ${m.reason}`;
         toast(msg);
+        if (m.reason === 'moved' && m.to) movePlace(S.slug, m.to);
         setTimeout(() => go(m.to || S.slug, { push: !!m.to }), 30);
         break;
       }
@@ -205,9 +208,10 @@ export const LIVE = (() => {
       S.page = null;
       S.notFound = true;
     }
-    // "/todo" that is not a page (old bookmarks, the installed app's shortcut, a home-screen icon) goes on to your own todo page
-    if (!m.exists && S.slug === 'todo' && S.rev == null && S.token && todoPage() !== 'todo') {
-      const to = todoPage();
+    // an address that is not a page (a typed one, a link to a page not made yet, "/todo" from an old bookmark or the installed
+    // app) goes on to the same name in your own folder, so new pages are never made outside it
+    const to = myHome() && normSlug(myHome() + '/' + S.slug);
+    if (!m.exists && S.rev == null && to && outside(S.slug)) {
       history.replaceState(null, '', urlFor(to));
       setTimeout(() => go(to, { push: false }), 0);
       return;
