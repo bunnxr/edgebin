@@ -2,10 +2,12 @@
 //   /assets/*?v=…  cached the first time they are fetched (their URLs carry a hash of the content, so a cached copy is never stale)
 //                  (a file without ?v=, such as an icon, is never kept here: it always comes from the network)
 //   pages       shown from the cache at once and refreshed in the background; with no network, the last copy is used.
+//               A copy made by an older version of the app is only used when the network does not answer.
 //               Live editing is not affected: the page's own socket reconnects and replays offline edits.
 //   everything else (the API, images, raw text, the live socket) goes straight to the network.
 // The deploy id below is filled in by the Worker (src/index.js), so each deploy replaces this worker and its caches.
 const V = '__V__';
+const APP = '__APP__'.split(' '); // the app files of this deploy, as a page links them
 const ASSETS = 'eb-a-' + V;
 const PAGES = 'eb-pages';
 // while developing on this machine the deploy id never changes, so cached files would hide your edits: do nothing there
@@ -52,7 +54,14 @@ async function page(e) {
     if (res.ok && ct.includes('text/html') && !res.headers.get('x-eb-nocache')) await cache.put(key, res.clone());
     return res;
   });
-  if (cached) { e.waitUntil(net.catch(() => {})); return cached; }
+  if (cached) {
+    e.waitUntil(net.catch(() => {}));
+    const html = await cached.clone().text();
+    if (APP.every((a) => html.includes(a))) return cached;
+    // saved before the last deploy: it would start the old app, so wait a moment for the new page
+    const late = new Promise((r) => setTimeout(r, 4000, cached));
+    return Promise.race([net.then((res) => (res.status < 500 ? res : cached)).catch(() => cached), late]);
+  }
   try { return await net; } catch { return offlinePage(); }
 }
 

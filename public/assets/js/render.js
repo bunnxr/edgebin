@@ -94,7 +94,7 @@ export function localDoc() {
       ? { kind: 'note', lang, blocks: lang === 'todo' ? DOC.toTodoBlocks(DOC.parseNote(p.content)) : DOC.parseNote(p.content), local: true }
       : { kind: 'code', lang, text: p.content, local: true };
   }
-  if (!p && S.notFound && (S.token || S.slug === 'index') && LIVE.st.status !== 'off') return { kind: 'note', lang: 'md', blocks: [], local: true };
+  if (!p && S.notFound && (S.token || S.slug === 'index') && LIVE.st.status !== 'off') return { kind: 'note', lang: DOC.newPageLang(S.slug), blocks: [], local: true };
   return null;
 }
 

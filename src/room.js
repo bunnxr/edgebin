@@ -12,7 +12,7 @@ import { cfg, canAccess } from './util.js';
 import { doKV } from './dokv.js';
 import { dirCall } from './rooms.js';
 import { legacyDump } from './migrate.js';
-import { serializeNote, parseNote, newId, toTodoBlocks } from '../public/assets/doc.js';
+import { serializeNote, parseNote, newId, toTodoBlocks, newPageLang, onlyTasks } from '../public/assets/doc.js';
 import { liveMethods, fromPage } from './room-live.js';
 import { applyEdit, diffBlocks } from './edit.js';
 import { imageFiles } from './images.js';
@@ -97,6 +97,8 @@ export class Room {
       try {
         let d = await this.ctx.storage.get('doc');
         if (d && d.meta?.x && d.meta.x <= Date.now()) d = null; // the page expired
+        // opened once but never written: its type follows the name, like any new page
+        if (d && !d.exists && d.lang === 'md' && newPageLang(slug) !== 'md' && !textOf(d).trim()) d = null;
         if (!d) {
           d = fromPage(slug, await this.readPage(slug));
           await this.ctx.storage.put('doc', d); // block ids must survive hibernation
@@ -379,6 +381,7 @@ export class Room {
     if (!d.exists && visibility) d.vis = visibility; // a page this edit creates starts with this visibility
     if (d.kind !== 'note') throw fail(400, 'this page is code or plain text, not a note; replace it with write_note');
     const r = applyEdit(d.blocks, edit);
+    if (!d.exists && d.lang === 'todo' && !onlyTasks(r.blocks)) { d.lang = 'md'; this.broadcast(this.snap(d)); } // only its name said to-do list, and this would not fit in one
     if (d.lang === 'todo') r.blocks = toTodoBlocks(r.blocks); // a to-do list keeps only tasks, whatever an edit tried to add
     const msgs = diffBlocks(d.blocks, r.blocks);
     if (msgs.length) {
@@ -394,6 +397,8 @@ export class Room {
   async write(slug, { input = {}, author = '', createOnly = false, link, linkRaw, claude = false }) {
     const d = await this.load(slug);
     await this.settle();
+    // a new page with "todo" in its name is a to-do list, unless the text it starts with would not fit in one
+    if (!d.exists && input.lang === undefined) input = { ...input, lang: newPageLang(slug) === 'todo' && onlyTasks(parseNote(String(input.content ?? textOf(d)))) ? 'todo' : 'md' };
     // a to-do list holds tasks only, however the text arrives (curl, restore, an editor's save)
     if ((input.lang ?? d.lang) === 'todo') input = { ...input, content: serializeNote(toTodoBlocks(parseNote(typeof input.content === 'string' ? input.content : textOf(d)))) };
     const before = textOf(d);

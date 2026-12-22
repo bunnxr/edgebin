@@ -22,6 +22,37 @@ async function call(path, { method = 'GET', body } = {}) {
 }
 const page = async (slug) => (await call('/api/pages/' + slug)).json?.content || '';
 
+console.log('new pages named todo');
+{
+  const type = async (slug) => (await call('/api/pages/' + slug)).json?.meta.l;
+  const put = (slug, body) => call('/api/pages/' + slug, { method: 'PUT', body });
+  await put('home/todo-shop', { content: '- [ ] milk\n  - [ ] oat\n- [x] eggs' });
+  ok((await type('home/todo-shop')) === 'todo', 'tasks in a new page named todo-…: a to-do list');
+  await put('home/todo-plan', { content: '# Plan\n\nsome text\n\n- [ ] a task' });
+  ok((await type('home/todo-plan')) === 'md' && (await page('home/todo-plan')).includes('# Plan'), 'text that would not fit stays a note, nothing lost');
+  await put('home/todo-note', { content: '- [ ] a', lang: 'md' });
+  ok((await type('home/todo-note')) === 'md', 'a chosen type wins');
+  await put('todo-stuff/readme', { content: '- [ ] a' });
+  await put('mastodon', { content: '- [ ] a' });
+  ok((await type('todo-stuff/readme')) === 'md' && (await type('mastodon')) === 'md', 'a folder named todo, or a word like mastodon, does not count');
+  await put('home/todo-note', { content: '- [ ] a\n- [ ] b' });
+  ok((await type('home/todo-note')) === 'md', 'pages that exist keep their type');
+  // typed in the app: the room starts as a list; one left empty by an older version turns into one
+  await call('/api/pages/my-todo');
+  const room = env.ROOMS.objs.get('my-todo');
+  let d = await room.load('my-todo');
+  ok(d.lang === 'todo' && !d.exists, 'opening a new one in the app starts a to-do list');
+  room.doc = null;
+  await room.ctx.storage.put('doc', { ...d, lang: 'md' });
+  d = await room.load('my-todo');
+  ok(d.lang === 'todo', 'also when it was opened before and left empty');
+  d.blocks.push({ id: 't1', t: 'todo', x: 'first', c: false, n: 0 });
+  room.touch('alice');
+  await room.flush();
+  clearTimeout(room.saveT);
+  ok((await type('my-todo')) === 'todo', 'and it is saved as one');
+}
+
 console.log('to-do room');
 await call('/api/pages/todo-a', { method: 'PUT', body: { content: '- [ ] open one\n- [x] finished one\n- [ ] open two\n- [x] finished two', visibility: 'common' } });
 let r = await call('/api/tasks/todo-a');

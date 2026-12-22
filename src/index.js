@@ -17,6 +17,7 @@ import { api } from './api.js';
 import { mcp } from './mcp.js';
 import { cliCreate, cliPut } from './cli.js';
 import * as images from './images.js';
+import { BUILT } from './built.js';
 
 export { Room } from './room.js';
 export { Directory } from './directory.js';
@@ -71,7 +72,7 @@ async function route(request, env, ctx) {
 async function serviceWorker(request, env, url) {
   const r = await env.ASSETS.fetch(new Request(new URL('/assets/sw.js', url)));
   if (!r.ok) return err(404, 'no service worker');
-  const body = (await r.text()).split('__V__').join(deployId(env));
+  const body = (await r.text()).split('__V__').join(deployId(env)).split('__APP__').join(`app.js?v=${BUILT['app.js']} app.css?v=${BUILT['app.css']}`);
   return new Response(body, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/' } });
 }
 

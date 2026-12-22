@@ -5,7 +5,7 @@
 // These are methods of Room (src/room.js), mixed into its prototype.
 
 import { cfg, userForToken, canAccess } from './util.js';
-import { parseNote, cleanBlock, cleanOp, isNoteLang, toTodoBlocks, xform, applyOp, noteToText, textToNote, newId } from '../public/assets/doc.js';
+import { parseNote, cleanBlock, cleanOp, isNoteLang, toTodoBlocks, xform, applyOp, noteToText, textToNote, newId, newPageLang } from '../public/assets/doc.js';
 
 const HIST = 500; // ops kept to transform late code edits against
 const MAX_BLOCKS = 20000;
@@ -23,7 +23,7 @@ const normLang = (l) => (/^[a-z0-9+#._-]{1,24}$/i.test(String(l || '')) ? String
 
 // A page (or nothing) -> the live document the room edits.
 export function fromPage(slug, p) {
-  const lang = p ? p.meta.l || 'md' : 'md';
+  const lang = p ? p.meta.l || 'md' : newPageLang(slug);
   const content = p ? p.content : '';
   const d = { slug, epoch: newId(), exists: !!p, meta: p ? p.meta : null, lang, kind: isNoteLang(lang) ? 'note' : 'code', v: 0, hist: [], dirty: false, gen: 0, author: '', active: Date.now() };
   if (d.kind === 'note') d.blocks = lang === 'todo' ? toTodoBlocks(parseNote(content)) : parseNote(content);

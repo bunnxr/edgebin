@@ -295,6 +295,15 @@ export function toTodoBlocks(blocks) {
   return out;
 }
 
+// The type a new page starts with when nobody chose one: "todo" in its own name (not its folder's) makes it a to-do list.
+// A name with an ending (todo.py) is a file, not a list.
+export function newPageLang(slug) {
+  const name = String(slug || '').split('/').pop();
+  return /to-?do(?!n)/i.test(name) && !/\.\w+$/.test(name) ? 'todo' : 'md';
+}
+// would a to-do list hold these blocks without changing or dropping any?
+export const onlyTasks = (blocks) => blocks.every((b) => (b.t === 'todo' && (b.n || 0) <= 1) || (b.t === 'p' && !String(b.x || '').trim()));
+
 // Each person's own folder: their new pages go there, and it starts unfolded in their palette. Add a person here.
 export const HOMES = { bunnxr: 'bunny', sanji: 'sanji' };
 export const inHomes = (slug) => Object.values(HOMES).some((f) => slug.startsWith(f + '/'));

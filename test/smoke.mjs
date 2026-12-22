@@ -248,6 +248,11 @@ ok(r.text.includes('<title>charlie</title>') && r.text.includes('"live":true'), 
 r = await call('/team');
 ok(r.text.includes('<title>team · charlie</title>'), 'other pages are titled with their own name');
 ok(/src="\/assets\/dist\/app\.js\?v=\w{12}"/.test(r.text) && /href="\/assets\/dist\/app\.css\?v=\w{12}"/.test(r.text) && /script-src 'self';/.test(r.headers.get('content-security-policy')), 'the packed app is linked by its hash, and only our own scripts may run');
+{
+  const links = [...r.text.matchAll(/app\.(?:js|css)\?v=\w{12}/g)].map((m) => m[0]);
+  const sw = (await call('/sw.js')).text;
+  ok(links.length === 2 && links.every((l) => sw.includes(l)) && !sw.includes('__'), 'the service worker knows which app files are current', links.join(' '));
+}
 ok(/theme\.js[^>]*data-live="team"/.test(r.text) && !/data-early/.test(r.text), 'the live connection gets a head start');
 r = await call('/api/pages/team', { method: 'PUT', auth: true, body: { content: '- [x] one', baseRev: 1 } });
 ok(r.json.meta.r === 2, 'API write through the room makes a revision', r.text);
