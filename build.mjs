@@ -15,7 +15,7 @@ const A = join(root, 'public/assets');
 const opts = { bundle: true, minify: true, write: false, target: 'es2022', legalComments: 'none', logLevel: 'warning', absWorkingDir: root };
 const [js, css, hl] = await Promise.all([
   build({ ...opts, format: 'esm', stdin: { contents: "import './md.js'; import './js/main.js';", resolveDir: A, sourcefile: 'bundle-entry.js' } }),
-  build({ ...opts, external: ['/assets/*'], stdin: { contents: "@import './fonts/fonts.css'; @import './app.css';", resolveDir: A, sourcefile: 'bundle-entry.css', loader: 'css' } }),
+  build({ ...opts, external: ['/assets/*'], loader: { '.svg': 'dataurl' }, stdin: { contents: "@import './fonts/fonts.css'; @import './app.css';", resolveDir: A, sourcefile: 'bundle-entry.css', loader: 'css' } }),
   build({ ...opts, format: 'iife', entryPoints: [join(A, 'js/hl-entry.js')], banner: { js: '/* highlight.js 11 (BSD-3-Clause, highlightjs.org) */' } }),
 ]);
 // only touch a file when it really changed, so watchers do not run in circles

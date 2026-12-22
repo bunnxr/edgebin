@@ -1262,6 +1262,23 @@ body.dragging-task, body.dragging-task * { cursor: grabbing !important; user-sel
 .tasks-undo:disabled { opacity: 0.4; cursor: default; }
 .tasks-imp { color: var(--red); }
 
+/* ---------------------------------------------------------------- to-do pages: a paper-and-pencil scene behind the whole page, like Google Keep's backgrounds
+   Flat, faint shapes with no hue: white on dark, black on Paper (any other ink rounds to a tint at 4%). Wide and tall versions. Not in OLED (black stays black).
+   It is the page's own background, not an element: a fixed element behind the text costs the text its ClearType. Phones
+   have no ClearType and iOS ignores "fixed" here, so there it is a fixed layer after all. */
+@media screen {
+  html:not(.pin):not([data-theme='oled']) body:has(.todo-page) { background: var(--bg) url(./todo-wide-dark.svg) center bottom / cover no-repeat fixed; }
+  html[data-theme='light']:not(.pin) body:has(.todo-page) { background-image: url(./todo-wide-light.svg); }
+  @media (max-aspect-ratio: 1/1) {
+    html:not(.pin):not([data-theme='oled']) body:has(.todo-page) { background-image: url(./todo-tall-dark.svg); }
+    html[data-theme='light']:not(.pin) body:has(.todo-page) { background-image: url(./todo-tall-light.svg); }
+  }
+  @media (pointer: coarse) {
+    html:not(.pin):not([data-theme='oled']) body:has(.todo-page) { background-attachment: scroll; background-size: 0 0; }
+    html:not(.pin):not([data-theme='oled']) body:has(.todo-page)::before { content: ''; position: fixed; z-index: -1; left: 0; right: 0; bottom: 0; height: 100lvh; pointer-events: none; background: inherit; background-size: cover; }
+  }
+}
+
 /* ---------------------------------------------------------------- to-do pages: quick add, hint, tick, live flashes */
 /* the add-a-task entry looks like one more task: an empty box and a line you click and type in */
 .qrow { display: flex; align-items: flex-start; gap: 0.55em; margin: 0.2em 0; }

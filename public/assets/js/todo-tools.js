@@ -4,6 +4,7 @@
 //   * important: the task (and its sub-tasks) jump to the top of the list and get a red bar
 //   * drag: grab the task itself. Mouse / pen: press on it and move up or down. Finger: press and hold
 //     for a moment, then move (a quick swipe still scrolls the page). A plain click still just edits.
+//   * trackpad: two fingers sideways on a task = sub-task / main task; alt + two fingers up or down moves it
 //   * keyboard: alt+up / alt+down move the task, alt+shift+f flags it (see note.js)
 // A task moves together with the indented sub-tasks under it.
 import { h } from './core.js';
@@ -121,7 +122,8 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
     if (!drag) return;
     const y = drag.y;
     const edge = 70;
-    if (y < edge) window.scrollBy(0, -Math.ceil((edge - y) / 5));
+    if (drag.wheel) { /* two fingers: wheelDrag() scrolls the page itself */ }
+    else if (y < edge) window.scrollBy(0, -Math.ceil((edge - y) / 5));
     else if (y > innerHeight - edge) window.scrollBy(0, Math.ceil((y - (innerHeight - edge)) / 5));
     const g = drag.geo;
     const dy = drag.y - drag.y0 + (window.scrollY - drag.s0);
@@ -198,10 +200,12 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
   }
   function beginSwipe(p) {
     clearPend();
-    getSelection().removeAllRanges();
-    if (document.activeElement && list.contains(document.activeElement)) document.activeElement.blur();
+    if (!p.wheel) { // two fingers on a trackpad select nothing, so the cursor can stay where it is
+      getSelection().removeAllRanges();
+      if (document.activeElement && list.contains(document.activeElement)) document.activeElement.blur();
+    }
     const el = els.get(p.b.id);
-    swipe = { b: p.b, el, id: p.id, x0: p.x, dx: 0, touch: p.touch };
+    swipe = { b: p.b, el, id: p.id, x0: p.x, dx: 0, touch: p.touch, wheel: p.wheel };
     el.classList.add('swiping');
   }
   function moveSwipe(x) {
@@ -219,11 +223,11 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
     setTimeout(() => { s.el.style.transition = ''; }, 200);
     const act = apply && Math.abs(s.dx) >= SWIPE_PX ? swipeAction(s.b, s.dx) : 0;
     if (act) { setLevel(s.b, act > 0 ? 1 : 0); if (s.touch) buzz(10); }
-    stopClick();
+    if (!s.wheel) stopClick();
   }
   document.addEventListener('pointermove', (e) => {
-    if (swipe) { if (e.pointerId === swipe.id) moveSwipe(e.clientX); return; }
-    if (drag) { drag.y = e.clientY; return; }
+    if (swipe && !swipe.wheel) { if (e.pointerId === swipe.id) moveSwipe(e.clientX); return; }
+    if (drag) { if (!drag.wheel) drag.y = e.clientY; return; }
     if (!pend || e.pointerId !== pend.id) return;
     const dx = e.clientX - pend.x;
     const dy = e.clientY - pend.y;
@@ -233,18 +237,99 @@ export function attachTodoTools({ list, blocks, els, byId, idx, flushTimer, send
     if (Math.abs(dy) > 6 && Math.abs(dy) > Math.abs(dx)) begin(pend.b, { clientY: pend.y }, false);
   }, true);
   // while dragging, the note's own drag-to-select-lines must stay out of it
-  document.addEventListener('mousemove', (e) => { if (drag || swipe) { e.stopImmediatePropagation(); getSelection().removeAllRanges(); } }, true);
+  document.addEventListener('mousemove', (e) => { if (drag || (swipe && !swipe.wheel)) { e.stopImmediatePropagation(); getSelection().removeAllRanges(); } }, true);
   document.addEventListener('selectstart', (e) => { if (drag || swipe || (pend && pend.touch)) e.preventDefault(); }, true);
   document.addEventListener('contextmenu', (e) => { if (drag || swipe || (pend && pend.touch)) e.preventDefault(); }, true);
   document.addEventListener('touchmove', (e) => { if ((drag || swipe) && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
   const release = (ok) => {
-    if (swipe) return endSwipe(ok);
+    if (swipe) return swipe.wheel ? undefined : endSwipe(ok);
     const was = !!drag;
     clearPend();
     if (was) { end(ok); stopClick(); }
   };
   document.addEventListener('pointerup', () => release(true), true);
   document.addEventListener('pointercancel', () => release(false), true);
+
+  // ---- trackpad: two fingers. A browser only reports them as scrolling (wheel events): no "fingers down" or
+  // "fingers up", and the scrolling glides on after they lift. So a gesture is a run of events with no pause in it.
+  //   * sideways on a task: it slides along and switches as soon as it has gone far enough, once per gesture;
+  //     the glide that follows is swallowed (sliding back the other way starts a new gesture)
+  //   * up / down: scrolls the page as always. With alt held it moves the task under the pointer instead,
+  //     until alt is let go (alt stands in for the "hold" of a finger)
+  const PAUSE_MS = 140; // this long without an event = the gesture is over
+  const PAD_PX = 60; // how far two fingers slide before it counts
+  let pad = null; // { b, dx, dy, axis: '' | 'x' | 'y' | 'done', dir, timer }
+  const taskAt = (e) => { const el = e.target.closest?.('.blk.t-todo'); return el ? byId.get(el.dataset.id) : null; };
+  function padOver() {
+    if (swipe && swipe.wheel) endSwipe(false); // stopped short: it springs back
+    pad = null;
+  }
+  function wheelDrag(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const lo = Math.min(70, drag.y0);
+    const hi = Math.max(innerHeight - 70, drag.y0);
+    const to = drag.y - Math.max(-60, Math.min(60, e.deltaY)); // the cap keeps one notch of a mouse wheel from leaping
+    drag.y = Math.max(lo, Math.min(hi, to));
+    if (to !== drag.y) window.scrollBy(0, to - drag.y); // at the edge of the screen the page moves instead
+  }
+  function wheelDrop(e) {
+    if (e.type === 'keyup' && e.key !== 'Alt') return;
+    e.preventDefault(); // alt on its own would jump to the browser's menu
+    document.removeEventListener('wheel', wheelDrag, { capture: true });
+    document.removeEventListener('keyup', wheelDrop, true);
+    window.removeEventListener('blur', wheelDrop);
+    if (drag && drag.wheel) end(true);
+    pad = { axis: 'done', dir: 0, timer: setTimeout(padOver, PAUSE_MS) }; // the glide must not scroll the page
+  }
+  list.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.deltaMode || drag || (swipe && !swipe.wheel)) return; // pinch, mouse wheel sideways
+    if (!pad) {
+      const b = taskAt(e);
+      if (!b) return;
+      pad = { b, dx: 0, dy: 0, axis: '', dir: 0, timer: 0 };
+    }
+    clearTimeout(pad.timer);
+    pad.timer = setTimeout(padOver, PAUSE_MS);
+    const flat = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (pad.axis === 'done') {
+      const back = flat && pad.dir && Math.sign(-e.deltaX) === -pad.dir && Math.abs(e.deltaX) > 3;
+      if (!back) { if (flat || !pad.dir) e.preventDefault(); return; }
+      const b = taskAt(e);
+      if (!b) return;
+      Object.assign(pad, { b, dx: 0, dy: 0, axis: '' });
+    }
+    if (pad.axis === 'y') return;
+    pad.dx -= e.deltaX; // the task goes where the fingers go
+    pad.dy -= e.deltaY;
+    if (!pad.axis) {
+      if (e.altKey && !flat && e.deltaY) {
+        e.preventDefault();
+        clearTimeout(pad.timer);
+        const { b } = pad;
+        pad = null;
+        begin(b, e, false);
+        drag.wheel = true;
+        wheelDrag(e);
+        document.addEventListener('wheel', wheelDrag, { passive: false, capture: true });
+        document.addEventListener('keyup', wheelDrop, true);
+        window.addEventListener('blur', wheelDrop);
+        return;
+      }
+      if (flat) e.preventDefault(); // from the first event, or the browser starts going back a page
+      if (Math.abs(pad.dy) > 8 && Math.abs(pad.dy) >= Math.abs(pad.dx)) { pad.axis = 'y'; return; }
+      if (Math.abs(pad.dx) < 10 || Math.abs(pad.dx) < 1.6 * Math.abs(pad.dy)) return;
+      pad.axis = 'x';
+      beginSwipe({ b: pad.b, x: 0, wheel: true });
+    }
+    e.preventDefault();
+    if (!swipe) return;
+    moveSwipe(pad.dx * (SWIPE_PX / PAD_PX));
+    if (Math.abs(pad.dx) < PAD_PX || !swipeAction(pad.b, pad.dx)) return;
+    pad.axis = 'done';
+    pad.dir = Math.sign(pad.dx);
+    endSwipe(true);
+  }, { passive: false });
 
   // ---- keyboard: with no cursor in a task, the arrow keys move a highlight from task to task (instead of
   // scrolling the page). From there:  right = cursor at the end of the task, left = at the start, enter = edit,
@@ -410,6 +495,8 @@ shortcut('To-do pages', 'alt+up / alt+down', 'Move the task you are in up or dow
 shortcut('To-do pages', 'alt+shift+f', 'Flag the task as important: it jumps to the top, with a red bar');
 shortcut('To-do pages', 'enter', 'In the "Add a task" line: add the task at the top (start with !! for important)');
 shortcut('To-do pages', 'swipe right / left', 'Slide a task right: it becomes a sub-task of the task above. Slide it left: a main task again (finger, or drag sideways with the mouse on a task you are not typing in)');
+shortcut('To-do pages', 'two fingers right / left', 'On a trackpad: slide two fingers sideways over a task to make it a sub-task, or a main task again');
+shortcut('To-do pages', 'alt + two fingers up / down', 'On a trackpad: move the task under the pointer. Let go of alt to drop it');
 shortcut('To-do pages', 'press and drag', 'Move a task: press on it and drag up or down (mouse)');
 shortcut('To-do pages', 'press and hold', 'On a phone: hold a task for a moment, then drag');
 shortcut('To-do pages', 'backspace', 'Empty a task and it goes a few seconds later (holding it stays on that task)');
