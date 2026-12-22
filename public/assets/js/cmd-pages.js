@@ -11,6 +11,7 @@ import { createPage } from './palette.js';
 import { absRef, newPath, outside, parentOf, stayMsg } from './folders.js';
 import { movePlace } from './place.js';
 import { openHelp } from './help.js';
+import { diffList } from '../diff.js';
 
 export const pad = (s, n) => String(s).padEnd(n);
 export const pageLink = (slug, label = slug, hash = '') => h('span', { class: 'click', onclick: () => go(slug, { hash }) }, label);
@@ -135,17 +136,18 @@ cmd('rename', {
 cmd('mv', { usage: '[from] <to>', desc: 'move or rename a page (keeps history); the way to put one outside your folder: mv bunny/x /x', auth: true, prints: true, run: (a, io) => moveOrCopy('move', a, io) });
 cmd('cp', { usage: '[from] <to>', desc: 'duplicate a page', auth: true, prints: true, run: (a, io) => moveOrCopy('copy', a, io) });
 cmd('history log', {
-  usage: '[page]', desc: 'list revisions', pal: true, prints: true,
+  usage: '[page]', desc: 'list the versions of a page (also the clock button at the top)', pal: true, prints: true,
   async run(args, io) {
     const r = resolve(args[0]);
     const d = await api('history/' + enc(r.slug));
     io.dim(`history of ~/${r.slug}`);
     for (const v of d.revisions) {
-      const target = v.current ? r.slug : `${r.slug}@${v.rev}`;
+      const target = `${r.slug}@${v.rev}`;
       io.out([
         io.link(pad('rev ' + v.rev, 9), () => go(target)),
         h('span', { class: 'dim' }, pad(fmtSize(v.size), 10) + pad(ago(v.updated), 12)),
         h('span', { class: 'cy' }, pad(v.author || '', 10)),
+        v.summary ? h('span', null, v.summary + '  ') : null,
         v.current
           ? h('span', { class: 'ok' }, 'current')
           : h('span', null, io.link('diff', async () => { if (S.slug !== r.slug) await go(r.slug); TERM.run(`diff ${v.rev}`); })),
@@ -160,7 +162,7 @@ cmd('restore', {
     const rev = Number(args[0] || S.page?.meta?.r);
     if (!rev) return io.err('usage: restore <rev>');
     const old = await api(`pages/${enc(S.slug)}@${rev}`);
-    const r = await api('pages/' + enc(S.slug), { method: 'PUT', json: { content: old.content, lang: old.meta.l } });
+    const r = await api('pages/' + enc(S.slug), { method: 'PUT', json: { content: old.content, lang: old.meta.l, summary: `Restored version ${rev}` } });
     io.ok(`restored rev ${rev} as rev ${r.meta.r}`);
     go(S.slug);
   },
@@ -172,8 +174,10 @@ cmd('diff', {
     if (!a) return io.err('usage: diff <rev> [rev2]');
     const b = args[1] ? Number(args[1]) : null;
     const [da, db] = await Promise.all([api(`pages/${enc(S.slug)}@${a}`), api(`pages/${enc(S.slug)}` + (b ? '@' + b : ''))]);
-    const d = diffLines(da.content.split('\n'), db.content.split('\n'));
-    if (!d) return io.err('too large to diff here');
+    const [A, B] = [da.content.split('\n'), db.content.split('\n')];
+    const d = []; // [sign, line]
+    let [i, j] = [0, 0];
+    for (const [t, n] of diffList(A, B)) for (let k = 0; k < n; k++) { d.push([t, t === '+' ? B[j] : A[i]]); if (t !== '+') i++; if (t !== '-') j++; }
     io.out([h('span', { class: 'del' }, `--- ~/${S.slug}@${a}`)]);
     io.out([h('span', { class: 'add' }, `+++ ~/${S.slug}@${db.meta.r}`)]);
     const show = new Set();
@@ -187,25 +191,6 @@ cmd('diff', {
     });
   },
 });
-export function diffLines(a, b) {
-  const n = a.length;
-  const m = b.length;
-  if (n * m > 6e6) return null;
-  const W = m + 1;
-  const dp = new Uint32Array((n + 1) * W);
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i * W + j] = a[i] === b[j] ? dp[(i + 1) * W + j + 1] + 1 : Math.max(dp[(i + 1) * W + j], dp[i * W + j + 1]);
-  const out = [];
-  let i = 0;
-  let j = 0;
-  while (i < n && j < m) {
-    if (a[i] === b[j]) { out.push([' ', a[i]]); i++; j++; }
-    else if (dp[(i + 1) * W + j] >= dp[i * W + j + 1]) out.push(['-', a[i++]]);
-    else out.push(['+', b[j++]]);
-  }
-  while (i < n) out.push(['-', a[i++]]);
-  while (j < m) out.push(['+', b[j++]]);
-  return out;
-}
 cmd('grep find', {
   usage: '<text>', desc: 'search inside all pages', prints: true,
   async run(args, io) {

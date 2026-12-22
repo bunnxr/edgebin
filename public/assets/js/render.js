@@ -11,6 +11,7 @@ import { closeCtx, openPreview, openSettings, showCtx, startEdit } from './popup
 import { updateStatus } from './status.js';
 import { TERM } from './terminal.js';
 import { drawn } from './place.js';
+import { versionView } from './history.js';
 
 export let ED = null; // the mounted editor / viewer
 export let headEl = null;
@@ -46,12 +47,13 @@ export function render() {
   }
   const p = S.page;
   if (S.burned) view.append(banner('red', 'burn-after-read: this paste has just been deleted from the server. copy it now if you need it.'));
-  if (p && !p.current) {
-    view.append(banner('blue', `viewing rev ${p.meta.r} of ${p.meta.latest} · `, linkBtn('go to latest', () => go(S.slug)),
-      S.token ? [' · ', linkBtn('restore this revision', () => TERM.open() || TERM.run('restore ' + p.meta.r))] : null,
-      ' · ', linkBtn('diff with latest', () => { TERM.open(); TERM.run('diff ' + p.meta.r); })));
+  // one version of the page: read-only, with what it changed in red and green (history.js)
+  if (p && S.rev != null && !p.meta?.b && !S.burned) {
+    if (!DOC.isNoteLang(p.meta.l)) document.body.classList.add('wide');
+    view.append(versionView(p));
+    return updateStatus();
   }
-  if (p && (!p.current || p.meta?.b || S.burned)) {
+  if (p && (p.meta?.b || S.burned)) {
     view.append(isMd(p.meta.l) && p.meta.l !== 'markdown' ? renderMd(p.content) : renderCode(p.content, p.meta.l));
     if (p.meta?.b && S.token && p.current) view.append(h('div', { class: 'edhint' }, 'burn-after-read pages are read-only here · run ', h('span', { class: 'prompt' }, 'set burn off'), ' to edit it live'));
     return updateStatus();

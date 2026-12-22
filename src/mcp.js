@@ -20,6 +20,7 @@ Working with pages
 - Before creating a page, look at list_folders and list_notes (with a folder) and file it in the folder that already fits instead of making a near-duplicate. move_note moves a page, move_folder a whole folder; history moves along and [[links]] in other pages are fixed.
 - People have their own folders: bunny/ is bunnxr's and sanji/ is sanji's. When a request mentions a person, change only pages inside that person's folder (never the other person's, never the top level instead); a page that does not exist yet goes into that person's folder too. New pages outside these folders are refused; if the user really wants one there, create it in the folder and move_note it. Pages outside those two folders are shared: change them only when asked.
 - Scripts and code: write_note with "language" ("powershell", "sh", "py", ...) stores the page as code, exactly as written and coloured; without it a page is a markdown note, which is wrong for a script. Send the script itself, no markdown code fence around it. edit_note only works on notes: to change a script, read_note it and write_note the whole new version with overwrite.
+- Every change you make becomes a version in the page's history, which the user reads to see what you did. Give "summary" with write_note and with edit_note (a tick or a one-line addition can go without): short, what changed or what now works. Put one finished set of changes in one write instead of saving half-done steps.
 - search_notes finds text across pages; recent_activity shows where the user left off.
 
 Who can see what
@@ -31,6 +32,8 @@ Care
 
 const str = (d, extra = {}) => ({ type: 'string', description: d, ...extra });
 const PATH = str('Page name, lowercase, folders with "/", e.g. "todo" or "notes/linux"');
+
+const SUMMARY = str('What this change does, for the version list the user reads: one short plain line, at most about 12 words, naming what was added, fixed or removed, e.g. "Retry failed downloads, log to a file". No file names, no "updated the script".');
 
 const TOOLS = [
   {
@@ -66,7 +69,7 @@ const TOOLS = [
   {
     name: 'write_note',
     description: 'Create a page from markdown, or a script / code page when "language" is set (new pages are common: visible to every logged-in user, never to people outside the login; the user can make one private or public in its settings). Put it in a fitting folder, e.g. "notes/linux". Fails if it already exists unless overwrite is true (which replaces the whole page; the old text stays in history). For changes to an existing page use edit_note.',
-    inputSchema: { type: 'object', properties: { path: PATH, content: str('Markdown, or the plain source when it is a script'), language: str('For scripts and code: "powershell", "sh" (bash), "py", "js", "json", "yaml", ... Leave out for notes.'), overwrite: { type: 'boolean' } }, required: ['path', 'content'] },
+    inputSchema: { type: 'object', properties: { path: PATH, content: str('Markdown, or the plain source when it is a script'), language: str('For scripts and code: "powershell", "sh" (bash), "py", "js", "json", "yaml", ... Leave out for notes.'), overwrite: { type: 'boolean' }, summary: SUMMARY }, required: ['path', 'content', 'summary'] },
     annotations: { destructiveHint: false },
   },
   {
@@ -91,6 +94,7 @@ op "remove": delete the lines containing "text".`,
         text: str('Part of the line to match'),
         done: { type: 'boolean', description: 'tick only: false to uncheck' },
         all: { type: 'boolean', description: 'Allow the change to apply to every matching line' },
+        summary: SUMMARY,
       },
       required: ['path', 'op'],
     },
@@ -233,16 +237,16 @@ const handlers = {
     const slug = slugOf(a.path);
     if (typeof a.content !== 'string') throw bad('need "content"');
     await newInsideHome(env, slug);
-    const r = await writePage(env, slug, { content: a.content, lang: await pageLang(env, user, slug, a), ...(a.overwrite ? {} : { visibility: 'common' }) }, { createOnly: !a.overwrite, author: user });
+    const r = await writePage(env, slug, { content: a.content, lang: await pageLang(env, user, slug, a), ...(a.overwrite ? {} : { visibility: 'common' }), summary: a.summary }, { createOnly: !a.overwrite, author: user, claude: true });
     return r.created ? `created ${slug}` : r.unchanged ? `${slug} already had exactly this text` : `replaced ${slug} (the old text is in its history)`;
   },
 
   async edit_note(env, user, a) {
     const slug = slugOf(a.path);
-    const { path, ...edit } = a;
+    const { path, summary, ...edit } = a;
     edit.op = a.op;
     await newInsideHome(env, slug);
-    const r = await roomCall(env, slug, 'edit', { edit, author: user, as: user, visibility: 'common' });
+    const r = await roomCall(env, slug, 'edit', { edit, author: user, as: user, visibility: 'common', claude: true, summary });
     return `${slug}: ${r.summary}`;
   },
 

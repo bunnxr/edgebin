@@ -96,7 +96,7 @@ built for people who live in a terminal.
 - **Export.** In the terminal: `export` saves the page you are on as a file with its own extension (a note as `.md`, a Python page as `.py`). `export <page>` does another page. `export -md`, `-txt`, `-html`, `-json` and `-pdf` convert it (a code page becomes a markdown code block with `-md`); `export -py`, `-sh`… (any extension) save the text under that name. `-pdf` writes a real PDF (A4 pages, standard fonts, headings and tasks laid out); if the page has characters those fonts lack (Hindi, Japanese…) it opens the browser's print window instead, where you choose *Save as PDF*. `export -a` puts **every page** in one .zip of `.md` files; `export -a -json` is the single JSON backup. `dl` still downloads the page as `.md` (`dl -n` keeps its own extension).
 - **Pastebin features**: random short ids, syntax highlighting for about 30 languages, raw view,
   download, line links (`#L3-L5`), expiry (10m to 30d), burn after read, and three visibilities:
-  *public* (anyone, no login), *common* (any logged-in user; the default) and *private* (only you), 25 revisions per page with diff and restore, full-text grep and a JSON export.
+  *public* (anyone, no login), *common* (any logged-in user; the default) and *private* (only you), up to 1000 versions per page (only the changed lines are stored) with diff and restore, full-text grep and a JSON export.
 - **curl-native**: `curl https://paste.you/page` returns plain text, and you can `POST` or `PUT`
   to create pages. `bin/ebin` wraps this into a small CLI.
 
@@ -231,7 +231,7 @@ Dashboard → **Workers & Pages** → **edgebin** → **Settings** → **Variabl
 | `DEFAULT_VISIBILITY` | Text | `public`, `common` (default) or `private`, for new pages |
 | `MAX_UPLOAD_MB` | Text | Image size limit (default `25`) |
 | `MAX_PAGE_KB` | Text | Page size limit (default `1024`, max `1536`) |
-| `MAX_REVISIONS` | Text | Revisions kept per page (default `25`, `0` disables history) |
+| `MAX_REVISIONS` | Text | Revisions kept per page (default `1000`, `0` disables history). Old ones are stored as just the changed lines. Set in `wrangler.toml` under `[vars]`: change it there, a deploy overwrites the dashboard value |
 | `HLJS_URL` | Text | Syntax highlighter URL. `off` disables it; see Hardening |
 | `ADMIN_TOKEN` | Secret | Optional, older setup: still logs in, as `root` (or `ADMIN_NAME`) |
 
@@ -433,6 +433,8 @@ assets/js/cmd-pages.js terminal commands for pages (ls, cd, cat, history, diff, 
 assets/js/cmd-misc.js  other terminal commands (login, whoami, set, stat, export, migrate, …)
 assets/js/keys.js     global keyboard shortcuts, paste/drop anywhere, leave warning
 assets/js/tasks.js    a to-do page's task history pop-up (undo, grouped by day)
+assets/js/history.js  the versions window and the red/green view of one version (/page@7)
+assets/diff.js        line diff and patches, shared with the Worker (old versions are stored as patches)
 assets/js/todo-tools.js to-do pages: important flag, drag / keyboard moving, sub-tasks
 assets/js/flip.js     the glide animation when lines move
 assets/js/findbar.js  find in this page (ctrl+f)

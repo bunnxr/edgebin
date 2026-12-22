@@ -4,6 +4,7 @@
 
 export const MODULES = [
   'doc.js',
+  'diff.js',
   'js/registry.js',
   'js/core.js',
   'js/hl-extra.js',
@@ -19,6 +20,7 @@ export const MODULES = [
   'js/code.js',
   'js/popups.js',
   'js/tasks.js',
+  'js/history.js',
   'js/flip.js',
   'js/help.js',
   'js/findbar.js',

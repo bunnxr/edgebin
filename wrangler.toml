@@ -3,7 +3,7 @@
 # This file holds NO ids, NO keys and NO secrets.
 #   * R2 (and the old KV, kept only for migration) are declared by binding name only. Wrangler >= 4.45 creates them on the
 #     first deploy and keeps them linked afterwards (automatic provisioning).
-#   * Everything you configure lives in the dashboard:
+#   * Everything you configure lives in the dashboard (except what is under [vars] below):
 #       Workers & Pages -> edgebin -> Settings -> Variables and Secrets
 #   * keep_vars = true stops `wrangler deploy` from wiping those dashboard variables.
 #
@@ -14,6 +14,11 @@ main = "src/index.js"
 compatibility_date = "2026-10-01"
 workers_dev = true
 keep_vars = true
+
+# Variables set from here. A deploy writes these to Cloudflare, so change them here, not in the dashboard
+# (a dashboard edit to one of these is replaced on the next deploy).
+[vars]
+MAX_REVISIONS = "1000" # versions kept per page (only the changed lines are stored); 0 turns history off
 
 # Static UI (HTML shell, JS, CSS) served straight from Cloudflare's edge.
 # html_handling = "none" so every page route ("/", "/charlie", ...) reaches the Worker,

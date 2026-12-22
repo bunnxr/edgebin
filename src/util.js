@@ -23,7 +23,7 @@ export function cfg(env) {
     // guests can paste images on the open main page; 0 turns that off
     guestUploadMB: num(env.GUEST_UPLOAD_MB, 12),
     maxPageKB: Math.min(1536, num(env.MAX_PAGE_KB, 1024)), // a room stores values up to 2 MB
-    maxRevisions: Math.floor(num(env.MAX_REVISIONS, 25)),
+    maxRevisions: Math.floor(num(env.MAX_REVISIONS, 1000)),
     // new pages are common (any logged-in user; nobody outside the login) unless DEFAULT_VISIBILITY says otherwise
     defaultVisibility: ['public', 'common', 'unlisted', 'private'].includes(env.DEFAULT_VISIBILITY)
       ? normVis(env.DEFAULT_VISIBILITY)

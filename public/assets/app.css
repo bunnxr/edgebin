@@ -1397,3 +1397,66 @@ body.kbd-on .blk { scroll-margin-bottom: 150px; } /* a highlighted task scrolls 
 html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after { transition: background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, fill 0.28s ease, stroke 0.28s ease !important; }
 /* long notes: the browser skips layout and painting for lines that are far off screen (set in js/note.js) */
 .note.long .blk { content-visibility: auto; contain-intrinsic-size: auto 2em; }
+
+/* ---------------------------------------------------------------- versions (js/history.js): the list, and one version shown in the page */
+:root { --d-add: 46, 160, 67; --d-del: 248, 81, 73; --d-band: 56, 139, 253; --d-line: 0.15; --d-num: 0.28; --d-word: 0.38; --d-add-t: #7fbf87; --d-del-t: #e08a86; }
+[data-theme='light'] { --d-add: 46, 150, 70; --d-del: 215, 58, 65; --d-line: 0.13; --d-num: 0.24; --d-word: 0.3; --d-add-t: #2f7440; --d-del-t: #ab343c; }
+.vlist { display: grid; margin: -8px -10px; }
+.vrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 16px; align-items: baseline; padding: 9px 10px; border-radius: 8px; color: var(--fg); }
+.vrow:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.vrow.kbd-sel { background: color-mix(in srgb, var(--fg) 9%, transparent); }
+.vrow.on .vsum { color: var(--accent); }
+.vsum { overflow-wrap: anywhere; line-height: 1.4; }
+.vby { font: 12px/1.6 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.vrow .vby { grid-column: 1 / -1; }
+.vby .cl { color: var(--accent); }
+.vstat { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--mono); white-space: nowrap; }
+.vstat b { font-weight: 600; }
+.vstat b.a { color: var(--d-add-t); }
+.vstat b.d { color: var(--d-del-t); }
+.vstat .sq { display: inline-flex; gap: 2px; margin-left: 2px; }
+.vstat i { width: 8px; height: 8px; border-radius: 1.5px; background: color-mix(in srgb, var(--fg) 16%, transparent); }
+.vstat i.a { background: rgb(var(--d-add)); }
+.vstat i.d { background: rgb(var(--d-del)); }
+
+.vhead { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 10px 0 12px; margin-bottom: 6px; background: var(--bg); }
+.vh-text { flex: 1 1 280px; min-width: 0; }
+.vh-sum { color: var(--fg-strong); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.vh-act { display: flex; gap: 8px; }
+.vh-act .btn { white-space: nowrap; }
+.vh-act .btn:disabled { opacity: 0.35; cursor: default; }
+
+.vdiff { background: var(--raise); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+.vdiff table { border-collapse: collapse; width: 100%; }
+.vdiff td { padding: 0; vertical-align: top; font: 500 14px/1.6 var(--code, var(--mono)); font-variant-ligatures: none; }
+.vdiff .n { width: 1%; min-width: 44px; padding: 0 10px; text-align: right; color: color-mix(in srgb, var(--faint) 75%, var(--bg)); user-select: none; -webkit-user-select: none; }
+.vdiff .n::before { content: attr(data-n); }
+.vdiff .s { width: 1%; padding: 0 6px 0 10px; user-select: none; -webkit-user-select: none; color: var(--muted); }
+.vdiff .s::before { content: attr(data-s); white-space: pre; }
+.vdiff .lc { padding-right: 16px; white-space: pre; tab-size: 4; }
+.vdiff.wrap .lc { white-space: pre-wrap; overflow-wrap: anywhere; }
+.vdiff .add td { background: rgba(var(--d-add), var(--d-line)); }
+.vdiff .del td { background: rgba(var(--d-del), var(--d-line)); }
+.vdiff .add .n { background: rgba(var(--d-add), var(--d-num)); color: var(--fg); }
+.vdiff .del .n { background: rgba(var(--d-del), var(--d-num)); color: var(--fg); }
+.vdiff .add .s { color: var(--d-add-t); }
+.vdiff .del .s { color: var(--d-del-t); }
+.version mark.w { color: inherit; border-radius: 3px; background: rgba(var(--d-add), var(--d-word)); }
+.version .del mark.w, .version .vdel mark.w { background: rgba(var(--d-del), var(--d-word)); }
+.vdiff .band { cursor: pointer; }
+.vdiff .band td { padding: 5px 10px; font-size: 12.5px; color: var(--muted); background: rgba(var(--d-band), 0.1); white-space: pre; }
+.vdiff .band td:first-child { padding: 0; background: rgba(var(--d-band), 0.24); }
+.vdiff .band button { display: block; width: 100%; padding: 5px 0; border: 0; background: none; color: var(--fg); cursor: pointer; }
+.vdiff .band:hover td { background: rgba(var(--d-band), 0.17); color: var(--fg); }
+.vdiff .band:hover td:first-child { background: rgba(var(--d-band), 0.4); }
+
+.vnote .vadd { --t: var(--d-add); }
+.vnote .vdel { --t: var(--d-del); }
+.vnote .vadd, .vnote .vdel { --tint: color-mix(in srgb, rgb(var(--t)) 16%, var(--bg)); border-radius: 3px; background: var(--tint); box-shadow: 6px 0 0 var(--tint), -6px 0 0 var(--tint); }
+@media (max-width: 640px) {
+  .vh-act { width: 100%; }
+  .vh-act .btn { flex: 1; padding-left: 6px; padding-right: 6px; }
+  .vdiff td { font-size: 13px; }
+  .vdiff .n { min-width: 30px; padding: 0 5px; font-size: 11.5px; line-height: 20.8px; }
+  .vdiff .s { padding: 0 4px 0 6px; }
+}

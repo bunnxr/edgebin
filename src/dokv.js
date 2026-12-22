@@ -19,9 +19,13 @@ export function doKV(storage) {
       await storage.delete(key);
     },
     async list({ prefix = '' } = {}) {
-      const all = await storage.list({ prefix });
+      // a few at a time: listing reads the values too, and a long history should not sit in memory at once
       const keys = [];
-      for (const [name, e] of all) if (!dead(e)) keys.push({ name, metadata: e.md ?? undefined });
+      for (let startAfter; ;) {
+        const part = await storage.list({ prefix, limit: 50, ...(startAfter ? { startAfter } : {}) });
+        for (const [name, e] of part) { startAfter = name; if (!dead(e)) keys.push({ name, metadata: e.md ?? undefined }); }
+        if (part.size < 50) break;
+      }
       return { keys, list_complete: true };
     },
   };

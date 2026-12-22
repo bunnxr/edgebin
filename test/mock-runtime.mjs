@@ -89,8 +89,8 @@ export class MockStorage {
   }
   async delete(k) { if (Array.isArray(k)) { let n = 0; for (const x of k) n += this.m.delete(x) ? 1 : 0; return n; } return this.m.delete(k); }
   async deleteAll() { this.m.clear(); }
-  async list({ prefix = '', limit = Infinity } = {}) {
-    return new Map([...this.m.keys()].filter((k) => k.startsWith(prefix)).sort().slice(0, limit).map((k) => [k, structuredClone(this.m.get(k))]));
+  async list({ prefix = '', limit = Infinity, startAfter = '' } = {}) {
+    return new Map([...this.m.keys()].filter((k) => k.startsWith(prefix) && k > startAfter).sort().slice(0, limit).map((k) => [k, structuredClone(this.m.get(k))]));
   }
   async getAlarm() { return this.alarm; }
   async setAlarm(t) { this.alarm = t; }

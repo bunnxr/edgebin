@@ -128,7 +128,7 @@ export class Room {
   }
 
   // Write the live document to the page (and the directory). Serialised so saves never race.
-  async flush({ checkpoint = false, author = '', forceDir = false } = {}) {
+  async flush({ checkpoint = false, author = '', forceDir = false, claude = false, summary = '' } = {}) {
     while (this.flushing) await this.flushing.catch(() => {});
     const d = this.doc;
     if (!d) return null;
@@ -149,9 +149,10 @@ export class Room {
         return null;
       }
       await this.imgInit(d.slug);
-      const r = await store.write(this.pages, d.slug, { content, lang: d.lang, ...(!d.exists && d.vis ? { visibility: d.vis } : {}) }, cfg(this.env), {
+      const r = await store.write(this.pages, d.slug, { content, lang: d.lang, summary, ...(!d.exists && d.vis ? { visibility: d.vis } : {}) }, cfg(this.env), {
         author: author || d.author,
-        coalesce: checkpoint ? 0 : REV_WINDOW,
+        coalesce: checkpoint || claude ? 0 : REV_WINDOW, // every change Claude makes is its own revision
+        claude,
       });
       d.meta = r.meta;
       d.exists = true;
@@ -368,8 +369,9 @@ export class Room {
 
   // A small block-level edit (src/edit.js) from the MCP server. Open tabs get the same per-block
   // changes a second editor would send, so nothing they are typing is replaced.
-  async edit(slug, { edit, author = '', visibility = '' }) {
+  async edit(slug, { edit, author = '', visibility = '', claude = false, summary = '' }) {
     const d = await this.load(slug);
+    while (this.flushing) await this.flushing.catch(() => {}); // a save under way must not pick this change up as its own
     if (!d.exists && visibility) d.vis = visibility; // a page this edit creates starts with this visibility
     if (d.kind !== 'note') throw fail(400, 'this page is code or plain text, not a note; replace it with write_note');
     const r = applyEdit(d.blocks, edit);
@@ -379,20 +381,20 @@ export class Room {
       d.blocks = r.blocks;
       for (const m of msgs) this.broadcast({ ...m, cid: 'api' });
       this.touch(author || 'api');
-      await this.flush({ author });
+      await this.flush({ author, claude, summary: summary || (claude ? r.summary : '') });
     }
     return { slug, summary: r.summary, changed: msgs.length, lines: d.blocks.length };
   }
 
   // A write through the HTTP API (curl, restore, settings). Everyone connected gets the result.
-  async write(slug, { input = {}, author = '', createOnly = false, link, linkRaw }) {
+  async write(slug, { input = {}, author = '', createOnly = false, link, linkRaw, claude = false }) {
     const d = await this.load(slug);
     await this.settle();
     // a to-do list holds tasks only, however the text arrives (curl, restore, an editor's save)
     if ((input.lang ?? d.lang) === 'todo') input = { ...input, content: serializeNote(toTodoBlocks(parseNote(typeof input.content === 'string' ? input.content : textOf(d)))) };
     const before = textOf(d);
     await this.imgInit(slug);
-    const r = await store.write(this.pages, slug, input, cfg(this.env), { createOnly, author, link, linkRaw });
+    const r = await store.write(this.pages, slug, input, cfg(this.env), { createOnly, author, link, linkRaw, claude });
     if (!r.unchanged) await this.imgDone(slug, r.meta, r.content);
     if (!r.unchanged) {
       if (r.content === before && r.meta.l === d.lang && d.exists) d.meta = r.meta;
