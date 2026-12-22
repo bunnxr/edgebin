@@ -1426,7 +1426,7 @@ html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *
 .vstat i.a { background: rgb(var(--d-add)); }
 .vstat i.d { background: rgb(var(--d-del)); }
 
-.vhead { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 10px 0 12px; margin-bottom: 6px; background: var(--bg); }
+.vhead { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 10px 10px 12px; margin: 0 -10px 6px; background: var(--bg); } /* 10px wider on both sides, like the coloured lines that scroll under it */
 .vh-text { flex: 1 1 280px; min-width: 0; }
 .vh-sum { color: var(--fg-strong); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .vh-act { display: flex; gap: 8px; }

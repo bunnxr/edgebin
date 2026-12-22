@@ -171,8 +171,8 @@ function codeDiff(oldText, newText, lang) {
     if (r.t === '-' && r.mate >= 0) { const w = wordMarks(A[r.a], B[r.mate]); if (w) { r.marks = w.del; added.set(r.mate, w.add); } }
     else if (r.t === '+') r.marks = added.get(r.b);
   }
-  const count = countDiff(steps);
-  if (!count[0] && !count[1]) return { count, el: h('div', { class: 'banner' }, 'the text did not change in this version (only the page type or the end of the file)') };
+  const count = countDiff(steps, A, B);
+  if (steps.every(([t]) => t === ' ')) return { count, el: h('div', { class: 'banner' }, 'the text did not change in this version (only the page type or the end of the file)') };
 
   let colA = null; // coloured lines, once highlight.js is there
   let colB = null;
@@ -256,12 +256,12 @@ function noteDiff(oldText, newText, lang) {
       if (t !== ' ') tint.set(b.id, t === '+' ? 'vadd' : 'vdel');
     }
   });
-  const count = countDiff(steps);
+  const blank = (b) => b.t === 'p' && !String(b.x || '').trim();
+  const count = countDiff(steps, A, B, blank);
   const ed = mountNote({ kind: 'note', lang, blocks }, false);
   const els = new Map([...ed.el.querySelectorAll('.blk')].map((el) => [el.dataset.id, el]));
   // colour the text, not the empty lines around it: those at the start or end of a change stay plain (a removed one is left out).
   // Between two changed lines they keep the colour, so the block stays whole; and if only empty lines changed, they are all there is to show
-  const blank = (b) => b.t === 'p' && !String(b.x || '').trim();
   if (blocks.some((b) => tint.has(b.id) && !blank(b))) {
     const plain = (b) => { if (tint.get(b.id) === 'vdel') els.get(b.id).style.display = 'none'; tint.delete(b.id); };
     for (let from = 0; from < blocks.length; from++) {

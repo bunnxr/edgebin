@@ -44,7 +44,8 @@ ok(JSON.stringify(diffList(['a', 'b', 'c'], ['a', 'x', 'c'])) === '[[" ",1],["-"
   ok(s[0][1] === 4 && s[1][0] === '+' && s[1][1] === 4, 'an added function is shown from its own first line', JSON.stringify(s));
   const big = Array.from({ length: 6000 }, (_, i) => 'line ' + i);
   const t0 = performance.now();
-  const c = countDiff(diffList(big, big.map((l, i) => (i % 2 ? l : l + '!'))));
+  const big2 = big.map((l, i) => (i % 2 ? l : l + '!'));
+  const c = countDiff(diffList(big, big2), big, big2);
   ok(c[0] === 3000 && c[1] === 3000 && performance.now() - t0 < 3000, '6000 lines with 3000 changed: right and quick', JSON.stringify(c) + ' ' + Math.round(performance.now() - t0) + ' ms');
 }
 
@@ -116,6 +117,19 @@ delete env.MAX_REVISIONS;
   env.ROOMS.objs.get('tmp').doc = null;
   await put('tmp', { content: 'fresh' });
   ok((await http('/api/history/tmp')).revisions.length === 1, 'a new page under an expired name starts clean');
+}
+
+{
+  await put('gaps', { content: 'one\n\ntwo\n' });
+  await put('gaps', { content: 'one\n\ntwo\n\n\n\nthree\n\n  \nfour\n' });
+  await put('gaps', { content: 'one\n\nfour\n' });
+  await put('gaps', { content: 'one\n\n\n\nfour\n' });
+  const n = async () => (await http('/api/history/gaps')).revisions.map((v) => `+${v.added} -${v.removed}`).join(', ');
+  ok((await n()).startsWith('+0 -0, +0 -2, +2 -0, '), 'empty lines are not counted', await n());
+  const md = store('gaps').get('r:gaps:2').md; // counted by an earlier edgebin, empty lines included
+  md.n = [7, 0];
+  delete md.q;
+  ok((await n()).startsWith('+0 -0, +0 -2, +2 -0, '), 'older versions are counted again without them', await n());
 }
 
 console.log('typing');

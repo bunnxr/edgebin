@@ -125,7 +125,19 @@ function tidy(steps, A, B) {
   return out;
 }
 
-export const countDiff = (steps) => steps.reduce((c, [t, n]) => { if (t === '+') c[0] += n; else if (t === '-') c[1] += n; return c; }, [0, 0]); // [added, removed]
+// [added, removed]: how many of b's lines are new and how many of a's are gone, not counting empty ones
+export function countDiff(steps, a, b, blank = (l) => !l.trim()) {
+  const c = [0, 0];
+  let i = 0;
+  let j = 0;
+  for (const [t, n] of steps) {
+    if (t === '+') for (let k = 0; k < n; k++) c[0] += blank(b[j + k]) ? 0 : 1;
+    if (t === '-') for (let k = 0; k < n; k++) c[1] += blank(a[i + k]) ? 0 : 1;
+    if (t !== '+') i += n;
+    if (t !== '-') j += n;
+  }
+  return c;
+}
 
 // ---- patches: only what is needed to get `to` back out of `from`
 // JSON list: 12 = copy 12 lines, -3 = skip 3 lines, ["…"] = these lines.

@@ -2,7 +2,7 @@
 // storage through a KV-shaped adapter (src/dokv.js). "env.KV" here is that adapter.
 //
 //   p:<slug>          -> current content     metadata: { t,l,v,r,c,u,s,x,b,a,w,p }
-//   r:<slug>:<rev>    -> older revision       metadata: { r,u,s,l,a,y,z,n,d }
+//   r:<slug>:<rev>    -> older revision       metadata: { r,u,s,l,a,y,z,q,d }
 //
 // Older revisions are kept as small patches (public/assets/diff.js): with d set, the value only says how to get this
 // revision's text back out of the next newer one. The newest older revision and every 50th are kept whole, so reading
@@ -70,8 +70,8 @@ export async function read(env, slug, rev, c) {
   const old = await env.KV.getWithMetadata(`${R}${slug}:${rev}`);
   const content = old.value === null ? null : old.metadata?.d ? await oldText(env, slug, rev) : old.value;
   if (content === null) return null;
-  const { y, z, n, ...page } = meta; // those are about the current revision only
-  const { d, ...own } = old.metadata || {};
+  const { y, z, ...page } = meta; // those are about the current revision only
+  const { d, n, q, ...own } = old.metadata || {};
   return { slug, content, meta: fixVis({ ...page, ...own, r: rev, latest: meta.r }), current: false };
 }
 
@@ -169,8 +169,8 @@ export async function write(env, slug, input, c, { createOnly = false, author = 
     const old = was > 1 ? await env.KV.getWithMetadata(key) : { value: null };
     if (old.value !== null && !old.metadata?.d) {
       const { patch, steps } = makePatch(cur.value, old.value);
-      const [removed, added] = countDiff(steps); // the patch runs backwards
-      md.n = [added, removed];
+      const [removed, added] = countDiff(steps, cur.value.split('\n'), old.value.split('\n')); // the patch runs backwards
+      md.q = [added, removed];
       if ((was - 1) % WHOLE && patch.length < old.value.length * 0.8 && applyPatch(cur.value, patch) === old.value) ops.push(env.KV.put(key, patch, { metadata: { ...old.metadata, d: 1 } }));
     }
     ops.push(env.KV.put(`${R}${slug}:${was}`, cur.value, { metadata: md }));
@@ -212,7 +212,7 @@ export const pageInfo = (slug, m = {}) => ({
   owner: m.v === 'private' ? m.o || m.a || '' : '',
 });
 
-const about = (m) => ({ ...(m?.y ? { summary: m.y } : {}), ...(m?.z ? { claude: true } : {}), ...(m?.n ? { added: m.n[0], removed: m.n[1] } : {}) });
+const about = (m) => ({ ...(m?.y ? { summary: m.y } : {}), ...(m?.z ? { claude: true } : {}), ...(m?.q ? { added: m.q[0], removed: m.q[1] } : {}) });
 
 export async function history(env, slug) {
   const cur = await env.KV.getWithMetadata(P + slug);
@@ -224,6 +224,7 @@ export async function history(env, slug) {
     size: k.metadata?.s || 0,
     author: k.metadata?.a || '',
     ...about(k.metadata),
+    n: k.metadata?.n, // counted with the empty lines (until 2026-12-23): counted again below, used only if that is too much work
   }));
   revs.push({ rev: m.r || 1, updated: m.u || 0, size: m.s || 0, author: m.a || '', ...about(m), current: true });
   revs.sort((a, b) => b.rev - a.rev);
@@ -237,8 +238,13 @@ export async function history(env, slug) {
     const older = await oldText(env, slug, v.rev - 1);
     if (text === null || older === null) { newer = older; continue; }
     budget -= text.length + older.length;
-    [v.added, v.removed] = countDiff(diffList(older.split('\n'), text.split('\n')));
+    const [a, b] = [older.split('\n'), text.split('\n')];
+    [v.added, v.removed] = countDiff(diffList(a, b), a, b);
     newer = older;
+  }
+  for (const v of revs) {
+    if (v.added === undefined && v.n) [v.added, v.removed] = v.n;
+    delete v.n;
   }
   return { slug, vis: m.v, revisions: revs };
 }
