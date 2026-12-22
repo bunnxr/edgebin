@@ -48,9 +48,15 @@ export const LIVE = (() => {
     st.status = st.had ? 'offline' : 'connecting';
     st.ready = false;
     updateStatus();
-    const sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/live/' + enc(slug));
+    const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/live/' + enc(slug);
+    const early = window.ebSocket; // opened by theme.js before the app loaded
+    window.ebSocket = null;
+    const sock = early?.url === url && early.readyState < 2 ? early : new WebSocket(url);
+    if (early && early !== sock) early.close();
     ws = sock;
-    sock.onopen = () => { if (ws === sock) sock.send(JSON.stringify({ t: 'hello', token: S.token || '', gid: guestId() })); };
+    const hello = () => { if (ws === sock) sock.send(JSON.stringify({ t: 'hello', token: S.token || '', gid: guestId() })); };
+    if (sock.readyState === 1) hello();
+    else sock.onopen = hello;
     sock.onmessage = (e) => {
       if (ws !== sock) return;
       lastSeen = Date.now();
@@ -323,7 +329,8 @@ export function changedSoon() {
   clearTimeout(cacheT);
   cacheT = setTimeout(() => {
     if (S.rev != null || !S.page?.meta) return;
-    PRIV.put(S.slug, { slug: S.slug, content: currentText(), meta: { ...S.page.meta, l: S.doc?.lang || S.page.meta.l }, current: true });
-    CACHE.put(S.slug, { slug: S.slug, content: currentText(), meta: { ...S.page.meta, l: S.doc?.lang || S.page.meta.l }, current: true });
+    const page = { slug: S.slug, content: currentText(), meta: { ...S.page.meta, l: S.doc?.lang || S.page.meta.l }, current: true };
+    PRIV.put(S.slug, page);
+    CACHE.put(S.slug, page);
   }, 1200);
 }

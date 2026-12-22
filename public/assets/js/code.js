@@ -2,7 +2,8 @@
 import { moveCaret } from './smoothcaret.js';
 import * as DOC from '../doc.js';
 import { $, S, h, toast } from './core.js';
-import { detectLang, hlName, langLabel, loadHljs, splitHtmlLines } from './lang.js';
+import { detectLang, langLabel } from './lang.js';
+import { codeLayer } from './codeview.js';
 import { insertText } from './caret.js';
 import { top } from './layout.js';
 import { LIVE, changedSoon, movePeers } from './live.js';
@@ -29,64 +30,75 @@ export function mountCode(doc, editable) {
   let raf = 0;
   let lines = -1;
   let lh = 21.6;
-  let padTop = 14;
+  let padTop = 2;
+  let padBottom = 14;
   const hist = codeHistory();
   let selBefore = 0;
 
-  // The coloured text is kept in blocks of up to 40 lines, and only blocks whose colours changed are redrawn.
-  let blocks = []; // { html, n, el }
-  function draw(L) {
-    const text = (from, n) => L.slice(from, from + n).join('\n') + '\n';
-    let a = 0; // unchanged blocks at the start, and the lines in them
-    let from = 0;
-    while (a < blocks.length && from + blocks[a].n <= L.length && text(from, blocks[a].n) === blocks[a].html) from += blocks[a++].n;
-    let z = blocks.length; // unchanged blocks at the end
-    let to = L.length;
-    while (z > a && to - blocks[z - 1].n >= from && text(to - blocks[z - 1].n, blocks[z - 1].n) === blocks[z - 1].html) to -= blocks[--z].n;
-    const fresh = [];
-    for (let i = from; i < to; i += 40) {
-      const n = Math.min(40, to - i);
-      const html = text(i, n);
-      fresh.push({ html, n, el: h('span', { class: 'cblk', html }) });
+  // line numbers, in blocks of 40 like the text, so a long file only lays out the ones near the screen
+  let exact = false; // lh was measured over a full block
+  function number(n) {
+    const last = Math.ceil(n / 40);
+    while (nums.childElementCount > last) nums.lastElementChild.remove();
+    for (let k = Math.max(0, nums.childElementCount - 1); k < last; k++) {
+      const has = Math.min(40, n - k * 40);
+      let g = nums.children[k];
+      if (g?._n === has) continue;
+      if (!g) nums.append((g = h('span', { class: 'gblk' })));
+      let s = '';
+      for (let i = 1; i <= has; i++) s += k * 40 + i + '\n';
+      g.textContent = s;
+      g._n = has;
+      if (exact) g.style.height = has * lh + 'px';
     }
-    const before = blocks[z]?.el || null;
-    for (const b of blocks.slice(a, z)) b.el.remove();
-    for (const b of fresh) code.insertBefore(b.el, before);
-    blocks.splice(a, z - a, ...fresh);
+    nums.style.minWidth = String(n).length + 'ch';
   }
-
+  const layer = codeLayer(code, box); // the coloured text (codeview.js)
+  let height = 0;
   function paint() {
     cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(() => {
-      const t = ta.value;
-      const L = hlName(lang);
-      let html = null;
-      if (L && window.hljs && t.length < 300000 && hljs.getLanguage(L)) {
-        try { html = hljs.highlight(t, { language: L, ignoreIllegals: true }).value; } catch {}
-      }
-      draw(splitHtmlLines(html ?? MD.esc(t)));
-      const n = t.split('\n').length;
-      if (n !== lines) {
-        lines = n;
-        let s = '';
-        for (let i = 1; i <= n; i++) s += i + '\n';
-        nums.textContent = s;
-        // the browser rounds line heights a little, which adds up over a long file: measure the real one
-        lh = nums.offsetHeight / n || lh;
-      }
-      // no box: the editor grows with its content and the page scrolls, like a note
-      const keep = window.scrollY;
-      inner.style.height = '0px';
-      inner.style.height = Math.max(ta.scrollHeight, 3 * lh) + 'px';
-      window.scrollTo(window.scrollX, keep);
-      if (S.wrap) hl.style.paddingRight = parseFloat(getComputedStyle(ta).paddingRight) + ta.offsetWidth - ta.clientWidth + 'px';
-      sync();
-    });
+    raf = requestAnimationFrame(paintNow);
   }
+  function paintNow() {
+    const L = ta.value.split('\n');
+    layer.set(L, lang);
+    if (L.length !== lines) {
+      const n = L.length;
+      number(n);
+      lines = n;
+    }
+    // the browser rounds line heights a little (to 1/64 px), which adds up over a long file: measure the real one.
+    // On a line of its own: a block of the text or the numbers is 0 high while it is far from the screen
+    if (!exact && !S.wrap) {
+      const probe = h('span', { class: 'probe' }, '0\n'.repeat(40));
+      gutter.append(probe);
+      const real = probe.getBoundingClientRect().height / 40;
+      probe.remove();
+      if (real) {
+        lh = real;
+        exact = true;
+        for (const b of nums.children) b.style.height = b._n * lh + 'px';
+      }
+    }
+    layer.lineHeight(exact && !S.wrap ? lh : 0);
+    // no box: the editor grows with its content and the page scrolls, like a note
+    if (S.wrap) {
+      // only the textarea shrinks for the measuring: the page keeps its height, so it neither jumps nor loses its scrollbar
+      ta.style.height = '0px';
+      const px = Math.max(ta.scrollHeight, 3 * lh);
+      ta.style.height = '';
+      if (px !== height) inner.style.height = (height = px) + 'px';
+      hl.style.paddingRight = parseFloat(getComputedStyle(ta).paddingRight) + ta.offsetWidth - ta.clientWidth + 'px';
+    } else {
+      const px = Math.ceil(Math.max(3, lines) * lh + padTop + padBottom);
+      if (px !== height) inner.style.height = (height = px) + 'px';
+    }
+    sync();
+  }
+  let shift = 0;
   function sync() {
-    hl.scrollTop = ta.scrollTop;
-    hl.scrollLeft = ta.scrollLeft;
-    gutter.scrollTop = ta.scrollTop;
+    // moved, not scrolled: far-away lines are not laid out, so the layer does not know its full width
+    if (ta.scrollLeft !== shift) { shift = ta.scrollLeft; code.style.transform = shift ? `translateX(${-shift}px)` : ''; }
     placeMarks();
     lightLine();
     moveCaret(); // text may have shifted under the caret (remote edits, re-highlight)
@@ -104,12 +116,19 @@ export function mountCode(doc, editable) {
   document.addEventListener('selectionchange', lightLine);
   ta.addEventListener('focus', lightLine);
   ta.addEventListener('blur', lightLine);
-  if (hlName(lang) && !window.hljs) loadHljs().then(paint);
   ta.addEventListener('scroll', sync);
-  requestAnimationFrame(() => {
-    lh = parseFloat(getComputedStyle(ta).lineHeight) || lh;
-    padTop = parseFloat(getComputedStyle(ta).paddingTop) || padTop;
-    paint();
+  // another width can mean another font size (phones), and wrapped lines break elsewhere; they do too when the code font arrives
+  let width = 0;
+  const widths = new ResizeObserver(() => { const w = inner.clientWidth; if (width && w !== width) { exact = false; paint(); } width = w; });
+  widths.observe(inner);
+  const fontCame = () => { if (S.wrap) paint(); };
+  document.fonts?.addEventListener('loadingdone', fontCame);
+  raf = requestAnimationFrame(() => {
+    const cs = getComputedStyle(ta);
+    lh = parseFloat(cs.lineHeight) || lh;
+    padTop = parseFloat(cs.paddingTop) || padTop;
+    padBottom = parseFloat(cs.paddingBottom) || padBottom;
+    paintNow();
   });
 
   let curT = 0;
@@ -117,7 +136,7 @@ export function mountCode(doc, editable) {
     clearTimeout(curT);
     curT = setTimeout(() => { if (document.activeElement === ta) LIVE.cursor({ p: ta.selectionStart, e: ta.selectionEnd }); }, 60);
   };
-  if (editable) {
+  function arm() {
     ta.addEventListener('beforeinput', (e) => {
       if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); undoRedo(e.inputType === 'historyRedo'); return; }
       selBefore = ta.selectionStart;
@@ -178,6 +197,14 @@ export function mountCode(doc, editable) {
       }
     });
   }
+  if (editable) arm();
+  // The live version of the page has arrived and says the same as what is shown: go on with this editor instead of drawing it all again.
+  function adopt(next, edit) {
+    if (next.kind !== 'code' || next.lang !== lang || next.text !== ta.value || (editable && !edit)) return false;
+    doc = next;
+    if (edit && !editable) { editable = self.editable = true; ta.readOnly = false; box.classList.remove('ro'); arm(); }
+    return true;
+  }
   // ctrl+z / ctrl+shift+z / ctrl+y (js/undo.js): only your own edits are undone
   function undoRedo(isRedo) {
     const before = ta.value;
@@ -230,7 +257,7 @@ export function mountCode(doc, editable) {
   }
 
   function placeMarks() {
-    marks.replaceChildren();
+    if (marks.firstChild) marks.replaceChildren();
     if (S.wrap) return;
     for (const p of LIVE.st.peers) {
       if (p.cid === LIVE.st.me?.cid || p.cur?.p == null) continue;
@@ -254,8 +281,8 @@ export function mountCode(doc, editable) {
     paint();
   }
 
-  return {
-    kind: 'code', el: root, editable, remoteOp, gotoLines,
+  const self = {
+    kind: 'code', el: root, editable, slug: S.slug, adopt, remoteOp, gotoLines,
     undo: () => undoRedo(false), redo: () => undoRedo(true),
     showPeers: placeMarks,
     // for place.js: the lines, which one is at the top of the window and how far it is cut off, and where a line is on the page
@@ -269,6 +296,7 @@ export function mountCode(doc, editable) {
     lineY: (i) => inner.getBoundingClientRect().top + window.scrollY + padTop + i * lh,
     // the right height straight away, before the first paint measures it, so the page can be scrolled at once
     fit: () => {
+      if (height) return; // already measured
       const cs = getComputedStyle(ta);
       lh = parseFloat(cs.lineHeight) || lh;
       padTop = parseFloat(cs.paddingTop) || padTop;
@@ -278,7 +306,8 @@ export function mountCode(doc, editable) {
     restoreSel: (x) => { if (!x || !editable) return; ta.focus({ preventScroll: true }); ta.setSelectionRange(Math.min(x.s, ta.value.length), Math.min(x.e, ta.value.length)); sync(); },
     focus: () => ta.focus(),
     insertText: (t) => insertText(ta, t),
-    setWrap: (on) => { box.classList.toggle('wrap', on); ta.setAttribute('wrap', on ? 'soft' : 'off'); hl.style.paddingRight = ''; paint(); },
-    destroy: () => { cancelAnimationFrame(raf); document.removeEventListener('selectionchange', lightLine); },
+    setWrap: (on) => { box.classList.toggle('wrap', on); ta.setAttribute('wrap', on ? 'soft' : 'off'); hl.style.paddingRight = ''; lines = -1; height = 0; paint(); },
+    destroy: () => { cancelAnimationFrame(raf); layer.destroy(); widths.disconnect(); document.fonts?.removeEventListener('loadingdone', fontCame); document.removeEventListener('selectionchange', lightLine); },
   };
+  return self;
 }

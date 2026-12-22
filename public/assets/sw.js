@@ -1,5 +1,5 @@
 // The service worker: makes the installed app open instantly and work without a connection.
-//   /assets/*?v=…  cached the first time they are fetched (their URLs carry the deploy id, so a cached copy is never stale)
+//   /assets/*?v=…  cached the first time they are fetched (their URLs carry a hash of the content, so a cached copy is never stale)
 //                  (a file without ?v=, such as an icon, is never kept here: it always comes from the network)
 //   pages       shown from the cache at once and refreshed in the background; with no network, the last copy is used.
 //               Live editing is not affected: the page's own socket reconnects and replays offline edits.

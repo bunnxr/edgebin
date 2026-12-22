@@ -1,5 +1,7 @@
 // Shared helpers: config, responses, auth, slugs.
 
+import { HL_URL } from './assets.js';
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -28,11 +30,7 @@ export function cfg(env) {
     defaultVisibility: ['public', 'common', 'unlisted', 'private'].includes(env.DEFAULT_VISIBILITY)
       ? normVis(env.DEFAULT_VISIBILITY)
       : 'common',
-    // "off" disables syntax highlighting; or point to a self-hosted copy, e.g. /assets/vendor/highlight.min.js
-    hljsUrl:
-      env.HLJS_URL === 'off'
-        ? ''
-        : env.HLJS_URL || 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js',
+    hljsUrl: env.HLJS_URL === 'off' ? '' : HL_URL, // "off" disables syntax highlighting
   };
 }
 
@@ -91,14 +89,6 @@ async function digest(s) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 }
 
-// Constant-time comparison (hash both sides so length doesn't leak either).
-async function safeEqual(a, b) {
-  const [x, y] = await Promise.all([digest(a), digest(b)]);
-  let d = 0;
-  for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
-  return d === 0;
-}
-
 const cleanName = (n) => String(n || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
 
 // Tokens are forgiving about how they were pasted: surrounding spaces and quotes are ignored.
@@ -138,12 +128,23 @@ export function userNames(env) {
   return { users: [...new Set(ok)], tooShort: short };
 }
 
-// Token -> user name, or null. Every token is compared, so timing doesn't reveal which matched.
+// Token -> user name, or null. Every token is compared, so timing doesn't reveal which matched. The hashes of the known
+// tokens are worked out once (secrets only change with a new deployment, which starts afresh; the key covers tests).
+let known = { key: '', list: [] };
 export async function userForToken(env, token) {
   token = cleanTok(token);
   if (!token) return null;
+  const all = users(env);
+  const key = JSON.stringify(all);
+  if (known.key !== key) known = { key, list: await Promise.all(all.map(async ([name, t]) => [name, await digest(t)])) };
+  const { list } = known;
+  const x = await digest(token);
   let found = null;
-  for (const [name, t] of users(env)) if ((await safeEqual(token, t)) && !found) found = name;
+  for (const [name, y] of list) {
+    let d = 0;
+    for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
+    if (d === 0 && !found) found = name;
+  }
   return found;
 }
 

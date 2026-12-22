@@ -137,7 +137,6 @@ export class Room {
         this.chk ||= (await this.ctx.storage.get('chk')) || {};
         if (trackChecked(d.blocks, this.chk, Date.now())) await this.ctx.storage.put('chk', this.chk);
       }
-      await this.ctx.storage.put('doc', d);
       if (!d.dirty && !checkpoint) {
         if (forceDir && this.dirStale && d.meta) await this.pushDir(d.slug, d.meta, textOf(d), true);
         return null;
@@ -146,19 +145,21 @@ export class Room {
       const content = textOf(d);
       if (!d.exists && !content.trim()) {
         if (d.gen === gen) d.dirty = false;
+        await this.ctx.storage.put('doc', d);
         return null;
       }
       await this.imgInit(d.slug);
+      // the live document is stored once, after the page (it then carries the new revision); if the page is refused, it is still kept
       const r = await store.write(this.pages, d.slug, { content, lang: d.lang, summary, ...(!d.exists && d.vis ? { visibility: d.vis } : {}) }, cfg(this.env), {
         author: author || d.author,
         coalesce: checkpoint || claude ? 0 : REV_WINDOW, // every change Claude makes is its own revision
         claude,
-      });
+      }).catch(async (e) => { await this.ctx.storage.put('doc', d); throw e; });
       d.meta = r.meta;
       d.exists = true;
       if (d.gen === gen) d.dirty = false;
+      await this.ctx.storage.put('doc', d); // straight after the page: a restart in between must never find an older document
       await this.imgDone(d.slug, r.meta, content);
-      await this.ctx.storage.put('doc', d);
       this.broadcast({ t: 'saved', meta: r.meta, checkpoint, unchanged: !!r.unchanged });
       await this.pushDir(d.slug, r.meta, content, checkpoint || forceDir);
       if (this.dirStale) await this.armAlarm(this.lastDir + DIR_MS);

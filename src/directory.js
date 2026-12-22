@@ -26,16 +26,24 @@ export class Directory {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
+    this.index = null; // slug -> page info, read from storage once and kept in step (this object is the only writer)
+  }
+
+  async pages() {
+    if (this.index) return this.index;
+    const all = new Map();
+    for (const [k, info] of await this.ctx.storage.list({ prefix: 'i:' })) all.set(k.slice(2), info);
+    return (this.index ||= all); // another request may have filled it meanwhile, and changed it since
   }
 
   // Pages the caller may see: public ones for guests; for a user also common ones and their own
   // private pages (never anyone else's).
   async infos(as) {
     const out = [];
-    for (const [k, info] of await this.ctx.storage.list({ prefix: 'i:' })) {
+    for (const [slug, info] of await this.pages()) {
       if (!alive(info)) continue;
       if (as ? !canAccess(info, as, this.env) : info.vis !== 'public') continue;
-      out.push({ ...info, vis: normVis(info.vis), slug: k.slice(2) });
+      out.push({ ...info, vis: normVis(info.vis), slug });
     }
     out.sort((a, b) => (a.slug === 'index' ? -1 : b.slug === 'index' ? 1 : b.updated - a.updated));
     return out;
@@ -47,7 +55,7 @@ export class Directory {
     const used = new Set();
     if (!want.size) return used;
     const slugs = [];
-    for (const [k, info] of await this.ctx.storage.list({ prefix: 'i:' })) if (alive(info)) slugs.push(k.slice(2));
+    for (const [slug, info] of await this.pages()) if (alive(info)) slugs.push(slug);
     for (let i = 0; i < slugs.length && used.size < want.size; i += 100) {
       for (const text of (await this.texts(slugs.slice(i, i + 100))).values()) {
         for (const f of imageFiles(text)) if (want.has(f)) used.add(f);
@@ -108,20 +116,24 @@ export class Directory {
         if (!slug || !info) return Response.json({ error: 'need slug and info' }, { status: 400 });
         const puts = { ['i:' + slug]: info };
         if (typeof content === 'string') puts['c:' + slug] = content;
+        await this.pages();
+        this.index.set(slug, info);
         await st.put(puts);
         return Response.json({ ok: true });
       }
       case 'remove':
+        await this.pages();
+        this.index.delete(body.slug);
         await st.delete(['i:' + body.slug, 'c:' + body.slug]);
         return Response.json({ ok: true });
       case 'has': {
-        const info = await st.get('i:' + body.slug);
+        const info = (await this.pages()).get(body.slug);
         return Response.json({ exists: !!info && alive(info) });
       }
       case 'list':
         return Response.json({ pages: await this.infos(body.as) });
       case 'count':
-        return Response.json({ count: (await st.list({ prefix: 'i:', limit: 1 })).size });
+        return Response.json({ count: Math.min(1, (await this.pages()).size) });
       case 'refs': {
         // pages whose text mentions a name (to fix their links after a rename)
         const q = String(body.q || '').toLowerCase();
@@ -175,7 +187,7 @@ export class Directory {
         // only an empty folder goes: no page under it (whoever may see it) and no folder inside it
         const path = String(body.path || '');
         const under = path + '/';
-        for (const [k, info] of await st.list({ prefix: 'i:' + under })) if (alive(info)) return Response.json({ error: 'not empty' }, { status: 409 });
+        for (const [slug, info] of await this.pages()) if (slug.startsWith(under) && alive(info)) return Response.json({ error: 'not empty' }, { status: 409 });
         if ((await st.list({ prefix: 'f:' + under, limit: 1 })).size) return Response.json({ error: 'not empty' }, { status: 409 });
         const had = !!(await st.get('f:' + path));
         await st.delete('f:' + path);

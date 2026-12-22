@@ -142,9 +142,9 @@ a round trip to that location. Their own typing is always instant.
 
 1. **Your browser**: every page you've opened is kept in local storage, so going back to it
    renders instantly; the room then sends the live version. Private pages are never cached.
-2. **Static UI**: an import map gives every module URL the deploy id (`?v=…`), and
-   `public/_headers` marks `/assets/*` immutable, so browsers keep the code for a year and a deploy
-   still loads fresh files.
+2. **Static UI**: the app is packed into three files whose URLs carry a hash of their content
+   (`?v=…`), and `public/_headers` marks `/assets/*` immutable. Browsers keep them for a year, and a
+   deploy only makes them download the files that changed.
 3. **Browser revalidation**: pages and raw views send ETags, so a reload of an unchanged page is an
    empty `304`.
 4. **Immutable URLs**: old revisions (`/page@3`, `/raw/page@3`) and images (`/i/…`) are cached for
@@ -232,7 +232,7 @@ Dashboard → **Workers & Pages** → **edgebin** → **Settings** → **Variabl
 | `MAX_UPLOAD_MB` | Text | Image size limit (default `25`) |
 | `MAX_PAGE_KB` | Text | Page size limit (default `1024`, max `1536`) |
 | `MAX_REVISIONS` | Text | Revisions kept per page (default `1000`, `0` disables history). Old ones are stored as just the changed lines. Set in `wrangler.toml` under `[vars]`: change it there, a deploy overwrites the dashboard value |
-| `HLJS_URL` | Text | Syntax highlighter URL. `off` disables it; see Hardening |
+| `HLJS_URL` | Text | `off` turns code colours off. Anything else is ignored: the highlighter is part of the app |
 | `ADMIN_TOKEN` | Secret | Optional, older setup: still logs in, as `root` (or `ADMIN_NAME`) |
 
 Click **Deploy** after adding them. Variables apply to new requests within seconds.
@@ -354,8 +354,6 @@ If you outgrow this, the $5/month Workers Paid plan removes the daily caps.
 
 ## Hardening (optional)
 
-- **Self-host the highlighter**: `npm run vendor:hljs`, commit `public/assets/vendor/`, and set
-  `HLJS_URL=/assets/vendor/highlight.min.js`. Then the page loads no third-party scripts.
 - **Rate-limit the API**: Security → WAF → Rate limiting rule on `/api/*` (for example 60
   requests/min per IP).
 - The token lives in your browser's localStorage. Run `logout` on shared machines.
@@ -368,11 +366,18 @@ If you outgrow this, the $5/month Workers Paid plan removes the daily caps.
 ## Local development
 
 ```bash
+npm install                         # wrangler, plus esbuild and highlight.js for the build
 cp .dev.vars.example .dev.vars      # local-only user tokens, git-ignored
 npx wrangler dev                    # http://localhost:8787 with local R2 + Durable Objects
 npm test                            # OT fuzz + note round-trips, then API tests on a mock runtime
 npm run test:live                   # real WebSocket tests against a running `wrangler dev`
+npm run perf                        # how fast pages open and typing feels, on a pretend slow phone
 ```
+
+`wrangler dev` and `wrangler deploy` first run `build.mjs`, which packs the browser code into
+`public/assets/dist/`. That folder and `src/built.js` are made by the build: don't edit or commit
+them. If Cloudflare builds from the repository, it must install the dev dependencies (it does by
+default).
 
 ## Where things are (one file per job)
 
@@ -382,7 +387,7 @@ To change something, open only the file for that job.
 
 ```
 index.js        entry point + routing: which URL goes where
-pages.js        serving a page: the HTML app (title, boot data, CSP, import map) and /raw text
+pages.js        serving a page: the HTML app (title, boot data, CSP, preloads) and /raw text
 api.js          the JSON API (/api/*): pages, history, move/copy, grep, upload, export, migrate
 cli.js          curl shortcuts (POST / and PUT /<page>), request-body parsing, random ids
 room.js         a page's room: stores the page + revisions, saves, read/write/delete/move actions
@@ -394,7 +399,8 @@ rooms.js        helpers to call rooms and the directory
 migrate.js      one-time move of old pages off Workers KV
 settings.js     site-wide caret/font settings: allowed values
 images.js       image uploads on R2 (checks the real file type) + edge-cached serving
-assets.js       list of browser modules (add new ones here) + the import map
+assets.js       the links to the packed browser files
+built.js        their content hashes (made by build.mjs)
 util.js         settings from env vars, user tokens (constant-time), slugs, responses
 ```
 
@@ -418,11 +424,14 @@ assets/js/undo.js        undo / redo history for notes and code (only your own e
 assets/js/tables.js      resizable table columns, widths saved in this browser
 assets/js/html-paste.js  rich paste: copied HTML (web pages, Docs, Notion) -> note blocks
 assets/js/pagewidth.js   page width: drag the page edges, `width` command
-assets/js/code.js     the code editor: highlighting while typing, line numbers, peer markers
+assets/js/code.js     the code editor: typing, line numbers, peer markers
+assets/js/codeview.js the coloured text behind the code editor, fast for very long scripts
+assets/js/hl-entry.js highlight.js with our languages, for the page and the background worker
+assets/dist/          the packed files browsers really load (made by build.mjs)
 assets/js/caret.js    caret/selection helpers, note text <-> markdown, bold/italic/underline/strike
 assets/js/place.js    continue where you left off: scroll and last edit of each page, kept on this device
 assets/js/hl-extra.js richer code colours: colours what highlight.js leaves plain (shell commands, flags, variables; calls, operators, brackets)
-assets/js/lang.js     languages: highlight.js loading, the language list, language detection
+assets/js/lang.js     languages: highlight.js loading, colouring in the background, the language list, language detection
 assets/js/popups.js   preview pop-up, page settings, right-click menu, startEdit
 assets/js/images.js   uploading images (into notes, as links in code, or to the clipboard)
 assets/js/status.js   the status bar contents
@@ -452,5 +461,5 @@ assets/js/prefs.js    caret / font / theme settings (THEMES list), this browser 
 assets/fonts/         self-hosted site fonts + fonts.css
 ```
 
-**Other:** `bin/ebin` (CLI helper), `test/` (OT fuzz, mock runtime + smoke tests, live WebSocket
-tests), `wrangler.toml` (bindings by name only; no ids or secrets).
+**Other:** `build.mjs` (packs the browser code), `bin/ebin` (CLI helper), `test/` (OT fuzz, mock
+runtime + smoke tests, live WebSocket tests, `perf.mjs` for speed), `wrangler.toml` (bindings by name only; no ids or secrets).

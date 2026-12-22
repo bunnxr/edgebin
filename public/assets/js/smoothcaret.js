@@ -1,6 +1,7 @@
 // The animated caret for the editors (note text, code, the terminal input). Browsers can't animate
 import { top } from './layout.js';
 import { $, h } from './core.js';
+import { charAt } from './codeview.js';
 // their own caret, so we hide it there and draw one that glides between positions and blinks,
 // like VS Code's smooth caret. Styles: smooth | block | underline | line | native (browser's own).
 
@@ -96,16 +97,7 @@ function codeRect(ta) {
   if (!code) return null;
   const pos = ta.selectionDirection === 'backward' ? ta.selectionStart : ta.selectionEnd;
   const v = ta.value;
-  const at = (i) => {
-    const w = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
-    let n;
-    let left = i;
-    while ((n = w.nextNode())) {
-      if (left < n.length) return [n, left];
-      left -= n.length;
-    }
-    return null;
-  };
+  const at = (i) => charAt(code, v, i);
   const lh = parseFloat(getComputedStyle(ta).lineHeight) || 21;
   const cw = charWidth(ta);
   // after the last character of a line: right edge of that character

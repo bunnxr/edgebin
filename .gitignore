@@ -1,6 +1,8 @@
 node_modules/
 .wrangler/
 .dev.vars
+public/assets/dist/
+src/built.js
 .DS_Store
 
 # agent notes (working files, not part of the repo)

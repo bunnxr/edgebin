@@ -1,7 +1,7 @@
 // Rendering a page: render(), the page head (language picker, presence chips, actions), read-only markdown/code views, #L line links, startEdit().
 import * as DOC from '../doc.js';
 import { $, S, ago, boot, copy, fmtDate, fmtSize, h, isMd, rawUrl, toast, urlFor } from './core.js';
-import { LANG_OPTS, detectLang, hlName, langLabel, loadHljs, splitHtmlLines } from './lang.js';
+import { LANG_OPTS, colourLines, detectLang, hlName, langLabel, loadHljs } from './lang.js';
 import { status, top, updateBrand, view } from './layout.js';
 import { LIVE, canEdit, currentText } from './live.js';
 import { go, loadPage } from './nav.js';
@@ -17,6 +17,13 @@ export let ED = null; // the mounted editor / viewer
 export let headEl = null;
 
 export function render() {
+  if (S.doc && S.rev == null && !S.burned && !S.burnGate && !S.needAuth && !S.notFound && ED?.adopt && ED.slug === S.slug && ED.el.isConnected && ED.adopt(S.doc, canEdit())) {
+    updateBrand();
+    updateHead();
+    drawn();
+    ED.showPeers?.();
+    return updateStatus();
+  }
   ED?.destroy?.();
   ED = null;
   closeCtx();
@@ -232,16 +239,7 @@ export function renderCode(src, lang) {
     history.replaceState(null, '', location.pathname + hash);
     applyHash(false);
   });
-  const L = hlName(lang);
-  if (L && src.length < 500000) {
-    loadHljs().then((hl) => {
-      if (!hl || !hl.getLanguage(L)) return;
-      let html;
-      try { html = hl.highlight(lines.join('\n'), { language: L, ignoreIllegals: true }).value; } catch { return; }
-      const out = splitHtmlLines(html);
-      cells.forEach((td, i) => { td.innerHTML = out[i] ?? ''; });
-    });
-  }
+  colourLines(lines.join('\n'), lang).then((out) => { if (out) cells.forEach((td, i) => { td.innerHTML = out[i] ?? ''; }); });
   return el;
 }
 

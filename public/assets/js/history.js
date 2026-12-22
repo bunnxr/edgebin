@@ -5,7 +5,7 @@
 import * as DOC from '../doc.js';
 import { countDiff, diffList } from '../diff.js';
 import { S, ago, api, enc, fmtDate, h, toast, urlFor } from './core.js';
-import { hlName, loadHljs, splitHtmlLines } from './lang.js';
+import { colourLines } from './lang.js';
 import { go } from './nav.js';
 import { mountNote } from './note.js';
 import { PAL } from './palette.js';
@@ -224,16 +224,12 @@ function codeDiff(oldText, newText, lang) {
     body.append(band(k, to));
     k = to;
   }
-  const L = hlName(lang);
-  if (L && newText.length < 500000) {
-    loadHljs().then((hl) => {
-      if (!hl?.getLanguage(L)) return;
-      const colour = (lines) => { try { return splitHtmlLines(hl.highlight(lines.join('\n'), { language: L, ignoreIllegals: true }).value); } catch { return null; } };
-      colA = count[1] ? colour(A) : [];
-      colB = colour(B);
-      drawn.forEach(paint);
-    });
-  }
+  Promise.all([count[1] ? colourLines(A.join('\n'), lang) : null, colourLines(B.join('\n'), lang)]).then(([a, b]) => {
+    if (!a && !b) return;
+    colA = a;
+    colB = b;
+    drawn.forEach(paint);
+  });
   return { count, el: h('div', { class: 'vdiff' + (S.wrap ? ' wrap' : '') }, h('table', null, body)) };
 }
 

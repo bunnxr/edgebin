@@ -1,24 +1,49 @@
 // Languages: highlight.js loading, the language list, and language detection (signatures first, then highlight.js).
 import { $, S, h, svg } from './core.js';
 import { go } from './nav.js';
-import { addRichColours } from './hl-extra.js';
+import { splitHtmlLines } from './hl-extra.js';
 
-export let hljsP = null;
+let hljsP = null;
 export function loadHljs() {
   if (window.hljs) return Promise.resolve(window.hljs);
   if (!S.hljsUrl) return Promise.resolve(null);
   return (hljsP ||= new Promise((res) => {
-    const add = (src) => {
-      const s = h('script', { src, crossorigin: 'anonymous' });
-      s.async = false; // both download at once but run in this order
-      document.head.append(s);
-      return s;
-    };
-    add(S.hljsUrl).onerror = () => res(null);
-    // PowerShell is not in highlight.js's main file; it sits in languages/ next to it
-    const ps = add(S.hljsUrl.replace(/[^/]*$/, 'languages/powershell.min.js'));
-    ps.onload = ps.onerror = () => { if (window.hljs) addRichColours(window.hljs); res(window.hljs || null); };
+    const s = h('script', { src: S.hljsUrl });
+    s.onload = () => res(window.hljs || null);
+    s.onerror = () => { hljsP = null; res(null); };
+    document.head.append(s);
   }));
+}
+
+// A whole file as coloured HTML, one string per line (null = no colours for it). Done in a background worker, so the page
+// stays free however long the file is. The last few answers are kept: a page is drawn twice when it opens.
+const MAX_COLOUR = 1_600_000;
+const done = []; // { text, lang, lines }, newest first
+const jobs = new Map();
+let worker = null;
+let jobId = 0;
+function startWorker() {
+  try {
+    worker = new Worker(S.hljsUrl);
+    worker.onmessage = ({ data }) => { const j = jobs.get(data.id); jobs.delete(data.id); j?.(data.lines); };
+    worker.onerror = () => { worker = false; for (const j of jobs.values()) j(null); jobs.clear(); };
+  } catch { worker = false; }
+}
+export const colouredAlready = (text, lang) => done.find((d) => d.lang === lang && d.text === text)?.lines || null;
+export async function colourLines(text, lang) {
+  const L = hlName(lang);
+  if (!L || !S.hljsUrl || text.length > MAX_COLOUR) return null;
+  const had = colouredAlready(text, lang);
+  if (had) return had;
+  if (worker === null) startWorker();
+  let lines = null;
+  if (worker) lines = await new Promise((res) => { jobs.set(++jobId, res); worker.postMessage({ id: jobId, text, lang: L }); });
+  else if (text.length < 300_000) { // no workers here: on the page itself
+    const hl = await loadHljs();
+    try { if (hl?.getLanguage(L)) lines = splitHtmlLines(hl.highlight(text, { language: L, ignoreIllegals: true }).value); } catch {}
+  }
+  if (lines) { done.unshift({ text, lang, lines }); done.length = Math.min(done.length, 3); }
+  return lines;
 }
 export const HL_ALIAS = { md: 'markdown', sh: 'bash', zsh: 'bash', py: 'python', js: 'javascript', ts: 'typescript', rs: 'rust', rb: 'ruby', yml: 'yaml', ps1: 'powershell', kt: 'kotlin', toml: 'ini', conf: 'nginx', 'c++': 'cpp', 'c#': 'csharp', cs: 'csharp', svg: 'xml', note: 'markdown' };
 export const FROM_HL = { python: 'py', javascript: 'js', typescript: 'ts', bash: 'sh', shell: 'sh', csharp: 'cs', plaintext: 'text', 'php-template': 'php', 'python-repl': 'py' };
@@ -134,20 +159,4 @@ export function signatureLang(t) {
   if (best === 'js' && (SIGS.ts.some(([re]) => re.test(sample)))) best = 'ts';
   if (best === 'c' && /\bstd::|#include\s*<(iostream|vector|string)>/.test(sample)) best = 'cpp';
   return bestScore >= 5 && bestScore - second >= 2 ? best : null;
-}
-
-export function splitHtmlLines(html) {
-  const out = [];
-  const stack = [];
-  let cur = '';
-  const re = /(<span[^>]*>)|(<\/span>)|(\n)|([^<\n]+)/g;
-  let m;
-  while ((m = re.exec(html))) {
-    if (m[1]) { stack.push(m[1]); cur += m[1]; }
-    else if (m[2]) { stack.pop(); cur += m[2]; }
-    else if (m[3]) { out.push(cur + '</span>'.repeat(stack.length)); cur = stack.join(''); }
-    else cur += m[4];
-  }
-  out.push(cur);
-  return out;
 }

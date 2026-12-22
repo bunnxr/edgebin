@@ -239,13 +239,8 @@ r = await call('/');
 ok(r.text.includes('<title>charlie</title>') && r.text.includes('"live":true'), 'main page is titled with the site name');
 r = await call('/team');
 ok(r.text.includes('<title>team · charlie</title>'), 'other pages are titled with their own name');
-ok(/"\/assets\/js\/core\.js":"\/assets\/js\/core\.js\?v=[\w-]+"/.test(r.text) && /script-src[^;]*'sha256-/.test(r.headers.get('content-security-policy')), 'modules are versioned through an import map allowed by CSP');
-{
-  const { readdirSync } = await import('node:fs');
-  const { MODULES } = await import('../src/assets.js');
-  const missing = readdirSync(join(root, 'public/assets/js')).filter((f) => f.endsWith('.js') && !MODULES.includes('js/' + f));
-  ok(!missing.length, 'every browser module is listed in src/assets.js', missing.join(', '));
-}
+ok(/src="\/assets\/dist\/app\.js\?v=\w{12}"/.test(r.text) && /href="\/assets\/dist\/app\.css\?v=\w{12}"/.test(r.text) && /script-src 'self';/.test(r.headers.get('content-security-policy')), 'the packed app is linked by its hash, and only our own scripts may run');
+ok(/theme\.js[^>]*data-live="team"/.test(r.text) && !/data-early/.test(r.text), 'the live connection gets a head start');
 r = await call('/api/pages/team', { method: 'PUT', auth: true, body: { content: '- [x] one', baseRev: 1 } });
 ok(r.json.meta.r === 2, 'API write through the room makes a revision', r.text);
 r = await call('/api/history/team');

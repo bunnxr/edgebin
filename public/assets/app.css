@@ -516,7 +516,12 @@ input[type='checkbox']:checked {
 }
 .cedin pre.chl { overflow: hidden; pointer-events: none; color: var(--fg-strong); }
 .cedin pre.chl code { font: inherit; }
+.cedin pre.chl code { display: block; }
 .cedin .cblk { display: block; }
+/* a long script: blocks far from the screen are not laid out. max-content, or a long line would be cut at the block's edge */
+.ced.big:not(.wrap) .cblk { content-visibility: auto; width: max-content; min-width: 100%; }
+.ced.big:not(.wrap) .gblk { content-visibility: auto; }
+.gutter .probe { position: absolute; visibility: hidden; }
 .cedin textarea {
   resize: none;
   outline: none;

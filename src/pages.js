@@ -1,9 +1,10 @@
 // Serving pages: the HTML app (with the page baked in so first paint needs no extra request) and
 // raw text for /raw/<page> and curl. Pages come from their room (src/room.js).
 
+import { isNoteLang } from '../public/assets/doc.js';
 import { cfg, text, escHtml, userOf, parseRef, EXT } from './util.js';
 import { roomCall } from './rooms.js';
-import { moduleTags } from './assets.js';
+import { appTags, HL_URL } from './assets.js';
 
 const BOOTED = String(Date.now());
 
@@ -99,24 +100,26 @@ export async function html(env, url, c, state, status, { page: p, request, priva
   const boot = { site: c.siteName, hljs: c.hljsUrl, maxUploadMB: c.maxUploadMB, guestUploadMB: c.guestUploadMB, defaultVis: c.defaultVisibility, live: true, ...state };
   const bootJson = JSON.stringify(boot).replace(/</g, '\\u003c').split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029');
 
+  // what the browser may start on before the app has loaded (public/assets/theme.js)
+  const ref = state.slug ? escHtml(state.slug.split('/').map(encodeURIComponent).join('/')) : '';
+  const early = !ref || state.burnGate || p?.meta.b ? '' : (state.needAuth ? ` data-early="${ref}${state.rev != null ? '@' + state.rev : ''}"` : '') + (state.rev == null ? ` data-live="${ref}"` : '');
+  // a script that is in this HTML: its colours and code font are needed right away
+  const preload = p && c.hljsUrl && !isNoteLang(p.meta.l) ? `\n<link rel="preload" href="${HL_URL}" as="script">\n<link rel="preload" href="/assets/fonts/source-code-pro-var.woff2" as="font" type="font/woff2" crossorigin>` : '';
+
   // asset URLs carry the deploy id, so /assets/* can be cached forever (see public/_headers)
   const body = shell
     .split('__MANIFEST__').join(`/manifest.webmanifest?p=${state.slug === 'index' ? '' : encodeURIComponent(state.slug)}&v=${ver}`)
     .split('__V__').join(ver)
-    .split('<!--MODULES-->').join(moduleTags(ver))
+    .split('<!--EARLY-->').join(early)
+    .split('<!--APP-->').join(appTags() + preload)
     .split('__TITLE__').join(escHtml(title))
     .split('__DESC__').join(escHtml(desc))
     .split('__ROBOTS__').join(p && p.meta.v === 'public' ? 'index,follow' : 'noindex,nofollow')
     .split('<!--BOOT-->').join(`<script id="boot" type="application/json">${bootJson}</script>`);
 
-  let scriptSrc = "'self'";
-  if (c.hljsUrl && /^https:\/\//.test(c.hljsUrl)) scriptSrc += ' ' + new URL(c.hljsUrl).origin;
-  // the import map is an inline script: allow exactly that one by its hash
-  const map = body.match(/<script type="importmap">([\s\S]*?)<\/script>/);
-  if (map) scriptSrc += ` 'sha256-${await sha256b64(map[1])}'`;
   const headers = {
     'content-type': 'text/html; charset=utf-8',
-    'content-security-policy': `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' ${url.origin.replace(/^http/, 'ws')}; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'`,
+    'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' ${url.origin.replace(/^http/, 'ws')}; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'`,
     'x-frame-options': 'SAMEORIGIN',
     'cache-control': priv || !cacheable ? 'no-store' : cacheControl(p, false),
   };
@@ -124,13 +127,4 @@ export async function html(env, url, c, state, status, { page: p, request, priva
   if (!p || p.meta.v !== 'public') headers['x-robots-tag'] = 'noindex';
   if (p?.meta.b) headers['x-eb-nocache'] = '1'; // the service worker (public/assets/sw.js) must not keep a burn-after-read page
   return new Response(body, { status, headers });
-}
-
-const hashes = new Map();
-async function sha256b64(s) {
-  if (hashes.has(s)) return hashes.get(s);
-  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
-  const b = btoa(String.fromCharCode(...d));
-  hashes.set(s, b);
-  return b;
 }

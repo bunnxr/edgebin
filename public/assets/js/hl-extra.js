@@ -5,7 +5,7 @@ const CODE = new Set(['javascript', 'typescript', 'python', 'go', 'rust', 'c', '
 const modeOf = (l) => (l === 'bash' || l === 'shell' ? 'sh' : l === 'powershell' ? 'ps' : CODE.has(l) ? 'code' : null);
 // highlight.js groups that only wrap other code: the plain text inside them counts as plain too
 const OPEN = /^(hljs-(function|class|params|subst)|language-\S+)$/;
-const MAX = 150000; // characters; bigger files keep the basic colours
+const MAX = 1_600_000; // characters (whole files are coloured in a background worker)
 
 const T = (cls, s) => `<span class="${cls}">${s}</span>`;
 const OP = 'hljs-operator';
@@ -162,4 +162,21 @@ export function enrich(html, lang) {
 
 export function addRichColours(hljs) {
   hljs.addPlugin({ 'after:highlight': (r) => { try { r.value = enrich(r.value, r.language); } catch {} } });
+}
+
+// highlight.js output cut into lines, each one valid HTML by itself
+export function splitHtmlLines(html) {
+  const out = [];
+  const stack = [];
+  let cur = '';
+  const re = /(<span[^>]*>)|(<\/span>)|(\n)|([^<\n]+)/g;
+  let m;
+  while ((m = re.exec(html))) {
+    if (m[1]) { stack.push(m[1]); cur += m[1]; }
+    else if (m[2]) { stack.pop(); cur += m[2]; }
+    else if (m[3]) { out.push(cur + '</span>'.repeat(stack.length)); cur = stack.join(''); }
+    else cur += m[4];
+  }
+  out.push(cur);
+  return out;
 }

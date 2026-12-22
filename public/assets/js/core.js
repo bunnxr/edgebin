@@ -147,7 +147,10 @@ export async function api(path, { method = 'GET', json, body, headers = {} } = {
     hd['content-type'] = 'application/json';
     body = JSON.stringify(json);
   }
-  const r = await fetch('/api/' + path, { method, headers: hd, body });
+  // this page's text may already be on its way (theme.js asked for it before the app loaded); good for one use
+  const early = window.ebEarly?.path === path && method === 'GET' ? window.ebEarly.res : null;
+  if (early) window.ebEarly = null;
+  const r = (early && (await early.catch(() => null))) || (await fetch('/api/' + path, { method, headers: hd, body }));
   const ct = r.headers.get('content-type') || '';
   const data = ct.includes('json') ? await r.json().catch(() => null) : await r.text();
   if (!r.ok) {
