@@ -141,7 +141,8 @@ main { width: 100%; max-width: var(--page-w, 800px); margin: 0 auto; padding: 8p
 }
 .crumbs { color: var(--fg); }
 .crumbs a { color: var(--fg); text-decoration: none; }
-.crumbs a:hover { color: var(--accent); }
+.crumbs button { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.crumbs a:hover, .crumbs button:hover { color: var(--accent); }
 .crumbs .tilde { color: var(--green); }
 .crumbs .sep { color: var(--faint); margin: 0 1px; }
 .meta { display: flex; gap: 12px; flex-wrap: wrap; }

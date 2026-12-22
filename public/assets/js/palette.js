@@ -103,6 +103,25 @@ export const PAL = (() => {
     await Promise.all([getPages(!S.pages), getFolders(true)]);
     refresh();
   }
+  // the tree with one folder unfolded, selected and in view (a folder clicked in the path line)
+  async function locate(path) {
+    unfoldTo(path);
+    openFolders().add(path);
+    const show = () => {
+      const at = items.findIndex((x) => x.tree === 'folder' && x.path === path);
+      if (at < 0) return;
+      sel = at;
+      mark();
+      const row = list.children[at];
+      list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - row.offsetHeight * 2; // what is in it shows below it
+    };
+    const loaded = open('pages');
+    if (matchMedia('(pointer: coarse)').matches) input.blur(); // no keyboard over the tree
+    show();
+    const was = sel;
+    await loaded;
+    if (isOpen() && tab === 'pages' && !input.value && sel === was) show(); // the fresh list may have moved it
+  }
   function close() {
     if (!root || root.hidden) return;
     root.hidden = true;
@@ -296,7 +315,7 @@ export const PAL = (() => {
       setTab(ids[(cur + (e.shiftKey ? ids.length - 1 : 1)) % ids.length]);
     }
   }
-  return { open, close, isOpen, refresh, choose };
+  return { open, locate, close, isOpen, refresh, choose };
 })();
 
 // rel: a name you typed, so it goes where new pages go (newPath in folders.js); otherwise it is a full page name

@@ -12,6 +12,7 @@ import { updateStatus } from './status.js';
 import { TERM } from './terminal.js';
 import { drawn } from './place.js';
 import { versionView } from './history.js';
+import { PAL } from './palette.js';
 
 export let ED = null; // the mounted editor / viewer
 export let headEl = null;
@@ -108,12 +109,13 @@ export function notFoundEl() {
     h('div', { style: 'margin-top:14px' }, h('span', { class: 'prompt' }, '$ '), h('span', { class: 'cursor' })));
 }
 
+// ~/folder/page: a folder opens the palette's tree at that folder, the page's own name reloads the page
 export function crumbs(slug) {
   const segs = slug.split('/');
   const out = [h('span', { class: 'tilde' }, '~')];
   segs.forEach((seg, i) => {
     const path = segs.slice(0, i + 1).join('/');
-    out.push(h('span', { class: 'sep' }, '/'), h('a', { href: urlFor(path), onclick: (e) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); go(path); } }, seg));
+    out.push(h('span', { class: 'sep' }, '/'), i < segs.length - 1 ? h('button', { title: `show what is in ~/${path}/`, onclick: () => PAL.locate(path) }, seg) : h('a', { href: urlFor(path), onclick: (e) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); go(path); } }, seg));
   });
   return h('div', { class: 'crumbs' }, out);
 }
