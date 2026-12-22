@@ -48,6 +48,7 @@ export async function api(request, env, ctx, url, route) {
     const { slug, rev } = parseRef(route.slice(6));
     if (!slug) return err(400, 'invalid page name');
     if (m === 'GET') {
+      if (rev != null && !authed) return err(401, 'older versions need a login'); // the same answer whether the page exists or not
       // guests reading a burn-after-read page destroy it (owners never do)
       const { page: p } = await roomCall(env, slug, 'read', { rev, guest: !authed, as: user });
       if (!p || (p.meta.v !== 'public' && !authed)) return err(404, `no such page: ${slug}`); // outside the login only public pages exist
@@ -92,8 +93,9 @@ export async function api(request, env, ctx, url, route) {
   if (route.startsWith('history/') && m === 'GET') {
     const slug = normSlug(route.slice(8));
     if (!slug) return err(400, 'invalid page name');
+    if (!authed) return err(401, 'older versions need a login');
     const { history: h } = await roomCall(env, slug, 'history', { as: user });
-    if (!h || (h.vis !== 'public' && !authed)) return err(404, `no such page: ${slug}`);
+    if (!h) return err(404, `no such page: ${slug}`);
     return json(h);
   }
 

@@ -19,7 +19,7 @@ export const userBtn = dockBtn('user', 'Account', '', () => { TERM.open(); TERM.
 // the task history button: only on to-do pages (updateBrand shows and hides it)
 const tasksBtn = dockBtn('tasks', 'Task history', '', () => openTasks());
 tasksBtn.style.display = 'none';
-// every version of the page and what each changed: on any saved page (on the main page only once you are logged in)
+// every version of the page and what each changed: on any saved page, once you are logged in
 const historyBtn = dockBtn('history', 'Versions', '', () => openHistory());
 historyBtn.style.display = 'none';
 // the settings of the page that is open (visibility, expiry, title…): only where there is a saved page you may change
@@ -57,7 +57,7 @@ export function updateBrand() {
   brand.textContent = home ? S.site : pageName() + (S.rev != null ? '@' + S.rev : '');
   brand.title = home ? 'home' : `~/${S.slug} · ${S.site}`;
   tasksBtn.style.display = isTodoPage() && S.rev == null ? '' : 'none';
-  historyBtn.style.display = S.page?.meta && !S.page.meta.b && !S.burned && (S.token || S.slug !== 'index') ? '' : 'none';
+  historyBtn.style.display = S.token && S.page?.meta && !S.page.meta.b && !S.burned ? '' : 'none';
   settingsBtn.style.display = S.token && S.page?.current && S.slug !== 'index' && S.rev == null ? '' : 'none';
   document.title = home ? S.site : `${pageName()} · ${S.site}`;
 }

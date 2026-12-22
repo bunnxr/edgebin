@@ -140,7 +140,7 @@ ok(g.status === 401 || g.status === 403, 'a guest cannot edit it', String(g.stat
 g = await guest('/api/pages/script', 'PUT', JSON.stringify({ content: 'x', km: 'raw', link: 'evil', linkRaw: true }));
 ok(g.status === 401, 'nor through the API', String(g.status));
 g = await guest('/raw/script@1');
-ok(g.status === 404, 'old revisions stay private');
+ok(g.status === 401, 'old revisions stay private');
 ok((await meta('script')).km === 'raw', 'the page remembers the raw mode');
 r = await put('script', { title: 'run script' });
 ok((await meta('script')).km === 'raw' && store.has('run'), 'other settings keep it');

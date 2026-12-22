@@ -15,6 +15,8 @@ export async function page(request, env, url, ref, mode) {
 
   const user = await userOf(request, env);
   const authed = !!user;
+  // older versions need a login, also of public pages (the app shows the login screen, or loads it with the saved token)
+  if (rev != null && !authed) return mode === 'raw' ? text('older versions need a login\n', 401) : html(env, url, c, { slug, rev, needAuth: true }, 200, { private: true });
   // Burn-after-read in the browser: the HTML never carries the content. The app asks the reader to
   // confirm, then fetches via the API (owners send their token, so they never burn it). This also
   // stops chat link-preview bots from destroying the paste. Raw/curl reads burn it for guests.
@@ -57,8 +59,7 @@ export async function page(request, env, url, ref, mode) {
 
 function cacheControl(p, burned) {
   if (burned || p.meta.b) return 'no-store';
-  if (p.meta.v !== 'public') return 'private, no-store'; // only public pages may be kept by shared caches
-  if (!p.current) return 'public, max-age=31536000, immutable'; // old revisions never change
+  if (p.meta.v !== 'public' || !p.current) return 'private, no-store'; // only public pages may be kept by shared caches, and never their older versions
   return 'public, max-age=0, must-revalidate'; // revalidate with ETag -> cheap 304s
 }
 

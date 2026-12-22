@@ -324,7 +324,9 @@ export class Room {
         const cur = await this.readPage(slug);
         // a page whose custom link serves the raw file is public to read as raw text (never to edit)
         const rawPublic = url.pathname === '/read' && body.rawPublic && cur?.meta.km === 'raw' && cur?.meta.k && !cur.meta.b;
-        if (cur && !rawPublic && !canAccess(cur.meta, body.as || '', this.env)) {
+        // older versions are only for people who are logged in, also when the page itself is public
+        const oldGuest = !body.as && (url.pathname === '/history' || (url.pathname === '/read' && body.rev != null));
+        if (cur && (oldGuest || (!rawPublic && !canAccess(cur.meta, body.as || '', this.env)))) {
           switch (url.pathname) {
             case '/read': return json({ page: null, denied: true });
             case '/history': return json({ history: null });

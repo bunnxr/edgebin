@@ -82,6 +82,7 @@ export async function loadPage({ reveal = false } = {}) {
   try {
     // burn-after-read pages are only fetched when the reader asks (or when you're the owner)
     if (S.burnGate && !reveal && !S.token) return;
+    if (rev != null && !S.token) { S.needAuth = true; S.page = null; return; } // older versions need a login
     const d = await api('pages/' + enc(slug) + (rev != null ? '@' + rev : ''));
     if (S.slug !== slug || S.rev !== rev) return;
     if (S.doc && d.current) {

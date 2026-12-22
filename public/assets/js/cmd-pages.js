@@ -1,5 +1,5 @@
 // Terminal commands for pages (folders are in cmd-folders.js): help, open, cat, new, edit, save, rm, mv, cp, history, restore, diff, grep, raw, preview, detect.
-import { $, CACHE, S, ago, api, copy, enc, fmtSize, getPages, h, infoFrom, normSlug, parseRef, rawUrl, todoPage, touchPages } from './core.js';
+import { $, CACHE, S, ago, api, copy, enc, fmtSize, getPages, h, infoFrom, normSlug, parseRef, rawUrl, toast, todoPage, touchPages } from './core.js';
 import { detectLang, langLabel } from './lang.js';
 import { LIVE, canEdit, currentText } from './live.js';
 import { ED } from './render.js';
@@ -136,7 +136,7 @@ cmd('rename', {
 cmd('mv', { usage: '[from] <to>', desc: 'move or rename a page (keeps history); the way to put one outside your folder: mv bunny/x /x', auth: true, prints: true, run: (a, io) => moveOrCopy('move', a, io) });
 cmd('cp', { usage: '[from] <to>', desc: 'duplicate a page', auth: true, prints: true, run: (a, io) => moveOrCopy('copy', a, io) });
 cmd('history log', {
-  usage: '[page]', desc: 'list the versions of a page (also the clock button at the top)', pal: true, prints: true,
+  usage: '[page]', desc: 'list the versions of a page (also the branch button at the top)', auth: true, pal: true, prints: true,
   async run(args, io) {
     const r = resolve(args[0]);
     const d = await api('history/' + enc(r.slug));
@@ -168,7 +168,7 @@ cmd('restore', {
   },
 });
 cmd('diff', {
-  usage: '<rev> [rev2]', desc: 'diff a revision against latest (or rev2)', prints: true,
+  usage: '<rev> [rev2]', desc: 'diff a revision against latest (or rev2)', auth: true, prints: true,
   async run(args, io) {
     const a = Number(args[0]);
     if (!a) return io.err('usage: diff <rev> [rev2]');
@@ -213,7 +213,16 @@ cmd('copy', {
     io.ok(`copied ~/${refStr(r)} (${text.length} character${text.length === 1 ? '' : 's'})`);
   },
 });
-cmd('raw', { usage: '[page]', desc: 'open raw text in a new tab', pal: true, run: (args) => { const r = resolve(args[0]); window.open(rawUrl(r.slug, r.rev), '_blank'); } });
+cmd('raw', { usage: '[page]', desc: 'open raw text in a new tab', pal: true, run: async (args) => {
+  const r = resolve(args[0]);
+  if (r.rev == null) return window.open(rawUrl(r.slug), '_blank');
+  // an older version needs the login, which a plain link does not carry: show its text from here
+  const w = window.open('', '_blank');
+  try {
+    const { content } = await api(`pages/${enc(r.slug)}@${r.rev}`);
+    if (w) w.location = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
+  } catch (e) { w?.close(); toast(e.message, 'err'); }
+} });
 cmd('preview', { desc: 'open the rendered preview of a code page', pal: true, key: 'alt+p', run: () => openPreview() });
 cmd('detect', {
   desc: 'detect the language of this page and switch to it', pal: true, prints: true,

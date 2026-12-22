@@ -40,11 +40,19 @@ r = await call('/api/pages/hello', { method: 'PUT', auth: true, body: { content:
 ok(r.status === 409, 'stale baseRev -> 409 conflict', r.text);
 r = await call('/api/pages/hello', { method: 'PUT', auth: true, body: { content: 'v2' } });
 ok(r.json.unchanged === true, 'no-op save does not write');
-r = await call('/api/pages/hello@1');
+for (const p of ['/api/pages/hello@1', '/api/history/hello', '/raw/hello@1', '/api/pages/nope@1', '/api/history/nope', '/raw/nope@1', '/raw/hello@2']) {
+  r = await call(p);
+  ok(r.status === 401 && !/v1|v2/.test(r.text), `a guest gets no older versions: ${p}`, r.status + ' ' + r.text);
+}
+r = await call('/hello@1');
+ok(r.text.includes('"needAuth":true') && !r.text.includes('v1') && r.headers.get('cache-control') === 'no-store', 'the page of an older version asks a guest to log in');
+r = await call('/hello@1', { ua: 'curl/8' });
+ok(r.status === 401 && !r.text.includes('v1'), 'and so does curl');
+r = await call('/api/pages/hello@1', { auth: true });
 ok(r.json.content === 'v1' && r.json.current === false, 'read old revision', r.text);
-r = await call('/raw/hello@1', { ua: 'curl/8' });
-ok(r.headers.get('cache-control').includes('immutable'), 'old revision raw is immutable-cached');
-r = await call('/api/history/hello');
+r = await call('/raw/hello@1', { ua: 'curl/8', auth: true });
+ok(r.text === 'v1' && r.headers.get('cache-control') === 'private, no-store', 'raw too, and no cache keeps it');
+r = await call('/api/history/hello', { auth: true });
 ok(r.json.revisions.length === 2 && r.json.revisions[0].current, 'history lists 2 revisions', r.text);
 r = await call('/hello', { ua: 'curl/8.5' });
 ok(r.text === 'v2' && r.headers.get('content-type').startsWith('text/plain'), 'curl gets raw text');
@@ -101,7 +109,7 @@ ok(r.status === 200 && r.text.includes('"needAuth":true') && !r.text.includes('l
 r = await call('/api/pages/team-note');
 ok(r.status === 404, 'the API says it does not exist');
 r = await call('/api/history/team-note');
-ok(r.status === 404, 'and so does its history');
+ok(r.status === 401, 'and its history needs a login');
 r = await call('/api/pages');
 ok(!r.json.pages.some((p) => p.slug === 'team-note'), 'it is not in the guest list');
 r = await call('/raw/team-note', { auth: true, ua: 'curl/8' });
@@ -140,7 +148,7 @@ ok(r.status === 400, 'bad duration -> 400');
 console.log('move / copy / grep / delete');
 r = await call('/api/move', { method: 'POST', auth: true, body: { from: 'hello', to: 'greetings' } });
 ok(r.status === 200, 'move', r.text);
-r = await call('/api/history/greetings');
+r = await call('/api/history/greetings', { auth: true });
 ok(r.json?.revisions.length === 2, 'move keeps history');
 r = await call('/api/pages/hello');
 ok(r.status === 404, 'old name gone after move');
@@ -243,7 +251,7 @@ ok(/src="\/assets\/dist\/app\.js\?v=\w{12}"/.test(r.text) && /href="\/assets\/di
 ok(/theme\.js[^>]*data-live="team"/.test(r.text) && !/data-early/.test(r.text), 'the live connection gets a head start');
 r = await call('/api/pages/team', { method: 'PUT', auth: true, body: { content: '- [x] one', baseRev: 1 } });
 ok(r.json.meta.r === 2, 'API write through the room makes a revision', r.text);
-r = await call('/api/history/team');
+r = await call('/api/history/team', { auth: true });
 ok(r.json.revisions.length === 2 && r.json.revisions[1].author === 'sanji', 'history shows authors', r.text);
 {
   // a room's autosave coalesces into the current revision

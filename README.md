@@ -147,8 +147,8 @@ a round trip to that location. Their own typing is always instant.
    deploy only makes them download the files that changed.
 3. **Browser revalidation**: pages and raw views send ETags, so a reload of an unchanged page is an
    empty `304`.
-4. **Immutable URLs**: old revisions (`/page@3`, `/raw/page@3`) and images (`/i/…`) are cached for
-   a year.
+4. **Immutable URLs**: images (`/i/…`) are cached for a year. Older versions (`/page@3`) need a
+   login and are never cached.
 5. **Edge Cache API** for images. This layer **needs a custom domain**; on `*.workers.dev` the
    Cache API does nothing (everything still works, just with fewer cache hits).
 
@@ -322,7 +322,7 @@ ebin -g notes/todo             # print a page
 | `PUT /api/pages/<page>` | Write a page. Body `{content, lang, visibility, expires, burn, title, baseRev, createOnly}` |
 | `POST /api/pages` | Create a random-id page |
 | `DELETE /api/pages/<page>` | Delete a page |
-| `GET /api/history/<page>` | List revisions |
+| `GET /api/history/<page>` | List revisions (needs a login, like `/page@3` and `/raw/page@3`) |
 | `POST /api/move`, `POST /api/copy` | Body `{from, to}` |
 | `GET /api/grep?q=` | Full-text search |
 | `POST /api/upload?name=` | Upload an image (raw body) |

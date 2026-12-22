@@ -1,5 +1,6 @@
 // Terminal commands for everything else: url, dl, curl, upload, images, set, stat, login, logout, whoami, who, theme, wrap, export, clear, date, echo, exit.
 import { $, LS, PRIV, S, ago, api, canUpload, copy, enc, fmtDate, fmtSize, getPages, h, normSlug, rawUrl, toast, urlFor } from './core.js';
+import { EXT } from '../doc.js';
 import { langLabel } from './lang.js';
 import { filePick, view } from './layout.js';
 import { LIVE, canEdit, currentText, onSaved } from './live.js';
@@ -44,7 +45,18 @@ cmd('url share yank', {
     }, { secret: false });
   },
 });
-cmd('dl download', { usage: '[-n] [page]', desc: 'download the page as a .md file (-n: with its own extension, like .py)', pal: true, run: (args) => { const r = resolve(args.find((a) => a !== '-n')); location.href = rawUrl(r.slug, r.rev) + (args.includes('-n') ? '?dl=native' : '?dl'); } });
+// an older version needs the login, which a plain link does not carry
+async function downloadOld(r, native) {
+  try {
+    const { content, meta } = await api(`pages/${enc(r.slug)}@${r.rev}`);
+    const base = r.slug.split('/').pop();
+    const ext = native ? EXT[meta.l] || 'txt' : 'md';
+    const a = h('a', { href: URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' })), download: ext === 'Dockerfile' ? ext : `${base}.${ext}` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  } catch (e) { toast(e.message, 'err'); }
+}
+cmd('dl download', { usage: '[-n] [page]', desc: 'download the page as a .md file (-n: with its own extension, like .py)', pal: true, run: (args) => { const r = resolve(args.find((a) => a !== '-n')); if (r.rev != null) return downloadOld(r, args.includes('-n')); location.href = rawUrl(r.slug, r.rev) + (args.includes('-n') ? '?dl=native' : '?dl'); } });
 cmd('curl', {
   desc: 'show curl / CLI usage for this site', pal: true, prints: true,
   run(_, io) {
@@ -193,7 +205,7 @@ cmd('logout', {
     logoutLocal();
     for (const k of Object.keys(localStorage)) if (k.startsWith('eb.doc:')) localStorage.removeItem(k);
     io.ok('logged out');
-    if (S.page?.meta?.v !== 'public') { S.page = null; S.doc = null; S.needAuth = true; render(); }
+    if (S.page?.meta?.v !== 'public' || S.rev != null) { S.page = null; S.doc = null; S.needAuth = true; render(); }
     LIVE.reconnect();
   },
 });

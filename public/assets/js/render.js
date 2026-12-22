@@ -47,7 +47,7 @@ export function render() {
   }
   if (S.needAuth) {
     view.append(h('div', { class: 'empty' },
-      h('div', { class: 'big' }, `~/${S.slug} is private.`),
+      h('div', { class: 'big' }, S.rev != null ? 'older versions need a login.' : `~/${S.slug} is private.`),
       h('div', null, 'open the terminal and run ', h('span', { class: 'prompt' }, 'login'), ' to view it.'),
       h('p', null, h('button', { class: 'btn', onclick: () => { TERM.open(); TERM.run('login'); } }, 'login'))));
     return updateStatus();
