@@ -259,6 +259,21 @@ function noteDiff(oldText, newText, lang) {
   const count = countDiff(steps);
   const ed = mountNote({ kind: 'note', lang, blocks }, false);
   const els = new Map([...ed.el.querySelectorAll('.blk')].map((el) => [el.dataset.id, el]));
+  // colour the text, not the empty lines around it: those at the start or end of a change stay plain (a removed one is left out).
+  // Between two changed lines they keep the colour, so the block stays whole; and if only empty lines changed, they are all there is to show
+  const blank = (b) => b.t === 'p' && !String(b.x || '').trim();
+  if (blocks.some((b) => tint.has(b.id) && !blank(b))) {
+    const plain = (b) => { if (tint.get(b.id) === 'vdel') els.get(b.id).style.display = 'none'; tint.delete(b.id); };
+    for (let from = 0; from < blocks.length; from++) {
+      if (!tint.has(blocks[from].id)) continue;
+      let to = from;
+      while (to + 1 < blocks.length && tint.has(blocks[to + 1].id)) to++;
+      const next = to;
+      while (from <= to && blank(blocks[from])) plain(blocks[from++]);
+      while (to > from && blank(blocks[to])) plain(blocks[to--]);
+      from = next;
+    }
+  }
   for (const [id, cls] of tint) els.get(id)?.classList.add(cls);
   const txt = (b) => els.get(b.at)?.querySelector(':scope > .txt');
   for (const [a, b] of pairs) {
