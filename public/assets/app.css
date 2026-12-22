@@ -754,19 +754,19 @@ input[type='checkbox']:checked {
 /* ---------------------------------------------------------------- code colours (highlight.js tokens)
    One palette for every kind of code: dark and light each have their own, tuned for the page background. */
 :root, [data-theme='dark'], [data-theme='oled'] {
-  --c-fg: #dcdfe7; --c-comment: #7d8394; --c-punct: #8f95a5; --c-op: #9ba5b7; --c-kw: #b3a6d3;
-  --c-str: #a5bd9b; --c-num: #cbab8e; --c-fn: #92afd7; --c-type: #c5ba98; --c-prop: #94b5b4;
-  --c-tag: #c9959b; --c-var: #ccd3e1; --c-builtin: #92afd7; --c-meta: #b3aa90; --c-regex: #afb99a;
-  --c-esc: #8aa58c; --c-add: #a5bd9b; --c-del: #c9959b; --c-const: #cbab8e; --c-b0: #8f95a5;
-  --c-b1: #8f95a5; --c-b2: #8f95a5;
+  --c-fg: #e6e9f0; --c-comment: #858c9e; --c-punct: #9aa1b2; --c-op: #a9b4c9; --c-kw: #b9a5ea;
+  --c-str: #a6cf94; --c-num: #e0b184; --c-fn: #86b4f0; --c-type: #dcc88c; --c-prop: #86c5c3;
+  --c-tag: #dc8f8c; --c-var: #d6deef; --c-builtin: #86b4f0; --c-meta: #c2b58c; --c-regex: #b9cc90;
+  --c-esc: #86b58a; --c-add: #a6cf94; --c-del: #dc8f8c; --c-const: #e0b184; --c-b0: #9aa1b2;
+  --c-b1: #9aa1b2; --c-b2: #9aa1b2;
 }
 [data-theme='light'] {
   /* ink on paper */
-  --c-fg: #2f323b; --c-comment: #767a86; --c-punct: #6c717f; --c-op: #5c6578; --c-kw: #65528f;
-  --c-str: #47694a; --c-num: #875a36; --c-fn: #385d92; --c-type: #6f6235; --c-prop: #3b6969;
-  --c-tag: #97464f; --c-var: #3f4658; --c-builtin: #385d92; --c-meta: #6d6547; --c-regex: #5a6a3f;
-  --c-esc: #66836a; --c-add: #47694a; --c-del: #97464f; --c-const: #875a36; --c-b0: #6c717f;
-  --c-b1: #6c717f; --c-b2: #6c717f;
+  --c-fg: #23262e; --c-comment: #6f7482; --c-punct: #5f6473; --c-op: #4d576c; --c-kw: #5f41a3;
+  --c-str: #2f6b36; --c-num: #95541f; --c-fn: #2258a5; --c-type: #75610f; --c-prop: #1f6b6b;
+  --c-tag: #a8383a; --c-var: #343c50; --c-builtin: #2258a5; --c-meta: #6b6032; --c-regex: #52691f;
+  --c-esc: #4b7d52; --c-add: #2f6b36; --c-del: #a8383a; --c-const: #95541f; --c-b0: #5f6473;
+  --c-b1: #5f6473; --c-b2: #5f6473;
 }
 .hljs { color: var(--c-fg); }
 .hljs-comment, .hljs-quote { color: var(--c-comment); font-style: italic; }
