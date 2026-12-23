@@ -1,5 +1,6 @@
 // The terminal (`): input, history, tab completion, password prompt, and cmd() to register commands.
 import { CARETS, FONTS } from './prefs.js';
+import { BACKGROUND_IDS } from './background.js';
 import { $, LS, S, getPages, h } from './core.js';
 import { LANG_OPTS } from './lang.js';
 import { updateStatus } from './status.js';
@@ -116,6 +117,7 @@ export const TERM = (() => {
     if (parts.length === 1) cands = Object.keys(CMDS).filter((n) => n.startsWith(last));
     else if (['rmimg'].includes(parts[0])) cands = (S.images || []).map((i) => i.file).filter((s) => s.startsWith(last));
     else if (parts[0] === 'caret' || parts[0] === 'font' || parts[0] === 'fonts') cands = [...(parts[0] === 'caret' ? CARETS : FONTS).map(([v]) => v), 'reset'].filter((v) => v.startsWith(last));
+    else if (/^(bg|backgrounds?)$/.test(parts[0])) cands = [...BACKGROUND_IDS, 'reset'].filter((v) => v.startsWith(last));
     else if (parts[0] === 'set' && parts[1] === 'lang') cands = LANG_OPTS.map(([l]) => l).filter((l) => l !== 'detect' && l.startsWith(last));
     else {
       // page and folder names, read from the folder the terminal is in ("/x" from the top)

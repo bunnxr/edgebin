@@ -1,4 +1,5 @@
 // Live connection to the page's room (WebSocket): presence, OT for code, block sync for notes, offline replay, saved/gone messages.
+import { moveBackground } from './background.js';
 import * as DOC from '../doc.js';
 import { $, CACHE, PRIV, S, api, enc, guestId, infoFrom, myHome, normSlug, toast, todoPage, touchPages, urlFor } from './core.js';
 import { outside } from './folders.js';
@@ -170,7 +171,7 @@ export const LIVE = (() => {
       case 'gone': {
         const msg = m.reason === 'moved' && m.to ? `this page moved to ~/${m.to}` : `~/${S.slug} was ${m.reason}`;
         toast(msg);
-        if (m.reason === 'moved' && m.to) movePlace(S.slug, m.to);
+        if (m.reason === 'moved' && m.to) { movePlace(S.slug, m.to); moveBackground(S.slug, m.to); }
         setTimeout(() => go(m.to || S.slug, { push: !!m.to }), 30);
         break;
       }

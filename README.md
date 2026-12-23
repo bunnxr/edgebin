@@ -283,7 +283,7 @@ ls [-l] [prefix]        cd <page> | .. | ~       cat [page]        new [name]
 edit [page]             w (save a revision)      rm <page> [-f]    mv [from] <to>   cp [from] <to>
 history [page]          diff <rev> [rev2]        restore <rev>     grep <text>
 set lang py | set lang note | set vis private | set exp 1d | set burn on | set title …
-detect  preview  who  upload  images  rmimg <id.ext>  raw  url  dl  stat  curl  export  theme
+detect  preview  who  upload  images  rmimg <id.ext>  raw  url  dl  stat  curl  export  theme  background
 login  logout  whoami  who  migrate  help
 ```
 
@@ -444,7 +444,8 @@ assets/js/keys.js     global keyboard shortcuts, paste/drop anywhere, leave warn
 assets/js/tasks.js    a to-do page's task history pop-up (undo, grouped by day)
 assets/js/history.js  the versions window and the red/green view of one version (/page@7)
 assets/diff.js        line diff and patches, shared with the Worker (old versions are stored as patches)
-assets/todo-*.svg       the faint paper and pencil scene behind to-do pages (not in the OLED theme)
+assets/backgrounds/    page backgrounds: one folder each, and list.js (how to add one is at its top)
+assets/js/background.js which background a page shows; cmd-background.js is the `background` command
 assets/js/todo-tools.js to-do pages: important flag, drag / keyboard moving, sub-tasks
 assets/js/flip.js     the glide animation when lines move
 assets/js/findbar.js  find in this page (ctrl+f)

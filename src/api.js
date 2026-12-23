@@ -7,6 +7,7 @@ import { readInput, newRandomSlug, writePage, pathOf } from './cli.js';
 import { migrateBatch } from './migrate.js';
 import * as images from './images.js';
 import { cleanSettings, DISPLAY_KEYS } from './settings.js';
+import { validBackground } from '../public/assets/backgrounds/list.js';
 import { relink } from './rename.js';
 import { applyLink, dropLink, listProviders, parseKey, retarget } from './links.js';
 
@@ -218,7 +219,11 @@ export async function api(request, env, ctx, url, route) {
     const admin = isAdmin(env, user);
     if (m === 'GET') {
       const out = await dirCall(env, 'settings-get');
-      if (authed) out.mine = (await dirCall(env, 'prefs-get', { user })).prefs;
+      if (authed) {
+        const own = await dirCall(env, 'prefs-get', { user });
+        out.mine = own.prefs;
+        out.backgrounds = own.backgrounds;
+      }
       out.admin = admin;
       return json(out);
     }
@@ -237,6 +242,16 @@ export async function api(request, env, ctx, url, route) {
       return json(out);
     }
     return err(405, 'method not allowed');
+  }
+
+  // the background one person sees behind one page (null = back to the default); nobody else's view changes
+  if (route === 'background' && m === 'PUT') {
+    requireAuth(authed);
+    const body = await request.json().catch(() => ({}));
+    const slug = normSlug(String(body.page || ''));
+    if (!slug) return err(400, 'invalid page name');
+    if (body.background !== null && !validBackground(body.background)) return err(400, 'no such background');
+    return json(await dirCall(env, 'background-set', { user, slug, background: body.background }));
   }
 
   // one-time move off Workers KV (see src/migrate.js)

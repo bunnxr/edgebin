@@ -1,5 +1,6 @@
 // Terminal commands for folders: mkdir, rmdir, cd, ls (and folder support in mv and rm). The tree is in the palette.
 // A folder is a name prefix (see folders.js); `cd` moves the terminal into one and page names then read relative to it.
+import { moveBackground } from './background.js';
 import { CACHE, S, ago, api, enc, fmtSize, getPages, h, touchPages } from './core.js';
 import { langLabel } from './lang.js';
 import { go } from './nav.js';
@@ -135,6 +136,7 @@ CMDS.mv.run = async (args, io) => {
         const r = await api('move', { method: 'POST', json: { from: p.slug, to: dest } });
         touchPages({ slug: p.slug, deleted: true });
         CACHE.drop(p.slug);
+        moveBackground(p.slug, dest);
         touchPages({ ...p, slug: dest, rev: r.meta?.r ?? p.rev, updated: r.meta?.u ?? p.updated });
       }
       await api('folders/move', { method: 'POST', json: { from, to } });

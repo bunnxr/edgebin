@@ -312,6 +312,28 @@ ok(r.status === 400, 'unknown values are refused');
 r = await asUser(ALICE, '/api/settings', 'PUT', { todoHour: 5 });
 ok(r.status === 200 && r.json.settings.todoHour === 5, 'the to-do day setting is still shared');
 
+console.log('page backgrounds: one person, one page');
+{
+  const bgs = async (who) => (await asUser(who, '/api/settings')).json.backgrounds;
+  const set = (who, page, background) => asUser(who, '/api/background', 'PUT', { page, background });
+  await asUser(ALICE, '/api/pages/bg/one', 'PUT', { content: 'hi', visibility: 'common' });
+  r = await set(null, 'bg/one', 'none');
+  ok(r.status === 401, 'a guest cannot save a background on the server');
+  r = await set(ALICE, 'bg/one', 'no-such');
+  ok(r.status === 400, 'an unknown background is refused');
+  r = await set(ALICE, 'bg/one', 'paper-pencil');
+  ok(r.status === 200 && r.json.backgrounds['bg/one'] === 'paper-pencil', 'a background is saved');
+  r = await set(TOKEN, 'bg/one', 'none');
+  ok((await bgs(ALICE))['bg/one'] === 'paper-pencil' && (await bgs(TOKEN))['bg/one'] === 'none', 'each person has their own for the same page');
+  ok((await bgs(null)) === undefined, 'guests are told nothing about them');
+  await asUser(ALICE, '/api/move', 'POST', { from: 'bg/one', to: 'bg/two' });
+  ok(JSON.stringify([await bgs(ALICE), await bgs(TOKEN)]) === '[{"bg/two":"paper-pencil"},{"bg/two":"none"}]', 'they follow a renamed page, for everyone', JSON.stringify([await bgs(ALICE), await bgs(TOKEN)]));
+  await set(TOKEN, 'bg/two', null);
+  ok(!('bg/two' in (await bgs(TOKEN))), 'reset forgets the choice');
+  await asUser(ALICE, '/api/pages/bg/two', 'DELETE');
+  ok(!('bg/two' in (await bgs(ALICE))), 'and they go with a deleted page');
+}
+
 console.log('moving off KV');
 {
   const { MockKV, makeEnv: mk } = await import('./mock-runtime.mjs');

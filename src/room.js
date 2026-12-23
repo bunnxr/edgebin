@@ -431,7 +431,7 @@ export class Room {
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.put('kvdone', true); // never bring a deleted page back from KV
-    await dirCall(this.env, 'remove', { slug }).catch(() => {});
+    await dirCall(this.env, 'remove', { slug, to: reason === 'moved' ? to : null }).catch(() => {});
     this.imgs = null;
     // the images in a deleted page go too (a moved page still uses them, so they stay)
     if (last && reason !== 'moved' && reason !== 'replaced') {

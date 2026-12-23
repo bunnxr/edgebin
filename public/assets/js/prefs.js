@@ -4,6 +4,7 @@
 // What applies: this browser's own choice, else your account's, else the site-wide one, else the built-in default.
 
 import { $, LS, S, api, h, toast } from './core.js';
+import { setBackgrounds } from './background.js';
 import { TERM } from './terminal.js';
 import { cmd } from './registry.js';
 import { setCaretStyle } from './smoothcaret.js';
@@ -74,6 +75,7 @@ export async function loadGlobalPrefs() {
     LS.set('mset', S.token ? JSON.stringify(mine) : null);
     LS.set('admin', admin ? '1' : null);
     applyPrefs();
+    if (S.token) setBackgrounds(r.backgrounds);
   } catch {}
 }
 
@@ -84,7 +86,16 @@ export function forgetAccountPrefs() {
   LS.set('mset', null);
   LS.set('admin', null);
   applyPrefs();
+  setBackgrounds(null);
 }
+
+// Back on a tab or app that stayed open: pick up what you changed on another device meanwhile.
+let looked = Date.now();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !S.token || Date.now() - looked < 15000) return;
+  looked = Date.now();
+  loadGlobalPrefs();
+});
 
 // Save a choice. scope: 'local' (this browser), 'user' (your account) or 'everyone' (the admin only).
 async function save(k, v, scope, io) {

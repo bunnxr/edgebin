@@ -18,7 +18,7 @@ keep_vars = true
 # Packs the browser code into public/assets/dist/ (build.mjs) before every dev start and deploy, and on each change.
 [build]
 command = "node build.mjs"
-watch_dir = ["src", "public/assets/js", "public/assets/fonts", "public/assets/app.css", "public/assets/md.js", "public/assets/doc.js", "public/assets/diff.js"]
+watch_dir = ["src", "public/assets/js", "public/assets/fonts", "public/assets/backgrounds", "public/assets/app.css", "public/assets/md.js", "public/assets/doc.js", "public/assets/diff.js"]
 
 # Variables set from here. A deploy writes these to Cloudflare, so change them here, not in the dashboard
 # (a dashboard edit to one of these is replaced on the next deploy).

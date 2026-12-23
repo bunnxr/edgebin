@@ -18,6 +18,7 @@ import './images.js';
 import './palette.js';
 import './cmd-pages.js';
 import './cmd-folders.js';
+import './cmd-background.js';
 import './keys.js';
 import { applyPrefs, loadGlobalPrefs } from './prefs.js';
 import { openCapture } from './capture.js';

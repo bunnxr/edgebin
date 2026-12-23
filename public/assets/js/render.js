@@ -1,4 +1,5 @@
 // Rendering a page: render(), the page head (language picker, presence chips, actions), read-only markdown/code views, #L line links, startEdit().
+import { applyBackground } from './background.js';
 import * as DOC from '../doc.js';
 import { $, S, ago, boot, copy, fmtDate, fmtSize, h, isMd, rawUrl, toast, urlFor } from './core.js';
 import { LANG_OPTS, colourLines, detectLang, hlName, langLabel, loadHljs } from './lang.js';
@@ -18,6 +19,7 @@ export let ED = null; // the mounted editor / viewer
 export let headEl = null;
 
 export function render() {
+  applyBackground();
   if (S.doc && S.rev == null && !S.burned && !S.burnGate && !S.needAuth && !S.notFound && ED?.adopt && ED.slug === S.slug && ED.el.isConnected && ED.adopt(S.doc, canEdit())) {
     updateBrand();
     updateHead();

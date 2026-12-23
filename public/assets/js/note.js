@@ -38,7 +38,7 @@ export function mountNote(doc, editable) {
   let plainNext = false; // ctrl+shift+v: paste as plain text
 
   const list = h('div', { class: 'blocks' });
-  const root = h('div', { class: 'note' + (editable ? ' editable' : '') + (blocks.length > 150 && doc.lang !== 'todo' && !isTodoSlug(S.slug) ? ' long' : '') + (doc.lang === 'todo' || (isTodoSlug(S.slug) && DOC.isNoteLang(doc.lang)) ? ' todo-page' : '') });
+  const root = h('div', { class: 'note' + (editable ? ' editable' : '') + (blocks.length > 150 && doc.lang !== 'todo' && !isTodoSlug(S.slug) ? ' long' : '') });
   root.append(list);
 
   const idx = (id) => blocks.findIndex((b) => b.id === id);

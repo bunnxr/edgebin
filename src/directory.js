@@ -4,6 +4,7 @@
 //   i:<slug> -> page info (title, lang, vis, rev, size, author, times)   c:<slug> -> page text
 //   settings -> site-wide settings (the default caret / font / theme, and the to-do day)
 //   prefs:<user> -> one person's own caret / font / theme
+//   bg:<user> -> the page backgrounds one person chose: { page: background id or 'none' }
 //   f:<path> -> a folder made with mkdir (folders that hold pages exist without one: a folder is just a name prefix)
 
 import { canAccess, normVis } from './util.js';
@@ -125,6 +126,12 @@ export class Directory {
         await this.pages();
         this.index.delete(body.slug);
         await st.delete(['i:' + body.slug, 'c:' + body.slug]);
+        // the backgrounds people chose for it follow a renamed page, and go with a deleted one
+        for (const [k, map] of await st.list({ prefix: 'bg:' })) {
+          if (!Object.hasOwn(map, body.slug)) continue;
+          const { [body.slug]: bg, ...rest } = map;
+          await st.put(k, body.to ? { ...rest, [body.to]: bg } : rest);
+        }
         return Response.json({ ok: true });
       case 'has': {
         const info = (await this.pages()).get(body.slug);
@@ -207,7 +214,12 @@ export class Directory {
       }
       // one person's own display settings
       case 'prefs-get':
-        return Response.json({ prefs: (await st.get('prefs:' + body.user)) || {} });
+        return Response.json({ prefs: (await st.get('prefs:' + body.user)) || {}, backgrounds: (await st.get('bg:' + body.user)) || {} });
+      case 'background-set': {
+        const next = merge((await st.get('bg:' + body.user)) || {}, { [body.slug]: body.background });
+        await st.put('bg:' + body.user, next);
+        return Response.json({ backgrounds: next });
+      }
       case 'prefs-set': {
         const next = merge((await st.get('prefs:' + body.user)) || {}, body.prefs);
         await st.put('prefs:' + body.user, next);

@@ -1,4 +1,5 @@
 // Terminal commands for pages (folders are in cmd-folders.js): help, open, cat, new, edit, save, rm, mv, cp, history, restore, diff, grep, raw, preview, detect.
+import { moveBackground } from './background.js';
 import { $, CACHE, S, ago, api, copy, enc, fmtSize, getPages, h, infoFrom, normSlug, parseRef, rawUrl, toast, todoPage, touchPages } from './core.js';
 import { detectLang, langLabel } from './lang.js';
 import { LIVE, canEdit, currentText } from './live.js';
@@ -120,7 +121,7 @@ export async function moveOrCopy(kind, args, io) {
   if (!to) return io.err(`invalid page name: ${last}`);
   if (kind === 'copy' && outside(to)) return io.err(stayMsg(to));
   const r = await api(kind, { method: 'POST', json: { from, to } });
-  if (kind === 'move') { touchPages({ slug: from, deleted: true }); CACHE.drop(from); movePlace(from, to); }
+  if (kind === 'move') { touchPages({ slug: from, deleted: true }); CACHE.drop(from); movePlace(from, to); moveBackground(from, to); }
   touchPages(infoFrom(to, r.meta));
   io.ok(`${kind === 'move' ? 'renamed' : 'copied'} ~/${from} → `);
   io.out(pageLink(to, '~/' + to));
