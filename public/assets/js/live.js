@@ -1,5 +1,5 @@
 // Live connection to the page's room (WebSocket): presence, OT for code, block sync for notes, offline replay, saved/gone messages.
-import { moveBackground } from './background.js';
+import { applyBackground, moveBackground } from './background.js';
 import * as DOC from '../doc.js';
 import { $, CACHE, PRIV, S, api, enc, guestId, infoFrom, myHome, normSlug, toast, todoPage, touchPages, urlFor } from './core.js';
 import { outside } from './folders.js';
@@ -311,6 +311,7 @@ export function onSaved(m) {
   updateHead();
   updateStatus();
   updateBrand();
+  applyBackground(); // a new title can mean another default
   changedSoon();
 }
 

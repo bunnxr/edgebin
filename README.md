@@ -469,7 +469,7 @@ assets/js/keys.js     global keyboard shortcuts, paste/drop anywhere, leave warn
 assets/js/tasks.js    a to-do page's task history pop-up (undo, grouped by day)
 assets/js/history.js  the versions window and the red/green view of one version (/page@7)
 assets/diff.js        line diff and patches, shared with the Worker (old versions are stored as patches)
-assets/backgrounds/    page backgrounds: one folder each, and list.js (how to add one is at its top)
+assets/backgrounds/    page backgrounds: one folder each, list.js (how to add one is at its top), titles.js (which title gets which)
 assets/js/background.js which background a page shows; cmd-background.js is the `background` command
 assets/js/todo-tools.js to-do pages: important flag, drag / keyboard moving, sub-tasks
 assets/js/flip.js     the glide animation when lines move

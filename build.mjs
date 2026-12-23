@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BACKGROUNDS } from './public/assets/backgrounds/list.js';
+import { BACKGROUNDS, TODO_BACKGROUND } from './public/assets/backgrounds/list.js';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const A = join(root, 'public/assets');
@@ -20,7 +20,12 @@ const opts = { bundle: true, minify: true, write: false, target: 'es2022', legal
 const backgroundCss = ({ id }) => {
   const on = `html:not(.pin):not([data-theme='oled']) body[data-bg='${id}']`;
   const light = `html[data-theme='light']:not(.pin) body[data-bg='${id}']`;
-  const pic = (name) => `url(./backgrounds/${id}/${name}.svg)`;
+  // the to-do default is packed into the css, so it is there at once; the others are only downloaded by a page that shows them
+  const pic = (name) => {
+    if (id === TODO_BACKGROUND) return `url(./backgrounds/${id}/${name}.svg)`;
+    const v = createHash('sha256').update(readFileSync(join(A, `backgrounds/${id}/${name}.svg`))).digest('hex').slice(0, 12);
+    return `url(/assets/backgrounds/${id}/${name}.svg?v=${v})`;
+  };
   return `@media screen {
     ${on} { background: var(--bg) ${pic('wide-dark')} center bottom / cover no-repeat fixed; }
     ${light} { background-image: ${pic('wide-light')}; }

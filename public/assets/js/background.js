@@ -3,12 +3,18 @@
 // their browser. The pictures and their list are in ../backgrounds/; build.mjs makes the css (body[data-bg='<id>']).
 
 import { LS, S, isTodoPage } from './core.js';
-import { BACKGROUNDS, NO_BACKGROUND, TODO_BACKGROUND, validBackground } from '../backgrounds/list.js';
+import { isNoteLang } from '../doc.js';
+import { defaultBackground } from '../backgrounds/titles.js';
+import { BACKGROUNDS, NO_BACKGROUND, validBackground } from '../backgrounds/list.js';
 
 export let chosen = {}; // page -> background id, or 'none'
 try { chosen = JSON.parse(LS.get('bgs', '{}')) || {}; } catch {}
 
-export const byDefault = () => (isTodoPage() ? TODO_BACKGROUND : NO_BACKGROUND);
+// what a page has until you choose: it depends on its title and kind (titles.js); code pages have none
+export const byDefault = () => {
+  if (!isNoteLang(S.doc?.lang || S.page?.meta?.l)) return NO_BACKGROUND;
+  return defaultBackground(S.page?.meta?.t || (S.slug || '').split('/').pop(), isTodoPage());
+};
 export const mine = () => (Object.hasOwn(chosen, S.slug) && validBackground(chosen[S.slug]) ? chosen[S.slug] : null);
 export const nameOf = (id) => BACKGROUNDS.find((b) => b.id === id)?.name || 'None';
 
