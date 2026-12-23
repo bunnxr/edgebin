@@ -56,6 +56,11 @@ built for people who live in a terminal.
   terminal: `width`, `width 1100`, `width full`, `width reset`. Remembered in this browser.
 - **Word wrap** is on wherever code is shown: scripts, code blocks in notes, old versions. A wrapped line keeps one
   line number. `wrap` in the terminal turns it off or on in this browser.
+- **Backgrounds.** `background` in the terminal puts a very faint drawing behind the page you are on: Pencil, Flowers,
+  Home, Shopping, Travel, Gym, Mountains, Beagle or None. Only you see it, on all your devices. Until you choose, the page's
+  title decides ("Goa trip" gets Travel, "tobuy" gets Shopping), only when it clearly fits and never by what is written in
+  the page. To-do lists have the pencil otherwise, notes nothing, code pages never one. The OLED theme shows none.
+  The words are in `public/assets/backgrounds/titles.js`.
 - **Tables** have resizable columns: drag any column border (the grips are invisible); width moves
   between the two columns next to it, so a table never runs off the page. Double-click a border
   for automatic widths. Widths are remembered in this browser, per page, and shrink to fit a
