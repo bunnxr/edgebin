@@ -90,6 +90,8 @@ export function isTodoPage() {
 }
 export const enc = (slug) => slug.split('/').map(encodeURIComponent).join('/');
 export const isMd = (l) => !l || l === 'md' || l === 'markdown' || l === 'note' || l === 'todo';
+// a column in the terminal: as wide as n digits, so rows line up in every font (the spaces are for copying the text)
+export const pad = (s, n) => h('span', { class: 'col', style: `min-width:${n}ch` }, String(s).padEnd(n));
 export const fmtSize = (n) => (n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
 export function dur(s) {
   s = Math.round(s);

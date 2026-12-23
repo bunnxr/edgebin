@@ -4,7 +4,7 @@
 //     own storage on the next message
 // These are methods of Room (src/room.js), mixed into its prototype.
 
-import { cfg, userForToken, canAccess } from './util.js';
+import { cfg, loginWith, canAccess } from './util.js';
 import { parseNote, cleanBlock, cleanOp, isNoteLang, toTodoBlocks, xform, applyOp, noteToText, textToNote, newId, newPageLang } from '../public/assets/doc.js';
 
 const HIST = 500; // ops kept to transform late code edits against
@@ -78,11 +78,11 @@ export const liveMethods = {
     return { t: 'snap', doc: docMsg(d), meta: d.meta, exists: d.exists };
   },
 
-  accept(slug) {
+  accept(slug, ip) {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ cid: newId(6), slug, hello: false });
+    server.serializeAttachment({ cid: newId(6), slug, ip, hello: false });
     return new Response(null, { status: 101, webSocket: client });
   },
 
@@ -206,7 +206,8 @@ export const liveMethods = {
   },
 
   async hello(ws, at, m) {
-    const user = await userForToken(this.env, m.token);
+    let user = null;
+    try { user = await loginWith(this.env, m.token, at.ip); } catch (e) { this.send(ws, { t: 'err', msg: e.message }); } // locked out: a guest, whatever the token
     const d = await this.load(at.slug);
     if (d.meta?.b) {
       ws.close(4004, 'burn-after-read');

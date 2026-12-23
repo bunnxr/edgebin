@@ -1,6 +1,7 @@
 // Shared helpers: config, responses, auth, slugs.
 
 import { HL_URL } from './assets.js';
+import { login } from './guard.js';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -37,6 +38,7 @@ export function cfg(env) {
 const BASE_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
+  'strict-transport-security': 'max-age=31536000', // browsers never try plain http here again
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 
@@ -150,8 +152,17 @@ export async function userForToken(env, token) {
 
 export async function userOf(request, env) {
   const m = (request.headers.get('authorization') || '').match(/^Bearer\s+(.+)$/i);
-  return m ? userForToken(env, m[1]) : null;
+  return m ? loginWith(env, m[1], request.headers.get('cf-connecting-ip')) : null;
 }
+
+// Token -> user name or null, with guessing kept in check (guard.js): throws a 429 while this network address is locked out.
+export async function loginWith(env, token, ip) {
+  token = cleanTok(token);
+  return token ? login(env, ip, token, await userForToken(env, token)) : null;
+}
+
+// short enough that a patient guesser has a chance
+export const weakToken = (request) => cleanTok((request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')).length < 20;
 
 export async function isAuthed(request, env) {
   return !!(await userOf(request, env));

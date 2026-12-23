@@ -21,6 +21,7 @@ import { BUILT } from './built.js';
 
 export { Room } from './room.js';
 export { Directory } from './directory.js';
+export { Guard } from './guard.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -29,7 +30,7 @@ export default {
       res = await route(request, env, ctx);
     } catch (e) {
       if (e instanceof HttpError || (e && e.status >= 400 && e.status < 600)) {
-        res = e.status === 401 ? err(401, e.message, { 'www-authenticate': 'Bearer' }) : err(e.status, e.message);
+        res = e.status === 401 ? err(401, e.message, { 'www-authenticate': 'Bearer' }) : err(e.status, e.message, e.retryAfter ? { 'retry-after': String(e.retryAfter) } : {});
       } else {
         console.error(e && e.stack ? e.stack : e);
         res = err(500, 'internal error');

@@ -53,6 +53,11 @@ class_name = "Room"
 name = "DIR"
 class_name = "Directory"
 
+# Counts wrong logins, one small object per network address (src/guard.js)
+[[durable_objects.bindings]]
+name = "GUARD"
+class_name = "Guard"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
@@ -60,6 +65,10 @@ new_sqlite_classes = ["Room"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Directory"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Guard"]
 
 # Custom links for pages (bunnxr.com/xyz): made through the shortener Worker, see src/links.js.
 # bunnxr.com goes to the portfolio Worker, which hands paths it does not own to the shortener; the shortener

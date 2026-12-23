@@ -105,9 +105,9 @@ cmd('ls ll', {
       pages.forEach((p, i) => { if (line.length && (i || !folders.length)) line.push('  '); line.push(pageLink(p.slug, label(p))); });
       return io.out(line);
     }
-    io.dim(`${pad('vis', 9)}${pad('lang', 9)}${pad('rev', 5)}${pad('size', 9)}${pad('by', 9)}${pad('updated', 10)}name`);
+    io.out([h('span', { class: 'dim' }, pad('vis', 9), pad('lang', 9), pad('rev', 5), pad('size', 9), pad('by', 9), pad('updated', 10), 'name')]);
     for (const f of folders) {
-      io.out([h('span', { class: 'dim' }, pad('-', 9) + pad('folder', 9) + pad('', 5) + pad(plural(countPages(f), 'page'), 9) + pad('', 9) + pad('', 10)), folderLink(f.path)]);
+      io.out([h('span', { class: 'dim' }, pad('-', 9), pad('folder', 9), pad('', 5), pad(plural(countPages(f), 'page'), 9), pad('', 9), pad('', 10)), folderLink(f.path)]);
     }
     for (const p of pages) {
       io.out([h('span', { class: p.vis === 'public' ? 'ok' : p.vis === 'private' ? 'err' : 'warn' }, pad(p.vis, 9)),

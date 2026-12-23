@@ -71,7 +71,7 @@ cmd('curl', {
     io.out(`curl ${T} -T nginx.conf "${o}/configs/nginx?lang=nginx&vis=private"`);
     io.dim('# upload an image');
     io.out(`curl ${T} --data-binary @shot.png ${o}/api/upload`);
-    io.dim('# or use bin/ebin from the repo:  echo hi | ebin   ·   ebin file.py   ·   ebin -n notes/todo todo.md');
+    io.dim('# or use the ebin helper:  echo hi | ebin   ·   ebin file.py   ·   ebin -n notes/todo todo.md');
   },
 });
 cmd('upload img', { desc: 'upload image(s)', pal: true, run: () => { if (!canUpload()) return TERM.print('upload: login required', 'err'); filePick.click(); } });
@@ -81,7 +81,7 @@ cmd('images', {
     const imgs = await getImages(true);
     if (!imgs.length) return io.dim('no images yet');
     for (const i of imgs) {
-      io.out([io.link(pad(i.file, 18), () => useImage(i)), h('span', { class: 'dim' }, pad(fmtSize(i.size), 10) + pad(ago(i.uploaded), 10)), h('span', { class: 'cy' }, pad(i.by || '', 9)), i.name, '  ', h('a', { href: i.path, target: '_blank' }, 'open')]);
+      io.out([io.link(pad(i.file, 18), () => useImage(i)), h('span', { class: 'dim' }, pad(fmtSize(i.size), 10), pad(ago(i.uploaded), 10)), h('span', { class: 'cy' }, pad(i.by || '', 9)), i.name, '  ', h('a', { href: i.path, target: '_blank' }, 'open')]);
     }
     io.dim(`${imgs.length} image(s) · click a name to ${canEdit() ? 'insert it' : 'copy its markdown'}`);
   },
@@ -93,7 +93,7 @@ cmd('prune', {
     const r = await api('images/prune' + (force ? '' : '?dry=1'), { method: 'POST' });
     S.images = null;
     if (!r.images.length) return io.dim(`nothing to remove (${r.kept} image(s) in use or newer than an hour)`);
-    for (const i of r.images) io.out([pad(i.file, 18), h('span', { class: 'dim' }, pad(fmtSize(i.size), 10) + pad(ago(i.uploaded), 10)), i.name]);
+    for (const i of r.images) io.out([pad(i.file, 18), h('span', { class: 'dim' }, pad(fmtSize(i.size), 10), pad(ago(i.uploaded), 10)), i.name]);
     if (force) io.ok(`deleted ${r.images.length} image(s), ${fmtSize(r.bytes)} freed`);
     else io.dim(`${r.images.length} unused image(s), ${fmtSize(r.bytes)}. Run prune -f to delete them`);
   },
@@ -164,6 +164,7 @@ export function logoutLocal(msg) {
   updateStatus();
   TERM.setPs1();
 }
+const weakNote = (io) => io.out([h('span', { class: 'warn' }, 'your token is short, so it could be guessed. '), h('span', { class: 'dim' }, 'Replace it with a long random one: openssl rand -hex 32')]);
 cmd('login', {
   usage: '[token]', desc: 'log in with your token', pal: true, prints: true,
   async run(args, io) {
@@ -176,9 +177,8 @@ cmd('login', {
       try { who = await api('whoami'); } catch (e) { S.token = prevTok; return io.err('login: ' + e.message); }
       if (!who.authed) {
         S.token = prevTok;
-        if (who.configured) io.err(`login: that token doesn't match any user (the worker has tokens for: ${(who.users || []).join(', ')})`);
+        if (who.configured) io.err('login: that token is not right');
         else io.err('login: the worker has no user tokens. Add Secrets named TOKEN_BUNNXR and TOKEN_SANJI (Settings → Variables and Secrets), then deploy');
-        if (who.tooShort?.length) io.err(`login: ignored because shorter than 8 characters: ${who.tooShort.join(', ')}`);
         return;
       }
       LS.set('token', t);
@@ -188,6 +188,7 @@ cmd('login', {
       S.images = null;
       loadGlobalPrefs(); // this account's own caret / font / theme
       io.ok(`logged in as ${S.user}. The token stays in this browser until you run logout`);
+      if (who.weak) weakNote(io);
       if (S.needAuth || S.burnGate || S.notFound) await loadPage();
       TERM.setPs1();
       render();
@@ -217,13 +218,14 @@ cmd('whoami', {
     io.out(w.authed
       ? [h('span', { class: 'ok' }, w.user || 'root'), h('span', { class: 'dim' }, ` @ ${w.site} · uploads up to ${w.maxUploadMB} MB`)]
       : [h('span', { class: 'warn' }, 'guest'), h('span', { class: 'dim' }, `: the main page is open to you (images up to ${w.guestUploadMB} MB). Run login to edit other pages`)]);
+    if (w.weak) weakNote(io);
   },
 });
 cmd('who', {
   desc: 'who is on this page right now', prints: true,
   run(_, io) {
     if (!LIVE.st.peers.length) return io.dim(LIVE.st.status === 'live' ? 'just you' : 'not connected');
-    for (const p of LIVE.st.peers) io.out([h('span', { style: `color:${p.color}` }, '● ' + pad(p.name, 14)), h('span', { class: 'dim' }, p.cid === LIVE.st.me?.cid ? 'you' : p.edit ? 'editing' : 'viewing')]);
+    for (const p of LIVE.st.peers) io.out([h('span', { style: `color:${p.color}` }, '● ', pad(p.name, 14)), h('span', { class: 'dim' }, p.cid === LIVE.st.me?.cid ? 'you' : p.edit ? 'editing' : 'viewing')]);
   },
 });
 cmd('wrap', {

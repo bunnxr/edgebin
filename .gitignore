@@ -1,9 +1,21 @@
+# installed or made again by npm install / npm run build
 node_modules/
 .wrangler/
-.dev.vars
 public/assets/dist/
 src/built.js
-.DS_Store
+
+# local login tokens: never commit
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.dev.vars.example
+
+# checks, only used while working on the app (kept on this computer)
+test/
+
+# the ebin command line helper: runs on your own computer, the site does not use it
+bin/
 
 # agent notes (working files, not part of the repo)
 SPEC.md
@@ -11,3 +23,8 @@ AGENTS.md
 CLAUDE.md
 PROGRESS.md
 DECISIONS.md
+
+# leftovers
+*.log
+.DS_Store
+Thumbs.db

@@ -1,7 +1,7 @@
 // The JSON API (/api/*) used by the browser app, curl and bin/ebin. Pages live in their rooms; the
 // list, search and export come from the directory.
 
-import { cfg, json, err, userOf, userNames, requireAuth, normSlug, parseRef, isAdmin } from './util.js';
+import { cfg, json, err, userOf, userNames, weakToken, requireAuth, normSlug, parseRef, isAdmin } from './util.js';
 import { roomCall, roomStub, dirCall } from './rooms.js';
 import { readInput, newRandomSlug, writePage, pathOf } from './cli.js';
 import { migrateBatch } from './migrate.js';
@@ -18,9 +18,10 @@ export async function api(request, env, ctx, url, route) {
   const authed = !!user;
 
   if (route === 'whoami') {
-    // user names (never tokens) help explain a failed login
+    // Strangers are not told who has a login, or that a token is too short (that goes to the Worker's log).
     const names = userNames(env);
-    return json({ authed, user, site: c.siteName, maxUploadMB: c.maxUploadMB, guestUploadMB: c.guestUploadMB, configured: names.users.length > 0, users: names.users, tooShort: names.tooShort });
+    if (!authed && names.tooShort.length) console.warn(`ignored because shorter than 8 characters: ${names.tooShort.join(', ')}`);
+    return json({ authed, user, site: c.siteName, maxUploadMB: c.maxUploadMB, guestUploadMB: c.guestUploadMB, configured: names.users.length > 0, ...(authed && weakToken(request) ? { weak: true } : {}) });
   }
 
   // live editing socket (the room checks the token itself, sent as the first message)
@@ -30,6 +31,7 @@ export async function api(request, env, ctx, url, route) {
     if (!slug) return err(400, 'invalid page name');
     const headers = new Headers(request.headers);
     headers.set('x-slug', slug);
+    headers.set('x-ip', request.headers.get('cf-connecting-ip') || '');
     return roomStub(env, slug).fetch('https://do/ws', { headers });
   }
 

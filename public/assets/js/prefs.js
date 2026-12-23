@@ -3,7 +3,7 @@
 // follows you to every browser you log in on), or everyone (the site-wide default; only the admin can set it).
 // What applies: this browser's own choice, else your account's, else the site-wide one, else the built-in default.
 
-import { $, LS, S, api, h, toast } from './core.js';
+import { $, LS, S, api, h, pad, toast } from './core.js';
 import { setBackgrounds } from './background.js';
 import { TERM } from './terminal.js';
 import { cmd } from './registry.js';
@@ -17,7 +17,7 @@ export const CARETS = [
   ['native', 'Browser default', "the browser's own caret"],
 ];
 export const FONTS = [
-  ['default', 'Default', 'serif notes, monospace code'],
+  ['default', 'Default', 'Inter notes, monospace code'],
   ['inconsolata', 'Inconsolata', 'monospace'],
   ['source-code-pro', 'Source Code Pro', 'monospace'],
   ['ubuntu-mono', 'Ubuntu Mono', 'monospace'],
@@ -149,7 +149,7 @@ function listChoices(k, io) {
   const w = Math.max(...LISTS[k].map(([, l]) => l.length)) + 2; // descriptions sit just after the longest name
   LISTS[k].forEach(([v, label, desc], i) => {
     const tags = [v === cur ? 'current' : '', S.token && v === mine[k] ? S.user || 'account' : '', v === global[k] ? 'everyone' : ''].filter(Boolean).join(', ');
-    io.out([h('span', { class: 'ok' }, String(i + 1).padStart(3) + '  '), h('span', { class: v === cur ? 'cmd' : '' }, label.padEnd(w)), h('span', { class: 'dim' }, desc), tags ? h('span', { class: 'cy' }, `  ← ${tags}`) : '']);
+    io.out([h('span', { class: 'ok' }, pad(String(i + 1).padStart(3), 5)), h('span', { class: v === cur ? 'cmd' : '' }, pad(label, w)), h('span', { class: 'dim' }, desc), tags ? h('span', { class: 'cy' }, `  ← ${tags}`) : '']);
   });
   if (local) io.dim(`     ${NAMES[k]} reset: forget this browser's choice and follow ${S.token ? 'your account' : 'the site default'}`);
 }

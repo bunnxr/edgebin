@@ -191,6 +191,10 @@ One per user. Any long random string works; run this once for bunnxr and once fo
 openssl rand -hex 32
 ```
 
+Do not make one up yourself: the token is the whole login, and a random one this long cannot be
+guessed. To replace a token, change its secret in the dashboard and `login` again everywhere it is
+used (browsers, `ebin`, the MCP connector).
+
 Each person keeps their own in a password manager, types it once in the browser (`login`), and
 uses it with curl or `ebin`. The part after `TOKEN_` in the secret's name is the name they show
 up as.
@@ -224,7 +228,7 @@ Dashboard → **Workers & Pages** → **edgebin** → **Settings** → **Variabl
 
 | Name | Type | Value |
 |---|---|---|
-| `TOKEN_BUNNXR` | **Secret** | bunnxr's token from step 1 (at least 8 characters, ideally 64; quotes and spaces around it are ignored) |
+| `TOKEN_BUNNXR` | **Secret** | bunnxr's token from step 1 (64 characters; under 8 is refused, under 20 gets a warning in `login` and `whoami`; quotes and spaces around it are ignored) |
 | `TOKEN_SANJI` | **Secret** | sanji's token. Add `TOKEN_<NAME>` for anyone else later |
 | `SITE_NAME` | Text | Shown top-left and as the tab title on the main page (default `bunnxr`) |
 | `GUEST_UPLOAD_MB` | Text | Image size limit for guests pasting on the main page (default `12`, `0` turns guest uploads off) |
@@ -300,7 +304,7 @@ curl -H "Authorization: Bearer $EDGEBIN_TOKEN" --data-binary @shot.png https://p
 Query options: `lang`, `vis` (`public|common|private`), `exp` (`10m`, `1h`, `1d`, `1w`, `never`),
 `burn=1`, `title`.
 
-### `bin/ebin`
+### `bin/ebin` (kept on the owner's computer, not in the repo)
 
 ```bash
 cp bin/ebin ~/.local/bin/ && export EDGEBIN_URL=https://paste.example.com EDGEBIN_TOKEN=...
@@ -329,7 +333,7 @@ ebin -g notes/todo             # print a page
 | `GET /api/images` | List images |
 | `DELETE /api/images/<id.ext>` | Delete an image |
 | `GET /api/export` | Download everything as JSON |
-| `GET /api/whoami` | Which user your token belongs to (`{authed, user}`) |
+| `GET /api/whoami` | Which user your token belongs to (`{authed, user}`, plus `weak: true` if it is short) |
 | `GET /api/live/<page>` | WebSocket for live editing; first message `{t:"hello", token}` |
 | `GET` / `PUT /api/settings` | Site-wide caret and font (`{caret, font}`); anyone reads, logged-in users change |
 | `POST /api/migrate[?cursor=]` | One-time move of old KV pages into rooms (the `migrate` command loops this) |
@@ -351,6 +355,20 @@ storage in total.
 - Hibernation keeps idle rooms from counting against duration, even with tabs left open.
 
 If you outgrow this, the $5/month Workers Paid plan removes the daily caps.
+
+## Login protection
+
+Built in, nothing to set up:
+
+- **10 different wrong tokens within 15 minutes lock that network address out for 15 minutes.** Every
+  further lock lasts twice as long, up to a day. A quiet day clears it.
+- The count covers every way in: the browser, the API, curl, `/mcp` and the live connection.
+- While an address is locked even the right token gets the same `429` answer, so a guess never shows it
+  was right. Public pages stay readable, and other addresses are not affected.
+- An old token that a device keeps sending counts once, so it cannot lock you out.
+- Locks are written to the Worker's log (`npx wrangler tail`).
+
+Locked yourself out? Wait, or use another network (a phone on mobile data).
 
 ## Hardening (optional)
 
@@ -374,6 +392,8 @@ npm run test:live                   # real WebSocket tests against a running `wr
 npm run perf                        # how fast pages open and typing feels, on a pretend slow phone
 ```
 
+The last three need the `test/` folder, which is not in the repo.
+
 `wrangler dev` and `wrangler deploy` first run `build.mjs`, which packs the browser code into
 `public/assets/dist/`. That folder and `src/built.js` are made by the build: don't edit or commit
 them. If Cloudflare builds from the repository, it must install the dev dependencies (it does by
@@ -394,6 +414,7 @@ room.js         a page's room: stores the page + revisions, saves, read/write/de
 room-live.js    a page's room, live part: WebSocket messages, presence, OT, note blocks
 directory.js    the page list + search text (ls, ctrl+k, grep, export)
 store.js        page/revision rules: revisions, coalescing, expiry, visibility, burn, size limit
+guard.js        counts wrong logins per network address and locks it out
 dokv.js         adapter so store.js runs on a room's own storage
 rooms.js        helpers to call rooms and the directory
 migrate.js      one-time move of old pages off Workers KV
@@ -463,5 +484,5 @@ assets/js/prefs.js    caret / font / theme settings (THEMES list), this browser 
 assets/fonts/         self-hosted site fonts + fonts.css
 ```
 
-**Other:** `build.mjs` (packs the browser code), `bin/ebin` (CLI helper), `test/` (OT fuzz, mock
-runtime + smoke tests, live WebSocket tests, `perf.mjs` for speed), `wrangler.toml` (bindings by name only; no ids or secrets).
+**Other:** `build.mjs` (packs the browser code), `wrangler.toml` (bindings by name only; no ids or secrets). Not in the repo: `bin/ebin` (CLI helper), `test/` (OT fuzz, mock
+runtime + smoke tests, live WebSocket tests, `perf.mjs` for speed).

@@ -1,5 +1,5 @@
 // The terminal command `background`: choose what is behind the page you are on (see background.js).
-import { S, api, h } from './core.js';
+import { S, api, h, pad } from './core.js';
 import { TERM } from './terminal.js';
 import { cmd } from './registry.js';
 import { BACKGROUND_IDS, OPTIONS, byDefault, chosen, mine, nameOf, setBackgrounds } from './background.js';
@@ -44,7 +44,7 @@ cmd('background backgrounds bg', {
     const w = Math.max(...OPTIONS.map((o) => o.name.length)) + 2;
     OPTIONS.forEach((o, i) => {
       const tags = [o.id === now ? 'current' : '', o.id === byDefault() ? 'default' : ''].filter(Boolean).join(', ');
-      io.out([h('span', { class: 'ok' }, String(i + 1).padStart(3) + '  '), h('span', { class: o.id === now ? 'cmd' : '' }, o.name.padEnd(w)), h('span', { class: 'dim' }, o.desc), tags ? h('span', { class: 'cy' }, `  ← ${tags}`) : '']);
+      io.out([h('span', { class: 'ok' }, pad(String(i + 1).padStart(3), 5)), h('span', { class: o.id === now ? 'cmd' : '' }, pad(o.name, w)), h('span', { class: 'dim' }, o.desc), tags ? h('span', { class: 'cy' }, `  ← ${tags}`) : '']);
     });
     if (mine()) io.dim('     background reset: forget your choice for this page');
     TERM.ask(`pick 1-${OPTIONS.length}:`, (ans) => {

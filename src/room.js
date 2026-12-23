@@ -315,7 +315,7 @@ export class Room {
     if (!slug) return new Response('missing page', { status: 400 });
     if (url.pathname === '/ws') {
       if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('expected a websocket', { status: 426 });
-      return this.accept(slug);
+      return this.accept(slug, request.headers.get('x-ip') || '');
     }
     const body = await request.json().catch(() => ({}));
     try {

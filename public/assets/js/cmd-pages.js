@@ -1,6 +1,6 @@
 // Terminal commands for pages (folders are in cmd-folders.js): help, open, cat, new, edit, save, rm, mv, cp, history, restore, diff, grep, raw, preview, detect.
 import { moveBackground } from './background.js';
-import { $, CACHE, S, ago, api, copy, enc, fmtSize, getPages, h, infoFrom, normSlug, parseRef, rawUrl, toast, todoPage, touchPages } from './core.js';
+import { $, CACHE, S, ago, api, copy, enc, fmtSize, getPages, h, infoFrom, normSlug, parseRef, rawUrl, toast, todoPage, touchPages, pad } from './core.js';
 import { detectLang, langLabel } from './lang.js';
 import { LIVE, canEdit, currentText } from './live.js';
 import { ED } from './render.js';
@@ -13,8 +13,8 @@ import { absRef, newPath, outside, parentOf, stayMsg } from './folders.js';
 import { movePlace } from './place.js';
 import { openHelp } from './help.js';
 import { diffList } from '../diff.js';
+export { pad }; // it lives in core.js; other files take it from here
 
-export const pad = (s, n) => String(s).padEnd(n);
 export const pageLink = (slug, label = slug, hash = '') => h('span', { class: 'click', onclick: () => go(slug, { hash }) }, label);
 export const resolve = (arg) => {
   if (!arg || arg === '.') return { slug: S.slug, rev: S.rev };
@@ -146,7 +146,7 @@ cmd('history log', {
       const target = `${r.slug}@${v.rev}`;
       io.out([
         io.link(pad('rev ' + v.rev, 9), () => go(target)),
-        h('span', { class: 'dim' }, pad(fmtSize(v.size), 10) + pad(ago(v.updated), 12)),
+        h('span', { class: 'dim' }, pad(fmtSize(v.size), 10), pad(ago(v.updated), 12)),
         h('span', { class: 'cy' }, pad(v.author || '', 10)),
         v.summary ? h('span', null, v.summary + '  ') : null,
         v.current

@@ -683,6 +683,7 @@ input[type='checkbox']:checked {
 .term-bar .x { margin-left: auto; cursor: pointer; background: none; border: 0; color: var(--muted); font: inherit; }
 .term-out { flex: 1; overflow-y: auto; padding: 8px 14px 2px; white-space: pre-wrap; word-break: break-word; }
 .term-out .ln { min-height: 1.55em; }
+.term-out .col { display: inline-block; white-space: pre; }
 .term-out .cmd { color: var(--fg-strong); }
 .term-out .err { color: var(--red); }
 .term-out .ok { color: var(--green); }
