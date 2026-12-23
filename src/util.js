@@ -161,9 +161,6 @@ export async function loginWith(env, token, ip) {
   return token ? login(env, ip, token, await userForToken(env, token)) : null;
 }
 
-// short enough that a patient guesser has a chance
-export const weakToken = (request) => cleanTok((request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')).length < 20;
-
 export async function isAuthed(request, env) {
   return !!(await userOf(request, env));
 }

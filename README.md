@@ -51,8 +51,11 @@ built for people who live in a terminal.
   the line you typed one on). While editing, clicking a link offers *Open link* / *Copy link*;
   `ctrl+click` opens it straight away.
 - **Page width.** Drag the left or right edge of the page (invisible; the pointer turns into ↔) to
-  make the document wider or narrower; double-click an edge for the default (800px). In the
+  make the page wider or narrower; double-click an edge for the default (800px). Notes, to-do lists
+  and code pages all share this one width. In the
   terminal: `width`, `width 1100`, `width full`, `width reset`. Remembered in this browser.
+- **Word wrap** is on wherever code is shown: scripts, code blocks in notes, old versions. A wrapped line keeps one
+  line number. `wrap` in the terminal turns it off or on in this browser.
 - **Tables** have resizable columns: drag any column border (the grips are invisible); width moves
   between the two columns next to it, so a table never runs off the page. Double-click a border
   for automatic widths. Widths are remembered in this browser, per page, and shrink to fit a
@@ -228,7 +231,7 @@ Dashboard → **Workers & Pages** → **edgebin** → **Settings** → **Variabl
 
 | Name | Type | Value |
 |---|---|---|
-| `TOKEN_BUNNXR` | **Secret** | bunnxr's token from step 1 (64 characters; under 8 is refused, under 20 gets a warning in `login` and `whoami`; quotes and spaces around it are ignored) |
+| `TOKEN_BUNNXR` | **Secret** | bunnxr's token from step 1 (64 characters; under 8 is refused; quotes and spaces around it are ignored) |
 | `TOKEN_SANJI` | **Secret** | sanji's token. Add `TOKEN_<NAME>` for anyone else later |
 | `SITE_NAME` | Text | Shown top-left and as the tab title on the main page (default `bunnxr`) |
 | `GUEST_UPLOAD_MB` | Text | Image size limit for guests pasting on the main page (default `12`, `0` turns guest uploads off) |
@@ -333,7 +336,7 @@ ebin -g notes/todo             # print a page
 | `GET /api/images` | List images |
 | `DELETE /api/images/<id.ext>` | Delete an image |
 | `GET /api/export` | Download everything as JSON |
-| `GET /api/whoami` | Which user your token belongs to (`{authed, user}`, plus `weak: true` if it is short) |
+| `GET /api/whoami` | Which user your token belongs to (`{authed, user}`) |
 | `GET /api/live/<page>` | WebSocket for live editing; first message `{t:"hello", token}` |
 | `GET` / `PUT /api/settings` | Site-wide caret and font (`{caret, font}`); anyone reads, logged-in users change |
 | `POST /api/migrate[?cursor=]` | One-time move of old KV pages into rooms (the `migrate` command loops this) |
@@ -444,6 +447,7 @@ assets/js/note-select.js selecting across several note lines (drag, ctrl+a twice
 assets/js/undo.js        undo / redo history for notes and code (only your own edits)
 assets/js/tables.js      resizable table columns, widths saved in this browser
 assets/js/html-paste.js  rich paste: copied HTML (web pages, Docs, Notion) -> note blocks
+assets/js/wraprows.js    word wrap in the code editor: how many rows each line takes
 assets/js/pagewidth.js   page width: drag the page edges, `width` command
 assets/js/code.js     the code editor: typing, line numbers, peer markers
 assets/js/codeview.js the coloured text behind the code editor, fast for very long scripts

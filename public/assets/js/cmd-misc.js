@@ -164,7 +164,6 @@ export function logoutLocal(msg) {
   updateStatus();
   TERM.setPs1();
 }
-const weakNote = (io) => io.out([h('span', { class: 'warn' }, 'your token is short, so it could be guessed. '), h('span', { class: 'dim' }, 'Replace it with a long random one: openssl rand -hex 32')]);
 cmd('login', {
   usage: '[token]', desc: 'log in with your token', pal: true, prints: true,
   async run(args, io) {
@@ -188,7 +187,6 @@ cmd('login', {
       S.images = null;
       loadGlobalPrefs(); // this account's own caret / font / theme
       io.ok(`logged in as ${S.user}. The token stays in this browser until you run logout`);
-      if (who.weak) weakNote(io);
       if (S.needAuth || S.burnGate || S.notFound) await loadPage();
       TERM.setPs1();
       render();
@@ -218,7 +216,6 @@ cmd('whoami', {
     io.out(w.authed
       ? [h('span', { class: 'ok' }, w.user || 'root'), h('span', { class: 'dim' }, ` @ ${w.site} · uploads up to ${w.maxUploadMB} MB`)]
       : [h('span', { class: 'warn' }, 'guest'), h('span', { class: 'dim' }, `: the main page is open to you (images up to ${w.guestUploadMB} MB). Run login to edit other pages`)]);
-    if (w.weak) weakNote(io);
   },
 });
 cmd('who', {
@@ -229,11 +226,11 @@ cmd('who', {
   },
 });
 cmd('wrap', {
-  desc: 'toggle line wrap for code', pal: true,
+  desc: 'word wrap for code on / off, in this browser', pal: true,
   run() {
     S.wrap = !S.wrap;
-    LS.set('wrap', S.wrap ? '1' : '0');
-    view.querySelector('.codeview')?.classList.toggle('wrap', S.wrap);
+    LS.set('nowrap', S.wrap ? null : '1');
+    document.documentElement.classList.toggle('nowrap', !S.wrap);
     ED?.setWrap?.(S.wrap);
   },
 });

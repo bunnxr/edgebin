@@ -249,7 +249,8 @@ pre.codeblock:hover .lang-tag { opacity: 0; }
 .codeview td.ln::before { content: attr(data-n); }
 .codeview td.ln:hover { color: var(--fg); }
 .codeview td.lc { padding: 0 16px; white-space: pre; }
-.codeview.wrap td.lc { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* word wrap, everywhere code is shown; the `wrap` command turns it off (html.nowrap) */
+html:not(.nowrap) :is(.codeview td.lc, .vdiff .lc, .vdiff .band td, pre.codeblock, .blk.t-code pre.txt, .blk.t-raw pre.txt) { white-space: pre-wrap; overflow-wrap: anywhere; }
 .codeview tr:first-child td { padding-top: 12px; }
 .codeview tr:last-child td { padding-bottom: 12px; }
 .codeview tr.hl td { background: color-mix(in srgb, var(--yellow) 12%, transparent); }
@@ -278,7 +279,6 @@ pre.codeblock:hover .lang-tag { opacity: 0; }
 .edhint { font: 11.5px var(--mono); color: var(--faint); margin-top: 8px; }
 .loading { padding: 40px 0; }
 .loading .cursor { display: inline-block; width: 8px; height: 16px; background: var(--faint); animation: blink 1.1s steps(1) infinite; }
-body.wide main, body.wide .top { max-width: 1280px; }
 
 /* language picker + presence in the page head */
 /* language picker reads as plain text in the page head */
@@ -520,8 +520,9 @@ input[type='checkbox']:checked {
 .cedin pre.chl code { display: block; }
 .cedin .cblk { display: block; }
 /* a long script: blocks far from the screen are not laid out. max-content, or a long line would be cut at the block's edge */
-.ced.big:not(.wrap) .cblk { content-visibility: auto; width: max-content; min-width: 100%; }
-.ced.big:not(.wrap) .gblk { content-visibility: auto; }
+.ced.big .cblk { content-visibility: auto; width: max-content; min-width: 100%; }
+.ced.big.wrap .cblk { width: auto; }
+.ced.big .gblk { content-visibility: auto; }
 .gutter .probe { position: absolute; visibility: hidden; }
 .cedin textarea {
   resize: none;
@@ -535,7 +536,7 @@ input[type='checkbox']:checked {
 }
 .cedin textarea::selection { background: var(--sel); -webkit-text-fill-color: transparent; }
 .ced.wrap .cedin textarea, .ced.wrap .cedin pre.chl { white-space: pre-wrap; overflow-wrap: anywhere; }
-.ced.wrap .gutter { display: none; }
+.cedin pre.chl.probe { inset: 0 0 auto; height: auto; padding: 0; visibility: hidden; }
 .ced.ro .cedin textarea { caret-color: transparent; }
 .pmarks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .pmark { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--pc) 9%, transparent); border-left: 3px solid var(--pc); }
@@ -1451,7 +1452,6 @@ html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *
 .vdiff .s { width: 1%; padding: 0 6px 0 10px; user-select: none; -webkit-user-select: none; color: var(--muted); }
 .vdiff .s::before { content: attr(data-s); white-space: pre; }
 .vdiff .lc { padding-right: 16px; white-space: pre; tab-size: 4; }
-.vdiff.wrap .lc { white-space: pre-wrap; overflow-wrap: anywhere; }
 .vdiff .add td { background: rgba(var(--d-add), var(--d-line)); }
 .vdiff .del td { background: rgba(var(--d-del), var(--d-line)); }
 .vdiff .add .n { background: rgba(var(--d-add), var(--d-num)); color: var(--fg); }

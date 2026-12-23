@@ -1,6 +1,7 @@
 // Page width: how wide the document column is (header, page head, the note or code). Drag either
 // side edge of the page (invisible grips; the pointer changes to ↔) to make it wider or narrower,
-// double-click an edge to go back to the default. Remembered in this browser only.
+// double-click an edge to go back to the default. One width for every page, notes and code alike,
+// remembered in this browser only.
 // Terminal: `width` shows it · `width 1100` · `width full` · `width reset`.
 // (theme.js applies the saved width before the first paint, so pages don't jump.)
 

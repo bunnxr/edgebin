@@ -56,7 +56,6 @@ function where() {
   if (y < 4) return { y: 0 };
   if (isCode()) {
     const at = ED.topLine();
-    if (!at) return { y, r: y / document.documentElement.scrollHeight }; // wrapped lines: a share of the page
     return at.i < 0 ? { y } : { y, i: at.i, o: Math.round(at.o), f: print(ED.lines()[at.i] || '') };
   }
   const els = blks();
@@ -113,7 +112,6 @@ for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventList
 
 function target(p) {
   if (!p.y) return 0;
-  if (p.r) return p.r * document.documentElement.scrollHeight;
   if (p.i == null) return p.y;
   if (isCode()) {
     const L = ED.lines();

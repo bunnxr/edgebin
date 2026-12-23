@@ -29,7 +29,6 @@ export function codeLayer(code, box) {
   let text = []; // the lines on screen
   let blocks = []; // { n, L: coloured html lines, el, hot: its colours are drawn }
   let lang = '';
-  let lh = 0;
   let asked = null; // the text the worker is busy with
   let gone = false;
   const near = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) heat(e.target._b); }, { rootMargin: '1200px 0px' });
@@ -44,11 +43,9 @@ export function codeLayer(code, box) {
     const b = { n: L.length, L, hot, el: h('span', { class: 'cblk' }) };
     b.el.innerHTML = (hot ? L.join('\n') : plainHtml(L.join('\n'))) + '\n';
     b.el._b = b;
-    size(b);
     if (!hot) near.observe(b.el);
     return b;
   }
-  const size = (b) => { b.el.style.height = lh ? b.n * lh + 'px' : ''; };
 
   // lines from..to (as they were) become the html lines `L`
   function splice(from, to, L) {
@@ -142,7 +139,15 @@ export function codeLayer(code, box) {
       ask();
       return was.length !== next.length;
     },
-    lineHeight(v) { if (v !== lh) { lh = v; blocks.forEach(size); } },
+    // every block gets its exact height: `lh` is one row (0: not known yet), `tops` the row each line starts on (word wrap) or null
+    sizes(lh, tops) {
+      let at = 0;
+      for (const b of blocks) {
+        const px = lh ? (tops ? tops[at + b.n] - tops[at] : b.n) * lh : 0;
+        at += b.n;
+        if (px !== b.px) b.el.style.height = (b.px = px) ? px + 'px' : '';
+      }
+    },
     destroy() { gone = true; near.disconnect(); },
   };
 }

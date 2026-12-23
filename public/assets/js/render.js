@@ -30,7 +30,6 @@ export function render() {
   ED?.destroy?.();
   ED = null;
   closeCtx();
-  document.body.classList.toggle('wide', false);
   view.replaceChildren();
   updateBrand();
   if (S.invalid) {
@@ -59,7 +58,6 @@ export function render() {
   if (S.burned) view.append(banner('red', 'burn-after-read: this paste has just been deleted from the server. copy it now if you need it.'));
   // one version of the page: read-only, with what it changed in red and green (history.js)
   if (p && S.rev != null && !p.meta?.b && !S.burned) {
-    if (!DOC.isNoteLang(p.meta.l)) document.body.classList.add('wide');
     view.append(versionView(p));
     return updateStatus();
   }
@@ -81,7 +79,6 @@ export function render() {
   }
   const editable = canEdit();
   ED = doc.kind === 'note' ? mountNote(doc, editable) : mountCode(doc, editable);
-  if (doc.kind === 'code') document.body.classList.add('wide');
   view.append(ED.el);
   drawn();
   ED.showPeers?.();
@@ -232,7 +229,7 @@ export function renderCode(src, lang) {
     cells.push(lc);
     tbody.append(h('tr', { id: 'L' + (i + 1) }, h('td', { class: 'ln', 'data-n': i + 1 }), lc));
   });
-  const el = h('div', { class: 'codeview' + (S.wrap ? ' wrap' : '') }, h('table', null, tbody));
+  const el = h('div', { class: 'codeview' }, h('table', null, tbody));
   let anchor = null;
   tbody.addEventListener('click', (e) => {
     const td = e.target.closest('td.ln');

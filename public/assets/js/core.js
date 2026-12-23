@@ -33,8 +33,9 @@ export const S = {
   pages: null,
   pagesAt: 0,
   images: null,
-  wrap: LS.get('wrap') === '1',
+  wrap: LS.get('nowrap') !== '1', // word wrap, on unless turned off with `wrap`
 };
+document.documentElement.classList.toggle('nowrap', !S.wrap);
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);

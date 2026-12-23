@@ -230,7 +230,7 @@ function codeDiff(oldText, newText, lang) {
     colB = b;
     drawn.forEach(paint);
   });
-  return { count, el: h('div', { class: 'vdiff' + (S.wrap ? ' wrap' : '') }, h('table', null, body)) };
+  return { count, el: h('div', { class: 'vdiff' }, h('table', null, body)) };
 }
 
 // ---- a note: the page as it looks, removed and added lines in place
