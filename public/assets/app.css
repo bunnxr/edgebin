@@ -1340,7 +1340,7 @@ body.kbd-on .blk { scroll-margin-bottom: 150px; } /* a highlighted task scrolls 
 .linkrow .linkhost { flex: none; font: 12.5px var(--mono); color: var(--muted); }
 .linkrow input { flex: 1; min-width: 0; font-family: var(--mono); }
 
-/* ---------------------------------------------------------------- folders: the tree in the palette (js/palette.js) and ls output */
+/* ---------------------------------------------------------------- folders: the page list in the palette (js/palette.js) and ls output */
 .pal-item.tr { height: 30px; padding-top: 0; padding-bottom: 0; gap: 0; font: 400 13.5px var(--mono); }
 .pal-item.tr .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 2px; color: var(--fg); }
 .pal-item.tr.folder .nm { color: var(--fg-strong); font-weight: 600; }
@@ -1349,12 +1349,23 @@ body.kbd-on .blk { scroll-margin-bottom: 150px; } /* a highlighted task scrolls 
 .pal-item.tr .nm .dir { color: var(--faint); font-weight: 400; }
 .pal-item.tr .meta { margin-left: auto; padding-left: 14px; color: var(--faint); font-size: 12px; white-space: nowrap; }
 .pal-item.tr mark { background: none; color: var(--accent); font-weight: 700; }
-.tg { flex: none; width: 14px; align-self: stretch; margin-left: 7px; border-left: 1px solid var(--line); }
 .chev { flex: none; position: relative; width: 16px; height: 16px; margin-left: 4px; color: var(--muted); }
-.chev::before { content: ''; position: absolute; left: 4px; top: 5px; width: 5px; height: 5px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform 0.12s; }
-.chev.open::before { transform: rotate(45deg); top: 3px; }
-.chev.none::before { display: none; }
-@media (prefers-reduced-motion: reduce) { .chev::before { transition: none; } }
+.chev::before { content: ''; position: absolute; left: 4px; top: 5px; width: 5px; height: 5px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); }
+/* one folder at a time: the height stays put while you step in and out, and the "back" row stays in view */
+.pal-list.steps { min-height: min(50vh, 256px); overflow-x: hidden; }
+.pal-item.tr .ti { flex: none; display: grid; place-items: center; width: 16px; margin: 0 8px 0 4px; }
+.pal-item.tr .chev { margin: 0 0 0 8px; }
+.pal-item.tr.back { position: sticky; top: -8px; z-index: 1; margin-bottom: 4px; background: var(--panel); }
+.pal-item.tr.back.on { background: var(--panel2); }
+.pal-item.tr.back .chev { margin: 0 8px 0 4px; }
+.pal-item.tr.back .chev::before { left: 6px; transform: rotate(135deg); }
+.pal-item.tr.back .nm { color: var(--fg-strong); font-weight: 600; }
+.pal-list.in > :not(.back) { animation: stepin 0.16s var(--ease) both; }
+.pal-list.out > :not(.back) { animation: stepout 0.16s var(--ease) both; }
+@keyframes stepin { from { opacity: 0; transform: translateX(14px); } }
+@keyframes stepout { from { opacity: 0; transform: translateX(-14px); } }
+@media (pointer: coarse) { .pal-item.tr { height: 42px; } }
+@media (prefers-reduced-motion: reduce) { .pal-list.in > *, .pal-list.out > * { animation: none; } }
 .term-out .fl { color: var(--accent); font-weight: 600; }
 
 /* ---------------------------------------------------------------- settings window on narrow screens (phones, the narrow installed window)
@@ -1384,7 +1395,6 @@ body.kbd-on .blk { scroll-margin-bottom: 150px; } /* a highlighted task scrolls 
    runs for people who asked their system for less motion (the rule near the top of the unslop pass zeroes it). */
 @keyframes fadeout { to { opacity: 0; } }
 @keyframes popout { to { opacity: 0; transform: translateY(-4px) scale(0.985); } }
-@keyframes treein { from { opacity: 0; transform: translateY(-5px); } }
 /* leaving: windows, menus and toasts fade out instead of vanishing */
 .modal-back.out { animation: fadeout 0.12s var(--ease) both; pointer-events: none; }
 .modal-back.out .modal { animation: popout 0.12s var(--ease) both; }
@@ -1399,7 +1409,6 @@ body.kbd-on .blk { scroll-margin-bottom: 150px; } /* a highlighted task scrolls 
 .term[hidden] { opacity: 0; transform: translateY(10px); pointer-events: none; }
 /* palette: a new tab fades in; the rows of a folder you just unfolded glide in */
 .pal-list.swap { animation: fade 0.14s var(--ease); }
-.pal-item.fresh { animation: treein 0.14s var(--ease) both; }
 /* changing the theme cross-fades the colours (the class is on for a third of a second) */
 html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after { transition: background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, fill 0.28s ease, stroke 0.28s ease !important; }
 /* long notes: the browser skips layout and painting for lines that are far off screen (set in js/note.js) */

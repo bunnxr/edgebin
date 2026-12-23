@@ -1,6 +1,6 @@
 // Folders. A folder is just a name prefix: the page "notes/linux" lives in the folder "notes" with no record at all.
 // Only folders made with mkdir (so an empty one can exist) are stored, in the directory (src/directory.js, "f:" keys).
-// This file has the path helpers shared by the commands (cmd-folders.js) and the palette's tree (palette.js).
+// This file has the path helpers shared by the commands (cmd-folders.js) and the palette's page list (palette.js).
 //
 //   S.cwd   the folder the terminal is "in" ('' = the top). Commands that take a page name read it relative to this.
 
@@ -88,23 +88,4 @@ export function allPages(n) {
 export async function loadTree(force = false) {
   const [pages, folders] = await Promise.all([getPages(force), getFolders(force)]);
   return buildTree(pages, folders);
-}
-
-// ---------- which folders are unfolded in the palette's tree ----------
-// Kept in memory only: a folder you unfold stays unfolded every time you reopen the palette, until the site is
-// refreshed. Nothing is saved: it starts with only your own folder unfolded, and starts over when somebody else logs in.
-
-const openSet = new Set();
-let openFor = null;
-export function openFolders() {
-  if (openFor !== S.user) {
-    openFor = S.user;
-    openSet.clear();
-    if (myHome()) openSet.add(myHome());
-  }
-  return openSet;
-}
-// unfold every folder above a page or folder path (a search hit that is a folder)
-export function unfoldTo(path) {
-  for (let p = parentOf(path); p; p = parentOf(p)) openFolders().add(p);
 }

@@ -1,5 +1,5 @@
-// The ctrl+k command palette (pages as a tree, images, commands) and createPage().
-import { $, S, ago, fmtSize, getPages, h, normSlug, randomSlug, svg, toast } from './core.js';
+// The ctrl+k command palette (pages by folder, images, commands) and createPage().
+import { $, S, ago, fmtSize, getPages, h, myHome, normSlug, randomSlug, svg, toast } from './core.js';
 import { LIVE, canEdit } from './live.js';
 import { ED, kbd } from './render.js';
 import { go, prefetch } from './nav.js';
@@ -7,7 +7,7 @@ import { getImages, useImage } from './images.js';
 import { TERM } from './terminal.js';
 import { CMDS, cmd, shortcut } from './registry.js';
 import { hasPlace } from './place.js';
-import { baseOf, buildTree, countPages, getFolders, newPath, openFolders, outside, parentOf, stayMsg, unfoldTo } from './folders.js';
+import { baseOf, buildTree, countPages, folderAt, getFolders, newPath, outside, parentOf, stayMsg } from './folders.js';
 
 export function fuzzy(q, s) {
   if (!q) return 1;
@@ -35,7 +35,7 @@ export const PAL = (() => {
   let sel = 0;
   const TABS = [['pages', 'Pages', 'page'], ['images', 'Images', 'image'], ['commands', 'Commands', 'cmd'], ['all', 'All', 'all']];
   const HINTS = {
-    pages: 'Type to search · → ← fold folders · Shift-Enter creates a page with the name you typed.',
+    pages: 'Type to search · → opens a folder, ← goes back · Shift-Enter creates a page with the name you typed.',
     new: 'Enter creates the page with this name · leave it empty for a random id.',
     images: 'Enter inserts the image into the page (or copies its markdown).',
     commands: 'Enter runs the command · the same commands work in the terminal (`).',
@@ -55,7 +55,7 @@ export const PAL = (() => {
       tabsEl, hint, list);
     root = h('div', { class: 'pal-back', hidden: true, onmousedown: (e) => { if (e.target === root) close(); } }, box);
     document.body.append(root);
-    input.addEventListener('input', () => { sel = 0; refresh(); });
+    input.addEventListener('input', () => { sel = -1; came = ''; refresh(); });
     input.addEventListener('keydown', onKey);
   }
 
@@ -88,7 +88,8 @@ export const PAL = (() => {
     hint.textContent = HINTS[t];
     input.placeholder = t === 'images' ? 'Image' : t === 'commands' ? 'Command' : t === 'all' ? 'Anything' : 'Page';
     tabsEl.querySelectorAll('.pal-tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === (t === 'new' ? 'pages' : t)));
-    sel = 0;
+    sel = -1;
+    came = '';
     refresh();
     list.classList.remove('swap'); void list.offsetWidth; list.classList.add('swap');
     if ((t === 'images' || t === 'all') && S.token && !S.images) getImages().then(refresh);
@@ -100,27 +101,17 @@ export const PAL = (() => {
     input.value = q;
     setTab(t);
     input.focus();
+    const was = sel;
     await Promise.all([getPages(!S.pages), getFolders(true)]);
+    if (sel === was && !input.value) sel = -1; // nobody moved yet: start on the right row of the full list
     refresh();
   }
-  // the tree with one folder unfolded, selected and in view (a folder clicked in the path line)
+  // the palette showing one folder (clicked in the path line)
   async function locate(path) {
-    unfoldTo(path);
-    openFolders().add(path);
-    const show = () => {
-      const at = items.findIndex((x) => x.tree === 'folder' && x.path === path);
-      if (at < 0) return;
-      sel = at;
-      mark();
-      const row = list.children[at];
-      list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - row.offsetHeight * 2; // what is in it shows below it
-    };
+    stepTo(path);
     const loaded = open('pages');
-    if (matchMedia('(pointer: coarse)').matches) input.blur(); // no keyboard over the tree
-    show();
-    const was = sel;
+    if (matchMedia('(pointer: coarse)').matches) input.blur(); // no keyboard over the list
     await loaded;
-    if (isOpen() && tab === 'pages' && !input.value && sel === was) show(); // the fresh list may have moved it
   }
   function close() {
     if (!root || root.hidden) return;
@@ -144,22 +135,39 @@ export const PAL = (() => {
       run: () => go(p.slug),
     }));
   }
-  // ---- pages as a tree (nothing is listed by recency: folders first, then pages, each by name)
-  let fresh = ''; // the folder that was just unfolded: its rows animate in once
-  function treeRows() {
+  // ---- pages, one folder at a time: its folders first, then its pages, each by name (nothing is listed by recency).
+  // It starts in your own folder and remembers where you were until the site is refreshed.
+  let here = null; // the folder on screen ('' = the top)
+  let hereFor = null;
+  let came = ''; // the folder just left: it is highlighted when you step back out
+  let slide = ''; // which way the rows come in: 'in' (from the right) or 'out'
+  const place = () => {
+    if (hereFor !== S.user || here == null) { hereFor = S.user; here = myHome(); }
+    return here;
+  };
+  function stepTo(path) {
+    const from = place();
+    slide = from === path ? '' : path.startsWith(from ? from + '/' : '') ? 'in' : 'out';
+    came = slide === 'out' ? from : '';
+    here = path;
+    sel = -1;
+  }
+  function folderRows() {
     const root = buildTree(S.pages || [], S.folderNames || []);
-    const open = openFolders();
+    if (S.pages && S.folderNames) while (place() && !folderAt(root, here)) here = parentOf(here); // it was moved or deleted
+    const at = place();
+    const n = folderAt(root, at) || { folders: new Map(), pages: [] };
     const out = [];
-    const walk = (n, depth) => {
-      for (const [name, f] of n.folders) {
-        const isOpen = open.has(f.path);
-        out.push({ tree: 'folder', fold: true, path: f.path, label: name, depth, open: isOpen, count: countPages(f), cwd: f.path === S.cwd, run: () => { isOpen ? open.delete(f.path) : open.add(f.path); fresh = isOpen ? '' : f.path; } });
-        if (isOpen) { const at = out.length; walk(f, depth + 1); if (fresh === f.path) for (let i = at; i < out.length; i++) out[i].fresh = true; }
-      }
-      for (const p of n.pages) out.push({ tree: 'page', slug: p.slug, label: baseOf(p.slug), depth, page: p, run: () => go(p.slug) });
-    };
-    walk(root, 0);
+    if (at) out.push({ tree: 'back', path: at, count: countPages(n), run: () => stepTo(parentOf(at)) });
+    for (const [name, f] of n.folders) out.push({ tree: 'folder', path: f.path, label: name, count: countPages(f), cwd: f.path === S.cwd, run: () => stepTo(f.path) });
+    for (const p of n.pages) out.push({ tree: 'page', slug: p.slug, label: baseOf(p.slug), page: p, run: () => go(p.slug) });
     return out;
+  }
+  // the row to start on: the folder you just came out of, else the first one that is not "back"
+  function startRow() {
+    if (items[0]?.tree !== 'back' && !came) return 0;
+    const left = came ? items.findIndex((x) => x.tree === 'folder' && (x.path === came || came.startsWith(x.path + '/'))) : -1;
+    return left >= 0 ? left : items[0]?.tree === 'back' && items.length > 1 ? 1 : 0;
   }
   // while typing: matching folders (pick one to unfold it in the tree) and matching pages with their folder in front
   function searchRows(q) {
@@ -167,7 +175,7 @@ export const PAL = (() => {
     const collect = (n) => n.folders.forEach((f) => { folders.add(f.path); collect(f); });
     collect(buildTree(S.pages || [], S.folderNames || []));
     const fr = [...folders].map((path) => ({ path, s: fuzzy(q, path) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 6)
-      .map(({ path }) => ({ tree: 'hit-folder', path, label: baseOf(path), dir: parentOf(path), run: () => { unfoldTo(path); openFolders().add(path); input.value = ''; } }));
+      .map(({ path }) => ({ tree: 'hit-folder', path, label: baseOf(path), dir: parentOf(path), run: () => { input.value = ''; stepTo(path); } }));
     const pr = (S.pages || []).map((p) => ({ p, s: fuzzy(q, p.slug + ' ' + (p.title || '')) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 100)
       .map(({ p }) => ({ tree: 'hit', slug: p.slug, label: baseOf(p.slug), dir: parentOf(p.slug), page: p, run: () => go(p.slug) }));
     return [...fr, ...pr];
@@ -177,17 +185,19 @@ export const PAL = (() => {
     return i < 0 ? text : [text.slice(0, i), h('mark', null, text.slice(i, i + q.length)), text.slice(i + q.length)];
   };
   function treeEl(it, i, q) {
-    const guides = Array.from({ length: it.depth || 0 }, () => h('span', { class: 'tg' }));
     const lang = it.page && it.page.lang && it.page.lang !== 'md' ? it.page.lang : '';
     const kind = it.tree === 'hit-folder' ? 'folder' : it.tree === 'hit' ? 'page' : it.tree;
-    const cls = 'pal-item tr ' + kind + (i === sel ? ' on' : '') + (it.fresh ? ' fresh' : '') + (it.tree === 'page' && it.slug === S.slug && S.rev == null ? ' cur' : '') + (it.cwd ? ' cwd' : '');
-    const body = it.tree === 'folder'
-      ? [...guides, h('span', { class: 'chev' + (it.open ? ' open' : '') }), h('span', { class: 'nm' }, it.label), h('span', { class: 'meta' }, String(it.count))]
-      : it.tree === 'page'
-        ? [...guides, h('span', { class: 'chev none' }), h('span', { class: 'nm' }, it.label), lang ? h('span', { class: 'meta' }, lang) : null]
-        : [h('span', { class: 'chev' + (it.tree === 'hit-folder' ? '' : ' none') }), h('span', { class: 'nm' }, it.dir ? h('span', { class: 'dir' }, it.dir + '/') : null, hl(it.label, q)),
-          h('span', { class: 'meta' }, it.tree === 'hit-folder' ? 'folder' : lang)];
-    return h('li', { class: cls, onmousemove: () => { if (sel !== i) { sel = i; mark(); } }, onclick: () => pick(i) }, ...body);
+    const cls = 'pal-item tr ' + kind + (i === sel ? ' on' : '') + (it.tree === 'page' && it.slug === S.slug && S.rev == null ? ' cur' : '') + (it.cwd ? ' cwd' : '');
+    const into = h('span', { class: 'chev' });
+    const body = it.tree === 'back'
+      ? [h('span', { class: 'chev back' }), h('span', { class: 'nm' }, parentOf(it.path) ? h('span', { class: 'dir' }, parentOf(it.path) + '/') : null, baseOf(it.path)), h('span', { class: 'meta' }, it.count === 1 ? '1 page' : it.count + ' pages')]
+      : it.tree === 'folder'
+        ? [h('span', { class: 'ti' }, svg('folder')), h('span', { class: 'nm' }, it.label), h('span', { class: 'meta' }, String(it.count)), into]
+        : it.tree === 'page'
+          ? [h('span', { class: 'ti' }, svg('page')), h('span', { class: 'nm' }, it.label), lang ? h('span', { class: 'meta' }, lang) : null]
+          : [h('span', { class: 'ti' }, svg(kind)), h('span', { class: 'nm' }, it.dir ? h('span', { class: 'dir' }, it.dir + '/') : null, hl(it.label, q)),
+            it.tree === 'hit-folder' ? h('span', { class: 'meta' }, 'folder') : lang ? h('span', { class: 'meta' }, lang) : null, it.tree === 'hit-folder' ? into : null];
+    return h('li', { class: cls, title: it.tree === 'back' ? 'back' : null, onmousemove: () => { if (sel !== i) { sel = i; mark(); } }, onclick: () => pick(i) }, ...body);
   }
   function imageItems() {
     if (!S.token) return [{ key: '', label: 'login to browse images', icon: 'image', run: () => { TERM.open(); TERM.run('login'); } }];
@@ -223,7 +233,7 @@ export const PAL = (() => {
       src = [{ key: '', label: q ? (slug ? (outside(slug) ? stayMsg(slug) : `create ~/${slug}`) : 'invalid name') : into ? `create random page in ~/${into}/` : 'create random page', icon: 'newpage', run: () => createPage(q, { rel: true }) }];
       items = src;
     } else if (tab === 'pages') {
-      items = q ? searchRows(q) : treeRows();
+      items = q ? searchRows(q) : folderRows();
     } else if (tab === 'all' && !q) {
       items = []; // nothing is listed until you type: no "recent" lists
     } else {
@@ -235,9 +245,10 @@ export const PAL = (() => {
         .slice(0, 120)
         .map((x) => x.it);
     }
+    if (sel < 0) sel = tab === 'pages' && !q ? startRow() : 0;
     sel = Math.min(sel, Math.max(0, items.length - 1));
     marked = sel;
-    if (tab !== 'pages' || input.value.trim()) fresh = '';
+    list.classList.toggle('steps', tab === 'pages');
     list.replaceChildren(
       ...items.map((it, i) => it.tree ? treeEl(it, i, q) :
         h('li', { class: 'pal-item' + (i === sel ? ' on' : ''), onmousemove: () => { if (sel !== i) { sel = i; mark(); } }, onclick: () => pick(i) },
@@ -246,6 +257,7 @@ export const PAL = (() => {
           it.desc ? h('span', { class: 'desc' }, it.desc) : null,
           it.sub ? h('span', { class: 'sub' }, it.sub) : null)),
     );
+    if (items.length === 1 && items[0].tree === 'back') list.append(h('li', { class: 'pal-empty' }, 'nothing in this folder yet'));
     if (!items.length) {
       if (tab === 'choose') return list.append(h('li', { class: 'pal-empty' }, 'no match'));
       list.append(h('li', { class: 'pal-empty' },
@@ -270,13 +282,14 @@ export const PAL = (() => {
   function pick(i) {
     const it = items[i];
     if (!it) return;
-    if (it.fold || it.tree === 'hit-folder') { // a folder: fold or unfold it here, and keep the palette open
-      const path = it.path;
+    if (it.tree === 'folder' || it.tree === 'back' || it.tree === 'hit-folder') { // step into it, or back out, and keep the palette open
       it.run();
       refresh();
-      sel = Math.max(0, items.findIndex((x) => x.tree === 'folder' && x.path === path));
+      list.scrollTop = 0;
       mark();
-      input.focus();
+      list.classList.remove('swap', 'in', 'out');
+      if (slide) { void list.offsetWidth; list.classList.add(slide); }
+      if (document.activeElement !== input && !matchMedia('(pointer: coarse)').matches) input.focus();
       return;
     }
     picking = true;
@@ -290,17 +303,10 @@ export const PAL = (() => {
     else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) { e.preventDefault(); sel = Math.max(0, sel - 1); mark(); }
     else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && tab === 'pages' && !input.value && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const it = items[sel];
-      if (!it) return;
-      const right = e.key === 'ArrowRight';
-      if (it.tree === 'folder' && right && !it.open) { e.preventDefault(); pick(sel); }
-      else if (it.tree === 'folder' && right) { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); mark(); }
-      else if (it.tree === 'folder' && it.open) { e.preventDefault(); pick(sel); }
-      else if (!right) { // up to the folder this row is in
-        const up = it.tree === 'folder' ? parentOf(it.path) : parentOf(it.slug || '');
-        const at = items.findIndex((x) => x.tree === 'folder' && x.path === up);
-        if (up && at >= 0) { e.preventDefault(); sel = at; mark(); }
-      }
+      if (e.key === 'ArrowRight') { if (it?.tree === 'folder') { e.preventDefault(); pick(sel); } }
+      else if (items[0]?.tree === 'back') { e.preventDefault(); pick(0); }
     }
+    else if (e.key === 'Backspace' && tab === 'pages' && !input.value && items[0]?.tree === 'back') { e.preventDefault(); pick(0); }
     else if (e.key === 'Enter' && e.shiftKey && tab !== 'choose') {
       e.preventDefault();
       const q = input.value.trim();
@@ -339,6 +345,7 @@ export async function createPage(name, { lang = '', rel = false } = {}) {
 
 shortcut('Command palette', 'tab', 'Switch between pages, images and commands');
 shortcut('Command palette', 'up / down', 'Move through the results');
+shortcut('Command palette', 'right / left', 'Open the highlighted folder / go back out (backspace too)');
 shortcut('Command palette', 'enter', 'Open the highlighted result');
 shortcut('Command palette', 'shift+enter', 'Create a page named exactly what you typed');
 shortcut('Command palette', 'esc', 'Close');
