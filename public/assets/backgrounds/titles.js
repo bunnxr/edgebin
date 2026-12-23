@@ -41,6 +41,9 @@ const WORDS = {
     2: 'house kitchen bedroom bathroom furniture decor decorating decoration sofa couch curtain apartment chore laundry housekeeping interior homemaking renovation housewarming household cozy ghar',
     1: 'home rent room cleaning landlord maid plumber electrician dishes',
   },
+  claude: {
+    4: 'claude', // 4: it is about computers anyway
+  },
 };
 // two words together: worth points, or (0) not what the single words say
 const PAIRS = {

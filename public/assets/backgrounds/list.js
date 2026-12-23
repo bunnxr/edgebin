@@ -16,6 +16,7 @@ export const BACKGROUNDS = [
   { id: 'gym', name: 'Gym', desc: 'a dumbbell and a water bottle' },
   { id: 'mountains', name: 'Mountains', desc: '3D peaks with light from one side' },
   { id: 'beagle', name: 'Beagle', desc: 'a beagle, sitting and looking at you' },
+  { id: 'claude', name: 'Claude Code', desc: 'its little pixel creature' },
 ];
 
 export const NO_BACKGROUND = 'none';
