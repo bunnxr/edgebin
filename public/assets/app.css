@@ -788,7 +788,8 @@ input[type='checkbox']:checked {
 .hljs-title.class_, .hljs-class .hljs-title, .hljs-type, .hljs-title.class_.inherited__ { color: var(--c-type); }
 .hljs-built_in { color: var(--c-builtin); }
 .hljs-attr, .hljs-attribute, .hljs-property, .hljs-selector-attr, .hljs-selector-pseudo { color: var(--c-prop); }
-.hljs-name, .hljs-tag, .hljs-selector-id, .hljs-selector-class { color: var(--c-tag); }
+.hljs-tag { color: var(--c-punct); }
+.hljs-name, .hljs-selector-id, .hljs-selector-class { color: var(--c-tag); }
 .hljs-tag .hljs-attr { color: var(--c-prop); }
 .hljs-variable, .hljs-params { color: var(--c-var); }
 .hljs-operator { color: var(--c-op); }

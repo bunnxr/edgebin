@@ -295,6 +295,29 @@ export function toTodoBlocks(blocks) {
   return out;
 }
 
+// Is this text XML? 'xml', 'svg', or null: also null for web pages, their fragments, and JSX. Used when something is
+// pasted (js/lang.js) and when Claude saves a page without saying what it is (src/mcp.js).
+const HTML_TAG = /^(?:html|head|body|title|meta|link|base|script|style|template|slot|div|span|p|a|b|i|u|s|em|strong|small|mark|kbd|sub|sup|br|hr|h[1-6]|ul|ol|li|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|caption|form|input|button|label|select|option|textarea|fieldset|img|picture|video|audio|source|canvas|iframe|nav|main|header|footer|section|article|aside|figure|figcaption|details|summary|pre|code|blockquote|center|font|dialog)$/i;
+export function xmlKind(text) {
+  let t = String(text || '').replace(/^\ufeff/, '').trim();
+  const declared = /^<\?xml[\s?]/.test(t);
+  // what may come before the first tag: <?...?>, <!-- ... --> and <!DOCTYPE ...>
+  for (let m; (m = t.match(/^<(\?|!--|!DOCTYPE\b)/i)); ) {
+    const close = m[1] === '?' ? '?>' : m[1] === '!--' ? '-->' : /^[^>]*\[/.test(t) ? ']>' : '>';
+    const at = t.indexOf(close);
+    if (at < 0) return declared ? 'xml' : null;
+    t = t.slice(at + close.length).trimStart();
+  }
+  const root = t.match(/^<([A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?)(?=[\s/>])/)?.[1];
+  if (root && /^(?:svg:)?svg$/.test(root)) return 'svg';
+  if (declared) return 'xml';
+  if (!root || HTML_TAG.test(root)) return null;
+  if (!/(?:\/|<\/[\w.:-]+\s*|--)>$/.test(t)) return null; // ends with a closed tag
+  if (!t.includes('</' + root) && !/^<[^<>]*\/>/.test(t)) return null; // and the first one is closed
+  if (/=\{|>\s*\{[A-Za-z_]\w*[.(}]/.test(t.slice(0, 8000))) return null; // JSX
+  return 'xml';
+}
+
 // The type a new page starts with when nobody chose one: "todo" in its own name (not its folder's) makes it a to-do list.
 // A name with an ending (todo.py) is a file, not a list.
 export function newPageLang(slug) {

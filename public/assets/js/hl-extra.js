@@ -2,7 +2,7 @@
 // pipes; calls and operators in most languages). This colours those leftovers. It only wraps text that has no colour yet, never changes the
 // text itself, and runs as a highlight.js plugin, so the editor, the viewer and code blocks in notes all get it.
 const CODE = new Set(['javascript', 'typescript', 'python', 'go', 'rust', 'c', 'cpp', 'csharp', 'java', 'kotlin', 'swift', 'php', 'ruby', 'lua']);
-const modeOf = (l) => (l === 'bash' || l === 'shell' ? 'sh' : l === 'powershell' ? 'ps' : CODE.has(l) ? 'code' : null);
+const modeOf = (l) => (l === 'bash' || l === 'shell' ? 'sh' : l === 'powershell' ? 'ps' : CODE.has(l) ? 'code' : l === 'xml' || l === 'svg' ? 'xml' : null);
 // highlight.js groups that only wrap other code: the plain text inside them counts as plain too
 const OPEN = /^(hljs-(function|class|params|subst)|language-\S+)$/;
 const MAX = 1_600_000; // characters (whole files are coloured in a background worker)
@@ -112,7 +112,21 @@ function code(st, s) {
   });
 }
 
+// XML: the <![CDATA[ and ]]> around raw text, and the text itself
+let raw = false;
+function xml(s) {
+  let out = '';
+  for (const part of s.split(/(&lt;!\[CDATA\[|\]\]&gt;)/)) {
+    if (!part) continue;
+    if (part.startsWith('&lt;![CDATA[')) { raw = true; out += T('hljs-meta', part); }
+    else if (raw && part === ']]&gt;') { raw = false; out += T('hljs-meta', part); }
+    else out += raw && part.trim() ? T('hljs-string', part) : part;
+  }
+  return out;
+}
+
 export function enrich(html, lang) {
+  raw = false;
   const top = modeOf(lang);
   if (html.length > MAX * 3 || (!top && !html.includes('"language-'))) return html;
   let st = start();
@@ -155,7 +169,7 @@ export function enrich(html, lang) {
       [plain, mode, str, st] = stack.pop() || [true, top, false, st];
       out += s;
     } else if (str) out += inString(mode, s, expands);
-    else out += !plain ? s : mode === 'sh' ? shell(st, s) : mode === 'ps' ? power(st, s) : mode === 'code' ? code(st, s) : s;
+    else out += !plain ? s : mode === 'sh' ? shell(st, s) : mode === 'ps' ? power(st, s) : mode === 'code' ? code(st, s) : mode === 'xml' ? xml(s) : s;
   }
   return out;
 }

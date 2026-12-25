@@ -9,7 +9,7 @@ import { writePage } from './cli.js';
 import { relink } from './rename.js';
 import { outline } from './outline.js';
 import { dropLink, retarget } from './links.js';
-import { EXT, HOMES, inHomes, isNoteLang } from '../public/assets/doc.js';
+import { EXT, HOMES, inHomes, isNoteLang, xmlKind } from '../public/assets/doc.js';
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -95,7 +95,7 @@ const TOOLS = [
   {
     name: 'write_note',
     description: 'Create a page from markdown, or a script / code page when "language" is set (new pages are common: visible to every logged-in user, never to people outside the login; the user can make one private or public in its settings). Put it in a fitting folder, e.g. "notes/linux". Fails if it already exists unless overwrite is true (which replaces the whole page; the old text stays in history). To change an existing note use edit_note, to change a script use replace_text.',
-    inputSchema: { type: 'object', properties: { path: PATH, content: str('Markdown, or the plain source when it is a script'), language: str('For scripts and code: "powershell", "sh" (bash), "py", "js", "json", "yaml", ... Leave out for notes.'), overwrite: { type: 'boolean' }, summary: SUMMARY }, required: ['path', 'content', 'summary'] },
+    inputSchema: { type: 'object', properties: { path: PATH, content: str('Markdown, or the plain source when it is a script'), language: str('For scripts and code: "powershell", "sh" (bash), "py", "js", "json", "yaml", "xml", ... Leave out for notes.'), overwrite: { type: 'boolean' }, summary: SUMMARY }, required: ['path', 'content', 'summary'] },
     annotations: { destructiveHint: false },
   },
   {
@@ -215,7 +215,7 @@ async function newInsideHome(env, slug) {
 // What kind of page a write makes: the language asked for, else what the page already is (a script stays a script),
 // else what its name or first line gives away, else a note.
 const LANGS = { bash: 'sh', shell: 'sh', zsh: 'sh', ps1: 'powershell', pwsh: 'powershell', python: 'py', javascript: 'js', typescript: 'ts', yml: 'yaml', plaintext: 'text', txt: 'text', note: 'md' };
-const NAMED = { ps1: 'powershell', psm1: 'powershell', sh: 'sh', bash: 'sh', py: 'py' };
+const NAMED = { ps1: 'powershell', psm1: 'powershell', sh: 'sh', bash: 'sh', py: 'py', xml: 'xml', xsd: 'xml', xsl: 'xml', xslt: 'xml', xaml: 'xml', plist: 'xml', csproj: 'xml', svg: 'svg' };
 async function pageLang(env, user, slug, a) {
   if (a.language) {
     const l = String(a.language).trim().toLowerCase();
@@ -233,7 +233,7 @@ async function pageLang(env, user, slug, a) {
   if (/^#!.*\b(ba|z|da)?sh\b/.test(first)) return 'sh';
   if (/^#!.*\bpython/.test(first)) return 'py';
   if (/^#!.*\bpwsh\b|^#requires\s+-|^\[CmdletBinding\(|^param\s*\(/i.test(first)) return 'powershell';
-  return 'md';
+  return xmlKind(a.content) || 'md';
 }
 
 // The page called `slug`, or the only one with that name in some folder ("backup" finds "bunny/scripts/backup",

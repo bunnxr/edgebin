@@ -2,6 +2,7 @@
 import { $, S, h, svg } from './core.js';
 import { go } from './nav.js';
 import { splitHtmlLines } from './hl-extra.js';
+import { xmlKind } from '../doc.js';
 
 let hljsP = null;
 export function loadHljs() {
@@ -70,8 +71,8 @@ export async function detectLang(text, minRelevance = 6) {
   if (/^#!.*node/.test(first)) return 'js';
   if (/^<\?php/.test(t)) return 'php';
   if (/^<!doctype html|^<html[\s>]/i.test(t)) return 'html';
-  if (/^<svg[\s>]/i.test(t)) return 'svg';
-  if (/^<\?xml/.test(t)) return /<svg[\s>]/.test(t) ? 'svg' : 'xml';
+  const xml = xmlKind(t);
+  if (xml) return xml;
   if (/^[[{]/.test(t)) { try { JSON.parse(t); return 'json'; } catch {} }
   if (/^FROM\s+\S+/im.test(t) && /^(RUN|CMD|COPY|ENTRYPOINT|WORKDIR)\s/m.test(t)) return 'dockerfile';
   if (/^(diff --git |--- \S|@@ -\d)/m.test(t) && /^[+-]/m.test(t)) return 'diff';
