@@ -69,7 +69,7 @@ built for people who live in a terminal.
   terminal prompt, status bar, presence chips, history and `ls -l` show who made each change.
 - **One main page plus as many named pages as you want** (`/`, `/charlie`, `/notes/linux`, …).
   Open or create pages from a command palette (`ctrl+space` or `ctrl+k`); `shift+enter` creates a page with the
-  exact name you typed.
+  name you typed, in the folder that is open there.
 - **A real terminal** (press `` ` ``) with `ls`, `cd`, `cat`, `edit`, `mv`, `cp`, `rm`, `grep`,
   `history`, `diff`, `restore`, `set`, `detect`, `preview`, `who`, `login` and more. It has tab
   completion and history.

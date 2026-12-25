@@ -35,7 +35,7 @@ export const PAL = (() => {
   let sel = 0;
   const TABS = [['pages', 'Pages', 'page'], ['images', 'Images', 'image'], ['commands', 'Commands', 'cmd'], ['all', 'All', 'all']];
   const HINTS = {
-    pages: 'Type to search · → opens a folder, ← goes back · Shift-Enter creates a page with the name you typed.',
+    pages: 'Type to search · → opens a folder, ← goes back · Shift-Enter creates a page with that name in the open folder.',
     new: 'Enter creates the page with this name · leave it empty for a random id.',
     images: 'Enter inserts the image into the page (or copies its markdown).',
     commands: 'Enter runs the command · the same commands work in the terminal (`).',
@@ -178,7 +178,11 @@ export const PAL = (() => {
       .map(({ path }) => ({ tree: 'hit-folder', path, label: baseOf(path), dir: parentOf(path), run: () => { input.value = ''; stepTo(path); } }));
     const pr = (S.pages || []).map((p) => ({ p, s: fuzzy(q, p.slug + ' ' + (p.title || '')) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 100)
       .map(({ p }) => ({ tree: 'hit', slug: p.slug, label: baseOf(p.slug), dir: parentOf(p.slug), page: p, run: () => go(p.slug) }));
-    return [...fr, ...pr];
+    // the name typed, as a new page in the folder on screen
+    const slug = normSlug(newPath(q, place()));
+    const make = S.token && S.pages && slug && !outside(slug) && !S.pages.some((p) => p.slug === slug)
+      ? [{ tree: 'new', label: baseOf(slug), dir: parentOf(slug), run: () => createPage('/' + slug, { rel: true }) }] : [];
+    return [...fr, ...pr, ...make];
   }
   const hl = (text, q) => {
     const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
@@ -186,7 +190,7 @@ export const PAL = (() => {
   };
   function treeEl(it, i, q) {
     const lang = it.page && it.page.lang && it.page.lang !== 'md' ? it.page.lang : '';
-    const kind = it.tree === 'hit-folder' ? 'folder' : it.tree === 'hit' ? 'page' : it.tree;
+    const kind = it.tree === 'hit-folder' ? 'folder' : it.tree === 'hit' ? 'page' : it.tree === 'new' ? 'newpage' : it.tree;
     const cls = 'pal-item tr ' + kind + (i === sel ? ' on' : '') + (it.tree === 'page' && it.slug === S.slug && S.rev == null ? ' cur' : '') + (it.cwd ? ' cwd' : '');
     const into = h('span', { class: 'chev' });
     const body = it.tree === 'back'
@@ -195,8 +199,8 @@ export const PAL = (() => {
         ? [h('span', { class: 'ti' }, svg('folder')), h('span', { class: 'nm' }, it.label), h('span', { class: 'meta' }, String(it.count)), into]
         : it.tree === 'page'
           ? [h('span', { class: 'ti' }, svg('page')), h('span', { class: 'nm' }, it.label), lang ? h('span', { class: 'meta' }, lang) : null]
-          : [h('span', { class: 'ti' }, svg(kind)), h('span', { class: 'nm' }, it.dir ? h('span', { class: 'dir' }, it.dir + '/') : null, hl(it.label, q)),
-            it.tree === 'hit-folder' ? h('span', { class: 'meta' }, 'folder') : lang ? h('span', { class: 'meta' }, lang) : null, it.tree === 'hit-folder' ? into : null];
+          : [h('span', { class: 'ti' }, svg(kind)), h('span', { class: 'nm' }, it.dir ? h('span', { class: 'dir' }, it.dir + '/') : null, it.tree === 'new' ? it.label : hl(it.label, q)),
+            it.tree === 'new' ? h('span', { class: 'meta' }, 'new page') : it.tree === 'hit-folder' ? h('span', { class: 'meta' }, 'folder') : lang ? h('span', { class: 'meta' }, lang) : null, it.tree === 'hit-folder' ? into : null];
     return h('li', { class: cls, title: it.tree === 'back' ? 'back' : null, onmousemove: () => { if (sel !== i) { sel = i; mark(); } }, onclick: () => pick(i) }, ...body);
   }
   function imageItems() {
@@ -263,7 +267,7 @@ export const PAL = (() => {
       list.append(h('li', { class: 'pal-empty' },
         tab === 'all' && !q ? 'start typing to search pages, images and commands'
           : tab === 'pages' || tab === 'all'
-          ? (q ? ['no match. Press ', h('kbd', null, 'shift+enter'), ` to create ~/${normSlug(newPath(q)) || '?'}`] : S.pages ? 'no pages yet' : 'loading…')
+          ? (q ? ['no match. Press ', h('kbd', null, 'shift+enter'), ` to create ~/${normSlug(newPath(q, tab === 'pages' ? place() : '')) || '?'}`] : S.pages ? 'no pages yet' : 'loading…')
           : tab === 'images' ? (S.images ? 'no images yet. Paste one into a page' : 'loading…') : 'no match'));
     }
   }
@@ -312,7 +316,7 @@ export const PAL = (() => {
       const q = input.value.trim();
       if (!q) return;
       close();
-      createPage(q, { rel: true });
+      createPage(tab === 'pages' ? '/' + newPath(q, place()) : q, { rel: true });
     } else if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
     else if (e.key === 'Tab' && tab !== 'choose') {
       e.preventDefault();
@@ -347,5 +351,5 @@ shortcut('Command palette', 'tab', 'Switch between pages, images and commands');
 shortcut('Command palette', 'up / down', 'Move through the results');
 shortcut('Command palette', 'right / left', 'Open the highlighted folder / go back out (backspace too)');
 shortcut('Command palette', 'enter', 'Open the highlighted result');
-shortcut('Command palette', 'shift+enter', 'Create a page named exactly what you typed');
+shortcut('Command palette', 'shift+enter', 'Create a page with the name you typed, in the folder that is open');
 shortcut('Command palette', 'esc', 'Close');

@@ -31,8 +31,10 @@ export function absRef(arg, from = cwd()) {
 }
 // Where something new goes. A plain name ("ideas", "scripts/x") lands in your own folder; a name that starts with a
 // person's folder, or a terminal that is inside a folder (cd), is taken as it is. No name: a random one.
-export function newPath(name = '') {
+// `folder`: the folder open in the palette, if any; the page goes there.
+export function newPath(name = '', folder = '') {
   const a = String(name).trim() || randomSlug();
+  if (folder && !/^[/~]/.test(a) && !inHomes(absPath(a, ''))) return absPath(a, folder);
   if (cwd() || /^[/~]/.test(a) || inHomes(absPath(a))) return absPath(a);
   return absPath(a, myHome());
 }
