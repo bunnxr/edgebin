@@ -80,7 +80,7 @@ export function openSettings() {
   const curRaw = !!curKey && m.km === 'raw';
   const curSel = curKey ? curProv + (curRaw ? '|raw' : '') : '';
   const linkSel = h('select', null, h('option', { value: '' }, 'none: the normal address only'));
-  const linkName = h('input', { type: 'text', value: curName, placeholder: S.slug.split('/').pop().replace(/[^a-z0-9_-]/g, '-').replace(/^[^a-z0-9]+/, '') || 'name', spellcheck: 'false', autocomplete: 'off', maxlength: '64', 'aria-label': 'link name' });
+  const linkName = h('input', { type: 'text', value: curName, placeholder: S.slug.split('/').pop().replace(/[^a-z0-9._-]/g, '-').replace(/^[^a-z0-9]+|\.+$/g, '') || 'name', spellcheck: 'false', autocomplete: 'off', maxlength: '64', 'aria-label': 'link name' });
   const linkHost = h('span', { class: 'linkhost' });
   const linkCopy = h('button', { class: 'btn', type: 'button', onclick: () => copy(linkHost.textContent + linkName.value.trim(), 'link copied') }, 'copy');
   const linkRow = h('div', { class: 'linkrow', hidden: true }, linkHost, linkName, linkCopy);

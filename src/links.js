@@ -17,8 +17,8 @@
 
 import { HttpError } from './util.js';
 
-const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/; // the shortener's own rule
-const RESERVED = new Set(['favicon.ico', '404', 'index']); // pages of the portfolio Worker
+const NAME_RE = /^(?!.*\.\.)[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9_-])?$/; // the shortener's own rule
+const RESERVED = new Set(['favicon.ico', 'favicon.svg', '404', '404.html', 'index', 'index.html']); // files of the portfolio Worker
 
 export const parseKey = (k) => {
   const i = String(k || '').indexOf(':');
@@ -58,7 +58,7 @@ const PROVIDERS = { shortener };
 export const listProviders = (env) => Object.values(PROVIDERS).filter((p) => p.available(env)).map((p) => ({ id: p.id, label: p.label, host: p.host(env) }));
 
 export function checkName(name) {
-  if (!NAME_RE.test(name)) throw new HttpError(400, 'a link name is letters, numbers, - and _ (up to 64), starting with a letter or number');
+  if (!NAME_RE.test(name)) throw new HttpError(400, 'a link name is letters, numbers, dots, - and _ (up to 64), starting with a letter or number and not ending with a dot');
   if (RESERVED.has(name)) throw new HttpError(400, `"${name}" is reserved`);
 }
 
