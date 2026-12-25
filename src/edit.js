@@ -11,6 +11,9 @@
 //   tick              { text, done?, all? }            check / uncheck a to-do line (done defaults to true)
 //   remove            { text, all? }                   delete lines that contain the text
 //   relink            { from, to }                     point [[from]] and (/from) links at a renamed page
+//
+// Scripts and other code are plain text, not blocks: replaceInCode() swaps pieces of that text and returns
+// the character changes (ops) open tabs apply. Several edits go in one call, all or nothing.
 
 import { parseNote, cleanBlock, TEXTY } from '../public/assets/doc.js';
 import { normSlug } from './util.js';
@@ -152,6 +155,75 @@ export function applyEdit(blocks, edit) {
 
   if (next.length > MAX_BLOCKS) throw fail('page would have too many lines');
   return { blocks: next, summary: notes.join('; ') || 'no change' };
+}
+
+// Several edits, one after the other. The first that fails stops all of them: the caller keeps the old page.
+function eachEdit(edits, run) {
+  const notes = [];
+  edits.forEach((e, i) => {
+    try {
+      notes.push(run(e));
+    } catch (err) {
+      if (edits.length > 1) err.message = `edit ${i + 1} of ${edits.length} failed, so none of them were made: ${err.message}`;
+      throw err;
+    }
+  });
+  return notes.join('; ');
+}
+
+export function applyEdits(blocks, edits) {
+  let cur = blocks;
+  const summary = eachEdit(edits, (e) => {
+    const r = applyEdit(cur, e);
+    cur = r.blocks;
+    return r.summary;
+  });
+  return { blocks: cur, summary };
+}
+
+const MAX_OPS = 100; // more separate changes than this reach open tabs as one
+const lineAt = (text, at) => text.slice(0, at).split('\n').length;
+const lines = (s) => s.split('\n').length;
+
+// Why a text was not found: show the real lines where it starts, so the script need not be read again.
+function nearMiss(text, find) {
+  const first = find.split('\n').map((l) => l.trim()).find(Boolean);
+  if (!first) return '';
+  const all = text.split('\n');
+  const at = all.map((l) => l.trim()).indexOf(first);
+  if (at < 0) return '. Read the lines you want to change with read_note';
+  return `. It must match exactly, spaces included. From line ${at + 1} the page has:\n${all.slice(at, at + Math.min(lines(find) + 1, 20)).join('\n').slice(0, 2000)}`;
+}
+
+// Returns the new text, a summary, and the ops ({ p, d } delete, { p, i } insert) that lead to it.
+// Each edit: { find, replace, all? }.
+export function replaceInCode(before, edits) {
+  let text = before;
+  const ops = [];
+  const nl = before.includes('\r\n') ? '\r\n' : '\n';
+  const own = (s) => String(s ?? '').replace(/\r\n/g, '\n').replace(/\n/g, nl);
+  const put = (p, d, i) => {
+    if (d) ops.push({ p, d });
+    if (i) ops.push({ p, i });
+    text = text.slice(0, p) + i + text.slice(p + d);
+  };
+  const summary = eachEdit(edits, (e) => {
+    const find = own(e.find);
+    if (!find) throw fail('need "find"');
+    if (typeof e.replace !== 'string') throw fail('need "replace" (an empty text deletes what was found)');
+    const to = own(e.replace);
+    const hits = [];
+    for (let i = text.indexOf(find); i >= 0; i = text.indexOf(find, i + find.length)) hits.push(i);
+    if (!hits.length) throw fail(`that text is not on this page${nearMiss(text, find)}`);
+    if (hits.length > 1 && !e.all) throw fail(`that text is there ${hits.length} times (lines ${hits.slice(0, 12).map((i) => lineAt(text, i)).join(', ')}${hits.length > 12 ? ', ...' : ''}). Include a neighbouring line in "find", or set all: true`);
+    if (find === to) return 'no change';
+    const line = lineAt(text, hits[0]);
+    if (hits.length > MAX_OPS) put(0, text.length, text.split(find).join(to));
+    else for (const i of hits.reverse()) put(i, find.length, to);
+    return hits.length === 1 ? `changed line ${line}` : `changed ${hits.length} places`;
+  });
+  if (ops.length > MAX_OPS) ops.splice(0, ops.length, { p: 0, d: before.length }, { p: 0, i: text });
+  return { text, summary, ops: text === before ? [] : ops.filter((o) => o.d || o.i) };
 }
 
 // What changed between two block lists, as the live messages open tabs understand.

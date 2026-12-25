@@ -164,6 +164,12 @@ export const liveMethods = {
     }
   },
 
+  // remember a code change, to fit edits that were made before it arrived
+  keepOp(d, o) {
+    d.hist.push(o);
+    if (d.hist.length > HIST) d.hist.splice(0, d.hist.length - HIST);
+  },
+
   onOp(ws, at, d, m) {
     if (d.kind !== 'code') return this.send(ws, this.snap(d));
     const base = Number(m.v);
@@ -181,8 +187,7 @@ export const liveMethods = {
     }
     d.text = next;
     d.v++;
-    d.hist.push(o);
-    if (d.hist.length > HIST) d.hist.splice(0, d.hist.length - HIST);
+    this.keepOp(d, o);
     this.touch(at.name);
     this.send(ws, { t: 'ack', v: d.v });
     this.broadcast({ t: 'op', v: d.v, o, cid: at.cid }, at.cid);

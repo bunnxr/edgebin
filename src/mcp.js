@@ -7,20 +7,22 @@ import { userOf, normSlug, err, json } from './util.js';
 import { roomCall, dirCall } from './rooms.js';
 import { writePage } from './cli.js';
 import { relink } from './rename.js';
+import { outline } from './outline.js';
 import { dropLink, retarget } from './links.js';
 import { EXT, HOMES, inHomes, isNoteLang } from '../public/assets/doc.js';
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-const INSTRUCTIONS = `This is the user's edgebin notes app. Pages are markdown notes with nested names like "notes/linux": the "/" makes folders (a folder is just the start of page names, so it exists once a page is in it; make_folder makes an empty one). Before doing anything else in a conversation, read the page "claude" (read_note; it may not exist yet, which is fine): it holds the user's own rules for where to-dos, shopping and journal entries go.
+const INSTRUCTIONS = `This is the user's edgebin notes app. Pages are markdown notes with nested names like "notes/linux": the "/" makes folders (a folder is just the start of page names, so it exists once a page is in it; make_folder makes an empty one). Before doing anything else in a conversation, read the page "claude" (read_note; it may not exist yet, which is fine): it holds the user's own rules: who the people are, which folder is whose, and where things go.
 
 Working with pages
 - Prefer edit_note over write_note: it changes only the lines involved, and the user may have the page open while you work. Use write_note only for new pages or a deliberate full rewrite.
-- To-do lines are markdown checkboxes ("- [ ] call the bank"); edit_note op "tick" checks one off. To-do list pages (each person has one, like bunny/todo or sanji/todo) keep only tasks: anything that is not a task is dropped, tasks indented two spaces are sub-tasks, and ticked tasks move to the page's history when the day turns over.
+- To-do lines are markdown checkboxes ("- [ ] call the bank"); edit_note op "tick" checks one off. To-do list pages keep only tasks: anything that is not a task is dropped, tasks indented two spaces are sub-tasks, and ticked tasks move to the page's history when the day turns over.
 - Before creating a page, look at list_folders and list_notes (with a folder) and file it in the folder that already fits instead of making a near-duplicate. move_note moves a page, move_folder a whole folder; history moves along and [[links]] in other pages are fixed.
-- People have their own folders: bunny/ is bunnxr's and sanji/ is sanji's. When a request mentions a person, change only pages inside that person's folder (never the other person's, never the top level instead); a page that does not exist yet goes into that person's folder too. New pages outside these folders are refused; if the user really wants one there, create it in the folder and move_note it. Pages outside those two folders are shared: change them only when asked.
-- Scripts and code: write_note with "language" ("powershell", "sh", "py", ...) stores the page as code, exactly as written and coloured; without it a page is a markdown note, which is wrong for a script. Send the script itself, no markdown code fence around it. edit_note only works on notes: to change a script, read_note it and write_note the whole new version with overwrite.
-- Every change you make becomes a version in the page's history, which the user reads to see what you did. Give "summary" with write_note and with edit_note (a tick or a one-line addition can go without): short, what changed or what now works. Put one finished set of changes in one write instead of saving half-done steps.
+- New pages and folders are made only inside a person's own folder; anywhere else is refused, and the answer names the folders to use. The page "claude" says whose folder is whose.
+- Scripts and code: write_note with "language" ("powershell", "sh", "py", ...) stores the page as code, exactly as written and coloured; without it a page is a markdown note, which is wrong for a script. Send the script itself, no markdown code fence around it. To change a script, use replace_text and send only the text that changes, never the whole script again; write_note with overwrite is only for when most of a script changes. You do not need to load a script to change it: script_outline lists its parts with line numbers, read_note with "from_line" and "to_line" reads one part. edit_note is for notes only.
+- Be quick: do it in as few calls as possible. Put all changes to one page in one call ("edits" in edit_note, "changes" in replace_text), read several pages in one read_note call ("paths"), and in a long page read only the lines you need ("from_line", "to_line"; search_notes gives line numbers). When the user names a page without its folder, just read_note that name: it finds the page.
+- Every change you make becomes a version in the page's history, which the user reads to see what you did. Give "summary" with write_note, replace_text and edit_note (a tick or a one-line addition can go without): short, what changed or what now works. Put one finished set of changes in one write instead of saving half-done steps.
 - search_notes finds text across pages; recent_activity shows where the user left off.
 
 Who can see what
@@ -34,6 +36,22 @@ const str = (d, extra = {}) => ({ type: 'string', description: d, ...extra });
 const PATH = str('Page name, lowercase, folders with "/", e.g. "todo" or "notes/linux"');
 
 const SUMMARY = str('What this change does, for the version list the user reads: one short plain line, at most about 12 words, naming what was added, fixed or removed, e.g. "Retry failed downloads, log to a file". No file names, no "updated the script".');
+
+const MAX_EDITS = 100;
+const MAX_READ = 20; // pages in one read_note
+const MAX_READ_CHARS = 200_000; // and their text together
+
+// the fields of one edit
+const EDIT = {
+  op: { type: 'string', enum: ['append', 'prepend', 'append_to_section', 'replace_section', 'replace_text', 'tick', 'remove'] },
+  markdown: str('Markdown to add or insert'),
+  heading: str('Heading text, without the #'),
+  find: str('Text to find'),
+  replace: str('Replacement text'),
+  text: str('Part of the line to match'),
+  done: { type: 'boolean', description: 'tick only: false to uncheck' },
+  all: { type: 'boolean', description: 'Allow the change to apply to every match' },
+};
 
 const TOOLS = [
   {
@@ -62,19 +80,28 @@ const TOOLS = [
   },
   {
     name: 'read_note',
-    description: 'Read a page: a note as markdown, a script or other code exactly as stored.',
-    inputSchema: { type: 'object', properties: { path: PATH }, required: ['path'] },
+    description: 'Read a page: a note as markdown, a script or other code exactly as stored. Several pages at once with "paths". Part of a long page with "from_line" / "to_line". A name without its folder is found if only one page has it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: PATH,
+        paths: { type: 'array', items: { type: 'string' }, maxItems: 20, description: 'Several pages in one call, instead of "path"' },
+        from_line: { type: 'integer', description: 'First line to read, from 1 (with "path")' },
+        to_line: { type: 'integer', description: 'Last line to read (with "path")' },
+      },
+    },
     annotations: { readOnlyHint: true },
   },
   {
     name: 'write_note',
-    description: 'Create a page from markdown, or a script / code page when "language" is set (new pages are common: visible to every logged-in user, never to people outside the login; the user can make one private or public in its settings). Put it in a fitting folder, e.g. "notes/linux". Fails if it already exists unless overwrite is true (which replaces the whole page; the old text stays in history). For changes to an existing page use edit_note.',
+    description: 'Create a page from markdown, or a script / code page when "language" is set (new pages are common: visible to every logged-in user, never to people outside the login; the user can make one private or public in its settings). Put it in a fitting folder, e.g. "notes/linux". Fails if it already exists unless overwrite is true (which replaces the whole page; the old text stays in history). To change an existing note use edit_note, to change a script use replace_text.',
     inputSchema: { type: 'object', properties: { path: PATH, content: str('Markdown, or the plain source when it is a script'), language: str('For scripts and code: "powershell", "sh" (bash), "py", "js", "json", "yaml", ... Leave out for notes.'), overwrite: { type: 'boolean' }, summary: SUMMARY }, required: ['path', 'content', 'summary'] },
     annotations: { destructiveHint: false },
   },
   {
     name: 'edit_note',
-    description: `Change part of a page without rewriting it. Creates the page if it doesn't exist (for append).
+    description: `Change part of a note without rewriting it (for scripts and code use replace_text). Creates the page if it doesn't exist (for append).
+Several changes to one page: give "edits", a list of { op, ... } made in order as one version. If one fails, none are made.
 op "append": add markdown at the end. Items already on the page (same to-do or bullet text) are skipped.
 op "prepend": add markdown at the start.
 op "append_to_section": add markdown at the end of the section under a heading (needs "heading").
@@ -86,18 +113,37 @@ op "remove": delete the lines containing "text".`,
       type: 'object',
       properties: {
         path: PATH,
-        op: { type: 'string', enum: ['append', 'prepend', 'append_to_section', 'replace_section', 'replace_text', 'tick', 'remove'] },
-        markdown: str('Markdown to add or insert'),
-        heading: str('Heading text, without the #'),
-        find: str('Text to find'),
-        replace: str('Replacement text'),
-        text: str('Part of the line to match'),
-        done: { type: 'boolean', description: 'tick only: false to uncheck' },
-        all: { type: 'boolean', description: 'Allow the change to apply to every matching line' },
+        ...EDIT,
+        edits: { type: 'array', maxItems: MAX_EDITS, description: 'Several changes, instead of "op" and its fields', items: { type: 'object', properties: { op: EDIT.op, ...Object.fromEntries(Object.keys(EDIT).slice(1).map((k) => [k, { type: EDIT[k].type }])) }, required: ['op'] } },
         summary: SUMMARY,
       },
-      required: ['path', 'op'],
+      required: ['path'],
     },
+  },
+  {
+    name: 'replace_text',
+    description: `Change part of a script or other code: swaps the text you give and leaves the rest alone. Shows up as a version with the changed lines in red and green.
+"find" may span several lines, must match exactly (spaces too) and must be there only once, unless "all". An empty "replace" deletes it. To add code, find the line next to it and give that line back with the new ones.
+Several changes to one script: give "changes", a list of { find, replace, all } made in order as one version. If one fails, none are made.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: PATH,
+        find: str('The text as it is now: only the lines that change, plus a neighbour if needed to make it unique'),
+        replace: str('The text that takes its place'),
+        all: { type: 'boolean', description: 'Change every place it is found' },
+        changes: { type: 'array', maxItems: MAX_EDITS, description: 'Several changes, instead of "find" and "replace"', items: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' }, all: { type: 'boolean' } }, required: ['find', 'replace'] } },
+        summary: SUMMARY,
+      },
+      required: ['path', 'summary'],
+    },
+    annotations: { destructiveHint: false },
+  },
+  {
+    name: 'script_outline',
+    description: 'The parts of a script (functions, classes, comment headings) with their line numbers, without its text. Use it on a script you have not read yet, then read only the part you need with read_note "from_line" / "to_line".',
+    inputSchema: { type: 'object', properties: { path: PATH }, required: ['path'] },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'move_note',
@@ -190,6 +236,25 @@ async function pageLang(env, user, slug, a) {
   return 'md';
 }
 
+// The page called `slug`, or the only one with that name in some folder ("backup" finds "bunny/scripts/backup",
+// also when it ends in .ps1 or the like). Returns { slug, page } or { slug, miss: why }.
+async function findPage(env, user, slug) {
+  const read = async (s) => (await roomCall(env, s, 'read', { guest: false, as: user })).page;
+  const page = await read(slug);
+  if (page) return { slug, page };
+  const { pages } = await dirCall(env, 'list', { as: user });
+  const ends = (s) => s.endsWith('/' + slug);
+  let hits = pages.filter((p) => ends(p.slug));
+  if (!hits.length) hits = pages.filter((p) => ends(p.slug.replace(/\.\w+$/, '')));
+  if (hits.length === 1) {
+    const found = await read(hits[0].slug);
+    if (found) return { slug: hits[0].slug, page: found, asked: slug };
+  }
+  if (hits.length > 1) return { slug, miss: `no page named ${slug}, but there are: ${hits.slice(0, 20).map((p) => p.slug).join(', ')}` };
+  // a missing page is an answer, not a failure (the client would show it as an error)
+  return { slug, miss: `no page named ${slug} yet. Create it with write_note, or see what exists with list_notes.` };
+}
+
 const handlers = {
   async list_notes(env, user, a) {
     const { pages } = await dirCall(env, 'list', { as: user });
@@ -226,11 +291,36 @@ const handlers = {
   },
 
   async read_note(env, user, a) {
-    const slug = slugOf(a.path);
-    const { page } = await roomCall(env, slug, 'read', { guest: false, as: user });
-    // a missing page is an answer, not a failure (the client would show it as an error)
-    if (!page) return `no page named ${slug} yet. Create it with write_note, or see what exists with list_notes.`;
-    return page.content || '(empty page)';
+    if (a.paths !== undefined) {
+      if (!Array.isArray(a.paths) || !a.paths.length) throw bad('"paths" is a list of page names');
+      const names = [...new Set([...(a.path ? [a.path] : []), ...a.paths].map(slugOf))];
+      if (names.length > MAX_READ) throw bad(`at most ${MAX_READ} pages in one call`);
+      if (names.length > 1 && (a.from_line || a.to_line)) throw bad('from_line and to_line work with one page only');
+      if (names.length > 1) {
+        let left = MAX_READ_CHARS;
+        return (await Promise.all(names.map((s) => findPage(env, user, s)))).map((r) => {
+          if (r.miss) return `=== ${r.slug} ===\n${r.miss}`;
+          const text = r.page.content;
+          if (text.length > left) return `=== ${r.slug} ===\n(not shown, ${text.length} characters: read it in a call of its own)`;
+          left -= text.length;
+          return `=== ${r.slug} ===\n${text || '(empty page)'}`;
+        }).join('\n\n');
+      }
+      a = { ...a, path: names[0] };
+    }
+    const r = await findPage(env, user, slugOf(a.path));
+    if (r.miss) return r.miss;
+    let text = r.page.content || '(empty page)';
+    const about = r.asked ? [`this is ${r.slug}`] : [];
+    if (a.from_line || a.to_line) {
+      const all = text.replace(/\n$/, '').split('\n'); // the line break at the end is not one more line
+      const from = Math.max(1, Math.trunc(a.from_line) || 1);
+      const to = Math.min(all.length, Math.trunc(a.to_line) || all.length);
+      if (from > to) throw bad(`no lines ${from} to ${a.to_line || 'the end'}: the page has ${plural(all.length, 'line')}`);
+      text = all.slice(from - 1, to).join('\n');
+      about.push(`lines ${from}-${to} of ${all.length}`);
+    }
+    return about.length ? `[${about.join(', ')}]\n${text}` : text;
   },
 
   async write_note(env, user, a) {
@@ -238,16 +328,45 @@ const handlers = {
     if (typeof a.content !== 'string') throw bad('need "content"');
     await newInsideHome(env, slug);
     const r = await writePage(env, slug, { content: a.content, lang: await pageLang(env, user, slug, a), ...(a.overwrite ? {} : { visibility: 'common' }), summary: a.summary }, { createOnly: !a.overwrite, author: user, claude: true });
-    return r.created ? `created ${slug}` : r.unchanged ? `${slug} already had exactly this text` : `replaced ${slug} (the old text is in its history)`;
+    return r.created ? `created ${slug}` : r.unchanged ? `${slug} already had exactly this text` : `replaced ${slug} (the old text is in its history)${isNoteLang(r.meta.l) ? '' : '. For a small change to a script, replace_text is much faster'}`;
   },
 
   async edit_note(env, user, a) {
     const slug = slugOf(a.path);
-    const { path, summary, ...edit } = a;
-    edit.op = a.op;
+    const { path, summary, edits: list, ...edit } = a;
+    if (list !== undefined && (!Array.isArray(list) || !list.length || list.some((e) => !e || typeof e !== 'object'))) throw bad('"edits" is a list of { op, ... }');
+    if (list && a.op) throw bad('give either "op" or "edits", not both');
+    if (!list && !a.op) throw bad('need "op", or "edits" for several changes');
+    if (list?.length > MAX_EDITS) throw bad(`at most ${MAX_EDITS} edits in one call`);
+    const edits = list || [edit];
+    if (edits.some((e) => !EDIT.op.enum.includes(e.op))) throw bad(`op is one of ${EDIT.op.enum.join(', ')}`);
     await newInsideHome(env, slug);
-    const r = await roomCall(env, slug, 'edit', { edit, author: user, as: user, visibility: 'common', claude: true, summary });
+    const r = await roomCall(env, slug, 'edit', { edits, author: user, as: user, visibility: 'common', claude: true, summary });
     return `${slug}: ${r.summary}`;
+  },
+
+  async replace_text(env, user, a) {
+    const slug = slugOf(a.path);
+    if (a.changes !== undefined && (!Array.isArray(a.changes) || !a.changes.length || a.changes.some((e) => !e || typeof e !== 'object'))) throw bad('"changes" is a list of { find, replace }');
+    if (a.changes && a.find !== undefined) throw bad('give either "find" and "replace", or "changes", not both');
+    if (a.changes?.length > MAX_EDITS) throw bad(`at most ${MAX_EDITS} changes in one call`);
+    const edits = (a.changes || [a]).map(({ find, replace, all }) => ({ find, replace, all }));
+    const r = await roomCall(env, slug, 'edit', { code: true, edits, author: user, as: user, claude: true, summary: a.summary });
+    return `${slug}: ${r.summary}`;
+  },
+
+  async script_outline(env, user, a) {
+    const r = await findPage(env, user, slugOf(a.path));
+    if (r.miss) return r.miss;
+    const { content, meta } = r.page;
+    if (isNoteLang(meta.l)) return `${r.slug} is a note, not a script: read it with read_note`;
+    const n = content ? content.replace(/\n$/, '').split('\n').length : 0;
+    const parts = outline(content, meta.l);
+    const top = `${r.slug} (${meta.l}, ${plural(n, 'line')})`;
+    if (!parts.length) return `${top}: no functions or comment headings in it. Read it with read_note, or find a line with search_notes`;
+    const rows = parts.slice(0, 400).map((p) => `${'  '.repeat(p.depth)}${p.name}  ${p.from === p.to ? `line ${p.from}` : `lines ${p.from}-${p.to}`}`);
+    if (parts.length > rows.length) rows.push(`... and ${parts.length - rows.length} more`);
+    return [top, ...rows].join('\n');
   },
 
   async move_note(env, user, a, origin) {

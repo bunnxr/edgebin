@@ -14,7 +14,7 @@ import { dirCall } from './rooms.js';
 import { legacyDump } from './migrate.js';
 import { serializeNote, parseNote, newId, toTodoBlocks, newPageLang, onlyTasks } from '../public/assets/doc.js';
 import { liveMethods, fromPage } from './room-live.js';
-import { applyEdit, diffBlocks } from './edit.js';
+import { applyEdits, replaceInCode, diffBlocks } from './edit.js';
 import { imageFiles } from './images.js';
 import { isTodo, isTodoDoc, trackChecked, dueItems, lastCutoff, nextCutoff, validTz, DEFAULT_TZ, DEFAULT_HOUR, HISTORY_MAX } from './todo.js';
 
@@ -101,6 +101,7 @@ export class Room {
         if (d && !d.exists && d.lang === 'md' && newPageLang(slug) !== 'md' && !textOf(d).trim()) d = null;
         if (!d) {
           d = fromPage(slug, await this.readPage(slug));
+          await this.keepTicks(d, (await this.ctx.storage.get('ticked')) || {});
           await this.ctx.storage.put('doc', d); // block ids must survive hibernation
         }
         this.doc = d;
@@ -186,7 +187,8 @@ export class Room {
     return this.tt;
   }
 
-  // Move the ticked items from before the last cutoff into the task history. Safe to call often.
+  // Move the ticked items into the task history: all of them once the day has turned over, however long the page
+  // was closed; otherwise those from before the last cutoff. Safe to call often.
   async sweep(d) {
     if (!isTodoDoc(d.slug, d.lang) || d.kind !== 'note' || !d.exists) return;
     const now = Date.now();
@@ -194,9 +196,15 @@ export class Room {
     const cut = lastCutoff(now, tz, hour);
     this.chk ||= (await this.ctx.storage.get('chk')) || {};
     if (trackChecked(d.blocks, this.chk, now)) await this.ctx.storage.put('chk', this.chk);
-    await this.armAlarm(nextCutoff(now, tz, hour) + 2000);
-    if (this.sweptAt >= cut) return;
-    const items = dueItems(d.blocks, this.chk, now, tz, hour);
+    const next = nextCutoff(now, tz, hour);
+    await this.armAlarm(next + 2000);
+    const night = await this.ctx.storage.get('night'); // { slug, at }: when the day was going to turn over
+    const over = !!night && now >= night.at;
+    if (night?.at !== next || night.slug !== d.slug) await this.ctx.storage.put('night', { slug: d.slug, at: next });
+    if (this.sweptAt >= cut && !over) return;
+    const items = over
+      ? d.blocks.filter((b) => b.t === 'todo' && b.c).map((b) => ({ id: b.id, x: b.x || '', n: b.n || 0, i: !!b.i, done: Math.min(this.chk[b.id] ?? now, night.at - 1) }))
+      : dueItems(d.blocks, this.chk, now, tz, hour);
     this.sweptAt = cut;
     if (!items.length) return;
     const hist = (await this.ctx.storage.get('tdone')) || [];
@@ -207,6 +215,21 @@ export class Room {
     for (const id of gone) { delete this.chk[id]; this.broadcast({ t: 'bdel', id, cid: 'todo' }); }
     await this.ctx.storage.put('chk', this.chk);
     this.touch('todo');
+  }
+
+  // When each ticked task was ticked, by its text. Lines get new ids when a page is loaded again or its whole text is
+  // replaced; keepTicks gives the new lines their times back.
+  tickTimes(d) {
+    const out = {};
+    if (d.kind === 'note') for (const b of d.blocks) if (b.t === 'todo' && b.c && this.chk?.[b.id]) out[b.x] = this.chk[b.id];
+    return out;
+  }
+  async keepTicks(d, times) {
+    if (d.kind !== 'note' || !Object.keys(times).length) return;
+    this.chk ||= (await this.ctx.storage.get('chk')) || {};
+    for (const b of d.blocks) if (b.t === 'todo' && b.c && Object.hasOwn(times, b.x)) this.chk[b.id] = times[b.x];
+    trackChecked(d.blocks, this.chk, Date.now());
+    await this.ctx.storage.put('chk', this.chk);
   }
 
   // The task history, newest first (with the clock it is grouped by).
@@ -276,8 +299,13 @@ export class Room {
   }
 
   async alarm() {
-    const d = await this.current();
-    if (!d) return;
+    let d = await this.current();
+    const woken = !d; // nobody was here: a to-do list wakes up when its day turns over, clears the ticked tasks, and sleeps again
+    if (woken) {
+      const night = await this.ctx.storage.get('night');
+      if (!night || Date.now() < night.at) return;
+      d = await this.load(night.slug); // from the saved page; this also sweeps it
+    }
     this.doc = d;
     await this.sweep(d).catch((e) => console.error('todo sweep', e));
     try {
@@ -288,9 +316,12 @@ export class Room {
       return this.armAlarm(Date.now() + 5000);
     }
     if (this.sockets().length) return;
-    if (Date.now() - (d.active || 0) >= IDLE_MS) {
+    if (woken || Date.now() - (d.active || 0) >= IDLE_MS) {
+      clearTimeout(this.saveT);
+      this.saveT = null;
       // everyone left a while ago: drop the live session; the page itself stays stored
       this.doc = null;
+      await this.ctx.storage.put('ticked', this.tickTimes(d)); // the line ids go with it
       await this.ctx.storage.delete('doc');
     } else await this.armAlarm(d.active + IDLE_MS);
   }
@@ -375,12 +406,16 @@ export class Room {
 
   // A small block-level edit (src/edit.js) from the MCP server. Open tabs get the same per-block
   // changes a second editor would send, so nothing they are typing is replaced.
-  async edit(slug, { edit, author = '', visibility = '', claude = false, summary = '' }) {
+  // `edits` is a list made as one change: one save, one version, or nothing if any of them fails.
+  async edit(slug, { edit, edits = [edit], author = '', visibility = '', claude = false, summary = '', code = false }) {
     const d = await this.load(slug);
     while (this.flushing) await this.flushing.catch(() => {}); // a save under way must not pick this change up as its own
+    if (code && !d.exists) throw fail(404, `no such page: ${slug}`);
+    if (code && d.kind === 'note') throw fail(400, 'this page is a note, not a script: change it with edit_note');
     if (!d.exists && visibility) d.vis = visibility; // a page this edit creates starts with this visibility
-    if (d.kind !== 'note') throw fail(400, 'this page is code or plain text, not a note; replace it with write_note');
-    const r = applyEdit(d.blocks, edit);
+    if (code) return this.replaceCode(d, { edits, author, claude, summary });
+    if (d.kind !== 'note') throw fail(400, 'this page is a script or plain text, not a note: change it with replace_text');
+    const r = applyEdits(d.blocks, edits);
     if (!d.exists && d.lang === 'todo' && !onlyTasks(r.blocks)) { d.lang = 'md'; this.broadcast(this.snap(d)); } // only its name said to-do list, and this would not fit in one
     if (d.lang === 'todo') r.blocks = toTodoBlocks(r.blocks); // a to-do list keeps only tasks, whatever an edit tried to add
     const msgs = diffBlocks(d.blocks, r.blocks);
@@ -391,6 +426,24 @@ export class Room {
       await this.flush({ author, claude, summary: summary || (claude ? r.summary : '') });
     }
     return { slug, summary: r.summary, changed: msgs.length, lines: d.blocks.length };
+  }
+
+  // The same for a script, only the pieces of text that change: open tabs get character changes, as if someone typed them.
+  async replaceCode(d, { edits, author, claude, summary }) {
+    const r = replaceInCode(d.text, edits);
+    const max = cfg(this.env).maxPageKB;
+    if (new TextEncoder().encode(r.text).length > max * 1024) throw fail(413, `page too large (max ${max} KB)`);
+    if (r.ops.length) {
+      d.text = r.text;
+      for (const o of r.ops) {
+        d.v++;
+        this.keepOp(d, o);
+        this.broadcast({ t: 'op', v: d.v, o, cid: 'api' });
+      }
+      this.touch(author || 'api');
+      await this.flush({ author, claude, summary: summary || (claude ? r.summary : '') });
+    }
+    return { slug: d.slug, summary: r.summary, changed: r.ops.length };
   }
 
   // A write through the HTTP API (curl, restore, settings). Everyone connected gets the result.
@@ -411,6 +464,7 @@ export class Room {
         const fresh = fromPage(slug, { content: r.content, meta: r.meta });
         fresh.epoch = d.epoch;
         fresh.v = d.v + 1;
+        await this.keepTicks(fresh, this.tickTimes(d));
         this.doc = fresh;
         this.broadcast(this.snap(fresh));
       }
