@@ -8,7 +8,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "tail": "wrangler tail",
-    "test": "node build.mjs && node test/ot.mjs && node test/smoke.mjs && node test/mcp.mjs && node test/private.mjs && node test/images.mjs && node test/todo.mjs && node test/todo-room.mjs && node test/links.mjs && node test/folders.mjs && node test/history.mjs && node test/guard.mjs && node test/backgrounds.mjs",
+    "test": "node build.mjs && node test/ot.mjs && node test/smoke.mjs && node test/mcp.mjs && node test/files.mjs && node test/private.mjs && node test/images.mjs && node test/todo.mjs && node test/todo-room.mjs && node test/links.mjs && node test/folders.mjs && node test/history.mjs && node test/guard.mjs && node test/backgrounds.mjs",
     "preview:mock": "node test/serve.mjs",
     "test:live": "node test/live.mjs",
     "build": "node build.mjs",

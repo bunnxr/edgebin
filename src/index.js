@@ -6,6 +6,7 @@
 //   GET  /i/<id>.<ext>         image (R2, edge-cached, immutable)              -> src/images.js
 //   POST /  ·  PUT /<page>     curl shortcuts                                  -> src/cli.js
 //   /api/*                     JSON API + the live-editing WebSocket           -> src/api.js
+//   /_/up/<code> · /_/down/<code>  one-time file links                      -> src/files.js
 //   /mcp                       MCP server so Claude can read and edit notes    -> src/mcp.js
 //
 // Storage: each page lives in its own room (Durable Object, src/room.js); the directory
@@ -16,6 +17,7 @@ import { page, deployId } from './pages.js';
 import { api } from './api.js';
 import { mcp } from './mcp.js';
 import { cliCreate, cliPut } from './cli.js';
+import { fileLink } from './files.js';
 import * as images from './images.js';
 import { BUILT } from './built.js';
 
@@ -53,6 +55,7 @@ async function route(request, env, ctx) {
 
   if (path === '/mcp') return mcp(request, env);
   if (path.startsWith('/api/')) return api(request, env, ctx, url, path.slice(5));
+  if (path.startsWith('/_/')) return fileLink(request, env, path.slice(3));
   if (path.startsWith('/i/')) return readOnly() ? images.serve(request, env, ctx, path.slice(3)) : err(405, 'method not allowed');
   if (path.startsWith('/raw/')) return readOnly() ? page(request, env, url, path.slice(5), 'raw') : err(405, 'method not allowed');
   if (path === '/manifest.webmanifest' && readOnly()) return webManifest(env, url);

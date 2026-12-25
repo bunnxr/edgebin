@@ -26,6 +26,7 @@ export function cfg(env) {
     // guests can paste images on the open main page; 0 turns that off
     guestUploadMB: num(env.GUEST_UPLOAD_MB, 12),
     maxPageKB: Math.min(1536, num(env.MAX_PAGE_KB, 1024)), // a room stores values up to 2 MB
+    maxFileKB: Math.min(1536, num(env.MAX_PAGE_KB, 1024), num(env.MAX_FILE_KB, 512)), // one file sent with an upload link (files.js)
     maxRevisions: Math.floor(num(env.MAX_REVISIONS, 1000)),
     // new pages are common (any logged-in user; nobody outside the login) unless DEFAULT_VISIBILITY says otherwise
     defaultVisibility: ['public', 'common', 'unlisted', 'private'].includes(env.DEFAULT_VISIBILITY)
@@ -90,6 +91,9 @@ export function escHtml(s) {
 async function digest(s) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 }
+
+// a short mark of a page's text: tells whether it is still the same text
+export const markOf = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('');
 
 const cleanName = (n) => String(n || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
 

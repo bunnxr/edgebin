@@ -8,7 +8,7 @@
 // HTTP actions from the Worker (src/rooms.js): /ws /read /write /history /delete /dump /load /import
 
 import * as store from './store.js';
-import { cfg, canAccess } from './util.js';
+import { cfg, canAccess, markOf } from './util.js';
 import { doKV } from './dokv.js';
 import { dirCall } from './rooms.js';
 import { legacyDump } from './migrate.js';
@@ -447,9 +447,14 @@ export class Room {
   }
 
   // A write through the HTTP API (curl, restore, settings). Everyone connected gets the result.
-  async write(slug, { input = {}, author = '', createOnly = false, link, linkRaw, claude = false }) {
+  // ifMark: only write if the page still has the text with this mark (files.js)
+  async write(slug, { input = {}, author = '', createOnly = false, link, linkRaw, claude = false, ifMark }) {
     const d = await this.load(slug);
     await this.settle();
+    if (ifMark) {
+      const cur = await store.readLatest(this.pages, slug);
+      if (!cur || (await markOf(cur.content)) !== ifMark || d.dirty) throw fail(409, `${slug} was changed since then, so nothing was saved. Look at the page again before replacing it`);
+    }
     // a new page with "todo" in its name is a to-do list, unless the text it starts with would not fit in one
     if (!d.exists && input.lang === undefined) input = { ...input, lang: newPageLang(slug) === 'todo' && onlyTasks(parseNote(String(input.content ?? textOf(d)))) ? 'todo' : 'md' };
     // a to-do list holds tasks only, however the text arrives (curl, restore, an editor's save)

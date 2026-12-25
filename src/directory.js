@@ -5,6 +5,7 @@
 //   settings -> site-wide settings (the default caret / font / theme, and the to-do day)
 //   prefs:<user> -> one person's own caret / font / theme
 //   bg:<user> -> the page backgrounds one person chose: { page: background id or 'none' }
+//   u:<code> -> a one-time file link that is still open (src/files.js)
 //   f:<path> -> a folder made with mkdir (folders that hold pages exist without one: a folder is just a name prefix)
 
 import { canAccess, normVis } from './util.js';
@@ -20,6 +21,8 @@ const merge = (cur, changes) => {
   for (const k of Object.keys(out)) if (out[k] === null) delete out[k];
   return out;
 };
+
+const MAX_LINKS = 20; // file links one person can have open at once
 
 const alive = (i) => !(i && i.expires && i.expires <= Date.now());
 
@@ -211,6 +214,25 @@ export class Directory {
         }
         for (const [p, np, v] of moved) { await st.delete('f:' + p); await st.put('f:' + np, v); }
         return Response.json({ moved: moved.length });
+      }
+      // one-time file links (src/files.js): get looks, take uses the link up
+      case 'ticket-add': {
+        const now = Date.now();
+        let open = 0;
+        for (const [k, t] of await st.list({ prefix: 'u:' })) {
+          if (t.until <= now) await st.delete(k);
+          else if (t.user === body.ticket.user) open++;
+        }
+        if (open >= MAX_LINKS) return Response.json({ error: 'too many unused file links: use one of them, or wait a few minutes' }, { status: 429 });
+        await st.put('u:' + body.code, { ...body.ticket, until: now + body.ms });
+        return Response.json({ ok: true });
+      }
+      case 'ticket-get':
+      case 'ticket-take': {
+        const t = await st.get('u:' + body.code);
+        if (!t || t.kind !== body.kind || t.until <= Date.now()) return Response.json({ ticket: null });
+        if (action === 'ticket-take' && !(await st.delete('u:' + body.code))) return Response.json({ ticket: null }); // somebody was first
+        return Response.json({ ticket: t });
       }
       // one person's own display settings
       case 'prefs-get':

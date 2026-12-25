@@ -243,6 +243,7 @@ Dashboard → **Workers & Pages** → **edgebin** → **Settings** → **Variabl
 | `DEFAULT_VISIBILITY` | Text | `public`, `common` (default) or `private`, for new pages |
 | `MAX_UPLOAD_MB` | Text | Image size limit (default `25`) |
 | `MAX_PAGE_KB` | Text | Page size limit (default `1024`, max `1536`) |
+| `MAX_FILE_KB` | Text | Size limit for one file Claude sends with `upload_file` (default `512`, never more than `MAX_PAGE_KB`) |
 | `MAX_REVISIONS` | Text | Revisions kept per page (default `1000`, `0` disables history). Old ones are stored as just the changed lines. Set in `wrangler.toml` under `[vars]`: change it there, a deploy overwrites the dashboard value |
 | `HLJS_URL` | Text | `off` turns code colours off. Anything else is ignored: the highlighter is part of the app |
 | `ADMIN_TOKEN` | Secret | Optional, older setup: still logs in, as `root` (or `ADMIN_NAME`) |
@@ -417,6 +418,7 @@ To change something, open only the file for that job.
 index.js        entry point + routing: which URL goes where
 pages.js        serving a page: the HTML app (title, boot data, CSP, preloads) and /raw text
 api.js          the JSON API (/api/*): pages, history, move/copy, grep, upload, export, migrate
+files.js        one-time links that send a whole file to or from a page (MCP upload_file / download_file)
 cli.js          curl shortcuts (POST / and PUT /<page>), request-body parsing, random ids
 room.js         a page's room: stores the page + revisions, saves, read/write/delete/move actions
 room-live.js    a page's room, live part: WebSocket messages, presence, OT, note blocks
